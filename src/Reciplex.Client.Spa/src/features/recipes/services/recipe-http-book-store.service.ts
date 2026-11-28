@@ -150,6 +150,10 @@ interface ISearchResultJson {
   recipes: IRecipeListEntryJsonResponse[];
   /** returned books */
   books: IConciseRecipeBookJson[];
+  /** offset to the next page */
+  nextPageOffset?: number;
+  /** offset to the previous page */
+  previousPageOffset?: number;
 }
 
 /**
@@ -607,36 +611,27 @@ export class RecipeHttpBookStore implements IRecipeBookStore {
       }
     }
 
-    try {
-      const response = await this._searchHttpClient.httpGet("", queryParams);
-      const recipeJson: ISearchResultJson | undefined | null =
-        await response.json();
+    const response = await this._searchHttpClient.httpGet("", queryParams);
+    const recipeJson: ISearchResultJson | undefined | null =
+      await response.json();
 
-      if (!recipeJson) {
-        throw new Error("unexpected json");
-      }
-
-      return {
-        hits: recipeJson.hits,
-        books: recipeJson.books.map((b) => {
-          return {
-            id: b.bookKey,
-            name: b.name,
-            shortDescription: b.shortDescription,
-          };
-        }),
-        recipes: recipeJson.recipes,
-      };
-    } catch (error) {
-      if (error instanceof HttpError && error.status === 404) {
-        return {
-          hits: [],
-          recipes: [],
-          books: [],
-        };
-      }
-      throw error;
+    if (!recipeJson) {
+      throw new Error("unexpected json");
     }
+
+    return {
+      nextPageOffset: recipeJson.nextPageOffset,
+      previousPageOffset: recipeJson.previousPageOffset,
+      hits: recipeJson.hits,
+      books: recipeJson.books.map((b) => {
+        return {
+          id: b.bookKey,
+          name: b.name,
+          shortDescription: b.shortDescription,
+        };
+      }),
+      recipes: recipeJson.recipes,
+    };
   }
 
   /**

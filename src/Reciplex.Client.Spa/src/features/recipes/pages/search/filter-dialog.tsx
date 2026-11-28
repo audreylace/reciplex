@@ -13,10 +13,16 @@ import FormControl from "@mui/material/FormControl";
 import Stack from "@mui/material/Stack";
 import Autocomplete from "@mui/material/Autocomplete";
 import TextField from "@mui/material/TextField";
-import { useSearchRecipesAndBooks } from "../../hooks/useSearchRecipesAndBooks.hook";
-import type { IConciseRecipeBookModel } from "../../services/recipe-types";
 import RadioGroup from "@mui/material/RadioGroup";
 import Radio from "@mui/material/Radio";
+import { useQueries } from "@tanstack/react-query";
+import { useActiveUserKey } from "../../../auth/hooks/useActiveUser.hook";
+import { useRecipeStoreContext } from "../../hooks/useRecipeStoreContext.hook";
+import { recipeBookQueryKey } from "../../utils/recipe-queries/recipe-query-key-factory";
+import { LoadingFailedAlert } from "../../../core/components/loading-failed-alert/loading-failed-alert.component";
+import { useSearchPageData } from "./useSearchPageData.hook";
+import LinearProgress from "@mui/material/LinearProgress";
+import Box from "@mui/material/Box";
 
 /**
  * Component that opens a search setting filter dialog
@@ -25,48 +31,46 @@ export function FilterDialog({
   filterOptions,
   selectedFilterOption,
   onFilterChange,
+  selectedBooks,
+  onSelectedBooksChange,
+  onOpenChange,
+  open,
 }: IFilterDialogProps) {
-  const [open, setOpen] = useState(false);
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
-  const [bookOptions, setBookOptions] = useState<
-    { name: string; documentKey: string }[]
-  >([]);
-  const [inputValue, setInputValue] = useState<string>("");
-  const searchQuery = useSearchRecipesAndBooks({
-    searchString: inputValue,
-    kind: ["book"],
+  const [value, setValue] = useState("");
+
+  const searchQuery = useSearchPageData({
+    searchString: value,
+    disable: !open,
+    limit: 20,
+    searchResultKind: ["book"],
+    bookFilter: [],
   });
 
-  const bookNames = useMemo(() => {
-    const mapToBuild: Record<string, IConciseRecipeBookModel> = {};
-    searchQuery.data?.books.forEach((b) => {
-      mapToBuild[b.id] = b;
-    });
+  const optionsInList: IAutocompleteOptionType[] = useMemo(() => {
+    return searchQuery.data
+      .filter((d) => d.kind === "book")
+      .map((b) => {
+        return { name: b.book.name, documentKey: b.book.id };
+      });
+  }, [searchQuery.data]);
 
-    const results = [];
-    for (const book of searchQuery.data?.hits ?? []) {
-      if (book.kind === "book" && mapToBuild[book.documentKey]) {
-        results.push({
-          documentKey: book.documentKey,
-          name: mapToBuild[book.documentKey].name,
-        });
-      }
-    }
-
-    return results;
-  }, [searchQuery.data?.books, searchQuery.data?.hits]);
+  const selectedOptionsQuery = useComputeSelectedOptionsList(
+    selectedBooks,
+    open,
+  );
 
   return (
     <>
       <IconButton
-        onClick={() => setOpen(true)}
+        onClick={() => onOpenChange(true)}
         aria-label="Open search settings"
       >
         <Tune />
       </IconButton>
       <Dialog
-        onClose={() => setOpen(false)}
+        onClose={() => onOpenChange(false)}
         open={open}
         fullScreen={fullScreen}
         maxWidth="sm"
@@ -91,22 +95,61 @@ export function FilterDialog({
                 ))}
               </RadioGroup>
             </FormControl>
+            {selectedOptionsQuery.error && <LoadingFailedAlert />}
             <Autocomplete
               multiple
-              options={bookNames}
-              getOptionLabel={(option) => option.name}
-              value={bookOptions}
-              onChange={(_, newValue) => {
-                setBookOptions(newValue);
-              }}
+              freeSolo
+              loading={selectedOptionsQuery.preloading || searchQuery.isLoading}
+              options={optionsInList}
+              getOptionLabel={(option) =>
+                typeof option === "string" ? option : option.name
+              }
+              getOptionKey={(option) =>
+                typeof option === "string"
+                  ? "string_" + option
+                  : option.documentKey
+              }
+              value={selectedOptionsQuery.data}
               onInputChange={(_, newInputValue) => {
-                setInputValue(newInputValue);
+                setValue(newInputValue);
+              }}
+              onChange={(_event, newValues) => {
+                const seen = new Set<string>();
+                const newValueIds = [];
+                for (const option of newValues) {
+                  if (typeof option === "string") {
+                    continue;
+                  }
+                  if (!seen.has(option.documentKey)) {
+                    seen.add(option.documentKey);
+                    newValueIds.push(option.documentKey);
+                  }
+                }
+
+                onSelectedBooksChange(newValueIds);
               }}
               fullWidth
               filterOptions={(x) => x}
-              renderInput={(params) => <TextField {...params} label="Books" />}
+              renderInput={(params) => (
+                <>
+                  <Stack direction="row">
+                    <TextField {...params} label="Books" />
+                  </Stack>
+
+                  <Box
+                    sx={{
+                      display:
+                        selectedOptionsQuery.preloading || searchQuery.isLoading
+                          ? "block"
+                          : "hidden",
+                    }}
+                  >
+                    <LinearProgress aria-label="Loading…" />
+                  </Box>
+                </>
+              )}
             />
-            <Button onClick={() => setOpen(false)}>Close</Button>
+            <Button onClick={() => onOpenChange(false)}>Close</Button>
           </Stack>
         </DialogContent>
       </Dialog>
@@ -118,17 +161,147 @@ export function FilterDialog({
  * Properties for `<FilterDialog />`
  */
 export interface IFilterDialogProps {
+  /**
+   * The key of the selected option
+   */
   selectedFilterOption: string;
-  /** filter options and their status */
+  /**
+   * Filter options and their status
+   */
   filterOptions: IFilterOptions[];
-  /** fired when the option changes */
+  /**
+   * Fired when the option changes
+   */
   onFilterChange(newValue: string): void;
+  /**
+   * Set of selected books to limit book search
+   */
+  selectedBooks: string[];
+  /**
+   * Fired when the set of books selected changes
+   */
+  onSelectedBooksChange(bookIds: string[]): void;
+  /**
+   * True when the dialog is open
+   */
+  open: boolean;
+  /**
+   * Raised when open state is requested to change
+   * @param value the new requested value for the dialog
+   */
+  onOpenChange: (value: boolean) => void;
 }
 
-/** set of filter options for the search dialog */
+/**
+ * Set of filter options for the search dialog
+ */
 export interface IFilterOptions {
-  /** caption of the filter option */
+  /**
+   * Caption of the filter option
+   */
   caption: string;
-  /** unique id identifying the option */
+  /**
+   * Unique id identifying the option
+   */
   id: string;
+}
+
+/**
+ * Shape of an autocomplete option
+ */
+interface IAutocompleteOptionType {
+  /**
+   * The visible name
+   */
+  name: string;
+  /**
+   * The key to back map to the source data
+   */
+  documentKey: string;
+}
+
+/**
+ * Return from `useComputeSelectedOptionsList`
+ */
+interface IUseComputeSelectedOptionsListReturn {
+  /**
+   * If data is loading
+   */
+  preloading: boolean;
+  /**
+   * If an error was hit while loading
+   */
+  error: boolean;
+  /**
+   * Loaded data for selected options
+   */
+  data: IAutocompleteOptionType[];
+}
+
+/**
+ * Stable array reference is needed for an empty array
+ * otherwise the auto-complete input clears out typed in options
+ * though in theory the `freeSolo` param should prevent this.
+ */
+const STABLE_EMPTY_AUTO_OPTION_ARRAY: IAutocompleteOptionType[] = [];
+
+/**
+ * Computes the selected book list
+ * @param selectedBooks the set of book filters
+ * @param enabled if data fetching is enabled
+ * @returns the set of selected books
+ */
+function useComputeSelectedOptionsList(
+  selectedBooks: string[],
+  enabled: boolean,
+): IUseComputeSelectedOptionsListReturn {
+  const userKey = useActiveUserKey();
+  const store = useRecipeStoreContext();
+
+  const results = useQueries({
+    queries: selectedBooks.map((bookId) => ({
+      queryKey: recipeBookQueryKey(userKey ?? "", bookId),
+      enabled: !!(userKey && store && bookId) && enabled,
+      queryFn: async () => {
+        if (!userKey || !store) {
+          throw new Error(
+            "must have a user and store defined to run this query",
+          );
+        }
+        return await store.getRecipeBook(userKey, bookId);
+      },
+    })),
+  });
+
+  if (results.some((result) => result.isError)) {
+    return {
+      preloading: false,
+      error: true,
+      data: STABLE_EMPTY_AUTO_OPTION_ARRAY,
+    };
+  }
+
+  if (results.some((result) => result.isLoading)) {
+    return {
+      preloading: true,
+      error: false,
+      data: STABLE_EMPTY_AUTO_OPTION_ARRAY,
+    };
+  }
+
+  const loadedOptions: IAutocompleteOptionType[] = [];
+  for (const query of results) {
+    if (query.data) {
+      loadedOptions.push({
+        name: query.data.name,
+        documentKey: query.data.id,
+      });
+    }
+  }
+  return {
+    preloading: false,
+    error: false,
+    data:
+      loadedOptions.length > 0 ? loadedOptions : STABLE_EMPTY_AUTO_OPTION_ARRAY,
+  };
 }

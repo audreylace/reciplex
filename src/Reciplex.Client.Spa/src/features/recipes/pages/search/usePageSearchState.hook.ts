@@ -11,42 +11,99 @@ export function usePageSearchState(): IUsePageSearchStateReturn {
 
   const searchQueryString = searchParams.get("q") ?? "";
   const filterQueryString = searchParams.get("filter");
+  const booksQueryString = searchParams.getAll("books") ?? [];
+  const dialogQueryString = searchParams.get("dialog") ?? "";
 
   const filterAndSearch = mapDocumentKind(filterQueryString ?? "");
-  const [pageState, setPageState] = useState<ISearchPageState>({
+  const [state, setState] = useState<ISearchPageState>({
     searchString: searchQueryString,
     filterKind: filterAndSearch.filterKind,
     searchResultKind: filterAndSearch.searchResultKind,
+    bookFilter: booksQueryString,
+    dialogOpen: dialogQueryString === "true",
   });
 
   useEffect(() => {
     const handle = setTimeout(() => {
       setSearchParams({
-        q: pageState.searchString,
-        filter: pageState.filterKind,
+        q: state.searchString,
+        filter: state.filterKind,
+        books: state.bookFilter,
+        dialog: state.dialogOpen ? "true" : "false",
       });
     }, 100);
 
     return () => clearTimeout(handle);
-  }, [pageState.filterKind, pageState.searchString, setSearchParams]);
+  }, [
+    state.filterKind,
+    state.searchString,
+    setSearchParams,
+    state.bookFilter,
+    state.dialogOpen,
+  ]);
+
+  const updateBookFilter = (bookIds: string[]) => {
+    setState((prevState) => {
+      if (prevState.bookFilter.length === 0 && bookIds.length === 0) {
+        return prevState;
+      }
+
+      if (prevState.bookFilter.length !== bookIds.length) {
+        return { ...prevState, bookFilter: bookIds };
+      }
+
+      const currentSet = new Set();
+      prevState.bookFilter.forEach((id) => currentSet.add(id));
+
+      if (bookIds.some((id) => !currentSet.has(id))) {
+        return { ...prevState, bookFilter: bookIds };
+      }
+
+      return prevState;
+    });
+  };
+
+  const updateSearchString = (newValue: string) => {
+    setState((prevState) => {
+      if (newValue === prevState.searchString) {
+        return prevState;
+      }
+      return { ...prevState, searchString: newValue };
+    });
+  };
+
+  const updateFilterKind = (newValue: string) => {
+    setState((prevState) => {
+      const newMappedValue = mapDocumentKind(newValue);
+
+      if (newMappedValue.filterKind === prevState.filterKind) {
+        return prevState;
+      }
+
+      return {
+        ...prevState,
+        filterKind: newMappedValue.filterKind,
+        searchResultKind: newMappedValue.searchResultKind,
+      };
+    });
+  };
+
+  const updateOpen = (newValue: boolean) => {
+    setState((prevState) => {
+      if (prevState.dialogOpen === newValue) {
+        return prevState;
+      }
+
+      return { ...prevState, dialogOpen: newValue };
+    });
+  };
 
   return {
-    state: pageState,
-    updateSearchString: (newValue) => {
-      setPageState((state) => {
-        return { ...state, searchString: newValue };
-      });
-    },
-    updateFilterKind: (newValue) => {
-      setPageState((state) => {
-        const newMappedValue = mapDocumentKind(newValue);
-        return {
-          ...state,
-          filterKind: newMappedValue.filterKind,
-          searchResultKind: newMappedValue.searchResultKind,
-        };
-      });
-    },
+    state: state,
+    updateBookFilter,
+    updateSearchString,
+    updateFilterKind,
+    updateOpen: updateOpen,
   };
 }
 
@@ -68,6 +125,16 @@ interface IUsePageSearchStateReturn {
    * @param filterKind the new filter kind
    */
   updateFilterKind: (filterKind: string) => void;
+  /**
+   * Sets the set of books to search
+   * @param bookIds the new set of book ids. Empty disables the filter.
+   */
+  updateBookFilter: (bookIds: string[]) => void;
+  /**
+   * Sets the open flag
+   * @param open new open flag
+   */
+  updateOpen: (open: boolean) => void;
 }
 
 /**
@@ -109,6 +176,14 @@ interface ISearchPageState {
    * Filter values for the data hook. Derived from `filterKind`.
    */
   searchResultKind: SearchResultKind[];
+  /**
+   * Restricted set of books to run the search in
+   */
+  bookFilter: string[];
+  /**
+   * If the dialog is open
+   */
+  dialogOpen: boolean;
 }
 
 /**

@@ -6,6 +6,7 @@ import { useRefreshPage } from "../../hooks/useRefreshPage.hook";
 export function LoadingFailedAlert({
   show,
   onRetry,
+  hideButton,
 }: ILoadingFailedAlertProps) {
   const [thisPagePath, refreshPageAction] = useRefreshPage();
 
@@ -18,14 +19,16 @@ export function LoadingFailedAlert({
       severity="error"
       variant="filled"
       action={
-        <Button
-          color="inherit"
-          size="small"
-          href={thisPagePath}
-          onClick={onRetry ?? refreshPageAction}
-        >
-          Retry
-        </Button>
+        !hideButton && (
+          <Button
+            color="inherit"
+            size="small"
+            href={thisPagePath}
+            onClick={onRetry ?? refreshPageAction}
+          >
+            Retry
+          </Button>
+        )
       }
     >
       Loading Failed
@@ -38,4 +41,8 @@ export interface ILoadingFailedAlertProps {
   show?: boolean | undefined | null;
   /** optional callback overriding the default action. Invoked when the user clicks the retry button.  */
   onRetry?: () => void;
+  /**
+   * set to true to hide the retry button
+   */
+  hideButton?: boolean;
 }

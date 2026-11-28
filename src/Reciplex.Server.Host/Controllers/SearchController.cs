@@ -138,13 +138,33 @@ public class SearchController(
             },
             ct
         );
+
+        int? previousOffset = null;
+        if (offset > 0)
+        {
+            previousOffset = Math.Max(0, offset - max);
+        }
+
+        if (result.Result is SuccessResult<SearchResultDao> success)
+        {
+            int? nextOffset = null;
+            if (success.Value.Hits.Count > 0 && success.Value.Hits.Count == max)
+            {
+                nextOffset = offset + max;
+
+                if (nextOffset > 1000)
+                {
+                    nextOffset = null;
+                }
+            }
+
+            return TypedResults.Ok(ToSearchJsonResponse(success.Value, previousOffset, nextOffset));
+        }
+
         return result.Result switch
         {
             FeatureNotEnabledResult => TypedResults.NotFound(),
             BookNotFoundResult or ValidationFailureResult => TypedResults.BadRequest(),
-            SuccessResult<SearchResultDao> successResult => TypedResults.Ok(
-                ToSearchJsonResponse(successResult.Value)
-            ),
             _ => throw new NotImplementedException(),
         };
     }
@@ -153,11 +173,19 @@ public class SearchController(
     /// Converts <paramref name="dao"/> to json result
     /// </summary>
     /// <param name="dao">the model to convert to json</param>
+    /// <param name="previousOffset">the previous page offset</param>
+    /// <param name="nextOffset">the next page offset</param>
     /// <returns>the json result</returns>
-    private SearchJsonResponse ToSearchJsonResponse(SearchResultDao dao)
+    private SearchJsonResponse ToSearchJsonResponse(
+        SearchResultDao dao,
+        int? previousOffset,
+        int? nextOffset
+    )
     {
         return new SearchJsonResponse()
         {
+            NextPageOffset = nextOffset,
+            PreviousPageOffset = previousOffset,
             Books =
             [
                 .. dao.RecipeBooks.Select(b => new ConciseRecipeBookJsonResponse()
