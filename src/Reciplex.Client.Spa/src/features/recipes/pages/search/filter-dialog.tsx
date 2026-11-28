@@ -1,7 +1,7 @@
 import Dialog from "@mui/material/Dialog";
 import DialogTitle from "@mui/material/DialogTitle";
 import IconButton from "@mui/material/IconButton";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Tune from "@mui/icons-material/Tune";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useTheme } from "@mui/material/styles";
@@ -23,6 +23,7 @@ import { LoadingFailedAlert } from "../../../core/components/loading-failed-aler
 import { useSearchPageData } from "./useSearchPageData.hook";
 import LinearProgress from "@mui/material/LinearProgress";
 import Box from "@mui/material/Box";
+import Badge from "@mui/material/Badge";
 
 /**
  * Component that opens a search setting filter dialog
@@ -35,18 +36,31 @@ export function FilterDialog({
   onSelectedBooksChange,
   onOpenChange,
   open,
+  hasFiltersApplied,
 }: IFilterDialogProps) {
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
-  const [value, setValue] = useState("");
+  const [inputValue, setInputValue] = useState("");
+  const [searchValue, setSearchValue] = useState("");
 
   const searchQuery = useSearchPageData({
-    searchString: value,
+    searchString: searchValue,
     disable: !open,
     limit: 20,
     searchResultKind: ["book"],
     bookFilter: [],
   });
+
+  // rate limit search requests
+  useEffect(() => {
+    const handle = setTimeout(() => {
+      setSearchValue(inputValue);
+    }, 300);
+
+    return () => {
+      clearTimeout(handle);
+    };
+  }, [inputValue]);
 
   const optionsInList: IAutocompleteOptionType[] = useMemo(() => {
     return searchQuery.data
@@ -67,7 +81,13 @@ export function FilterDialog({
         onClick={() => onOpenChange(true)}
         aria-label="Open search settings"
       >
-        <Tune />
+        {hasFiltersApplied ? (
+          <Badge color="secondary" variant="dot">
+            <Tune />
+          </Badge>
+        ) : (
+          <Tune />
+        )}
       </IconButton>
       <Dialog
         onClose={() => onOpenChange(false)}
@@ -107,11 +127,11 @@ export function FilterDialog({
               getOptionKey={(option) =>
                 typeof option === "string"
                   ? "string_" + option
-                  : option.documentKey
+                  : "document_" + option.documentKey
               }
               value={selectedOptionsQuery.data}
               onInputChange={(_, newInputValue) => {
-                setValue(newInputValue);
+                setInputValue(newInputValue);
               }}
               onChange={(_event, newValues) => {
                 const seen = new Set<string>();
@@ -125,7 +145,6 @@ export function FilterDialog({
                     newValueIds.push(option.documentKey);
                   }
                 }
-
                 onSelectedBooksChange(newValueIds);
               }}
               fullWidth
@@ -190,6 +209,11 @@ export interface IFilterDialogProps {
    * @param value the new requested value for the dialog
    */
   onOpenChange: (value: boolean) => void;
+  /**
+   * Set to true when filter options are applied to enable
+   * supplemental UI state.
+   */
+  hasFiltersApplied: boolean;
 }
 
 /**

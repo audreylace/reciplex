@@ -104,6 +104,8 @@ export function usePageSearchState(): IUsePageSearchStateReturn {
     updateSearchString,
     updateFilterKind,
     updateOpen: updateOpen,
+    hasFiltersApplied:
+      state.bookFilter.length > 0 || state.filterKind !== "none",
   };
 }
 
@@ -115,6 +117,10 @@ interface IUsePageSearchStateReturn {
    * the current page state
    */
   state: ISearchPageState;
+  /**
+   * true when there are filters applied
+   */
+  hasFiltersApplied: boolean;
   /**
    * Action updating the search string
    * @param newValue the new search value

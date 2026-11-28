@@ -89,11 +89,17 @@ export type TaggedSearchPageDataUnionType =
  * shape of the object passed to the `useSearchPageData` hook
  */
 interface IUseSearchPageDataArgs {
-  /** the current search string */
+  /**
+   * the current search string
+   */
   searchString: string;
-  /** the set of documents to retrieve */
+  /**
+   * the set of documents to retrieve
+   */
   searchResultKind: SearchResultKind[];
-  /** only books and recipes inside these books are considered in the search */
+  /**
+   * only books and recipes inside these books are considered in the search
+   */
   bookFilter: string[];
   /**
    * the number of results

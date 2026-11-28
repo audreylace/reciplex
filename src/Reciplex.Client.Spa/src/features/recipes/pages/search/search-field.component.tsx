@@ -40,7 +40,7 @@ export function SearchField({
                 <InputAdornment position="end">
                   <IconButton type="button" aria-label="search">
                     {loading ? (
-                      <CircularProgress aria-label="Loading…" />
+                      <CircularProgress aria-label="Loading..." />
                     ) : (
                       <SearchIcon />
                     )}
