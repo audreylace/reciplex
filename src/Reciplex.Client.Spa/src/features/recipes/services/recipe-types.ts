@@ -337,6 +337,10 @@ export interface ISearchResult {
   recipes: IRecipeListEntryJsonResponse[];
   /** returned books */
   books: IConciseRecipeBookModel[];
+  /** offset to the next page */
+  nextPageOffset?: number;
+  /** offset to the previous page */
+  previousPageOffset?: number;
 }
 
 /**
@@ -345,13 +349,13 @@ export interface ISearchResult {
 export interface IRecipeBookStore {
   /**
    * Gets recipe book by id
+   * @param userId the id of the acting user
    * @param bookId the recipe book id
-   * @param args optional args for the request
    * @returns a promise that resolves to the book or null if the book does not exist or the user does not have access
    */
   getRecipeBook(
-    bookId: string,
     userId: string,
+    bookId: string,
     args?: { noCache?: boolean },
   ): Promise<IRecipeBookModel | null>;
 

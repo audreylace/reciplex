@@ -19,4 +19,14 @@ public class SearchJsonResponse
     /// Book data pulled from the search index and the database
     /// </summary>
     public required List<ConciseRecipeBookJsonResponse> Books { get; init; }
+
+    /// <summary>
+    /// The offset for the next page
+    /// </summary>
+    public required int? NextPageOffset { get; init; }
+
+    /// <summary>
+    /// The offset to the previous page
+    /// </summary>
+    public required int? PreviousPageOffset { get; init; }
 }
