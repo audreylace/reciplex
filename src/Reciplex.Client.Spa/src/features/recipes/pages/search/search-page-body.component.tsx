@@ -11,11 +11,13 @@ import Button from "@mui/material/Button";
 import { LoadingFailedAlert } from "../../../core/components/loading-failed-alert/loading-failed-alert.component";
 
 /**
- * Page used to search for recipes and books
+ * Search page body used to search for recipes and books.
+ * @see `<SearchPage />` at `./search-page.component.tsx`
  */
 export function SearchPageBody() {
   const {
     state,
+    hasFiltersApplied,
     updateSearchString,
     updateFilterKind,
     updateBookFilter,
@@ -49,6 +51,7 @@ export function SearchPageBody() {
           loading={searchLoading}
           settingsDialog={
             <FilterDialog
+              hasFiltersApplied={hasFiltersApplied}
               open={state.dialogOpen}
               selectedFilterOption={state.filterKind}
               selectedBooks={state.bookFilter}
