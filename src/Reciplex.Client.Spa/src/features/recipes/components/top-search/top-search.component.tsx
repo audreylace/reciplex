@@ -12,6 +12,7 @@ import { useTheme } from "@mui/material/styles";
 import { useRecipeAndBookSearch } from "../../hooks/useSearchPageData.hook";
 import { makeViewRecipeBookPath, makeViewRecipePath } from "../../route-utils";
 import ErrorIcon from "@mui/icons-material/Error";
+import Box from "@mui/material/Box";
 
 /** search bar on book and recipe pages */
 export function TopSearch() {
@@ -44,94 +45,96 @@ export function TopSearch() {
   }
 
   return (
-    <Paper sx={{ minWidth: "20em", p: 1 }}>
-      <Autocomplete
-        freeSolo
-        options={searchData}
-        loading={searchLoading}
-        clearOnBlur
-        blurOnSelect
-        clearOnEscape
-        onChange={(_, value) => {
-          if (value && typeof value === "string") {
-            navigate("/search?q=" + encodeURIComponent(value));
-          }
-
-          if (value && typeof value === "object") {
-            if (value.kind === "book") {
-              navigate(makeViewRecipeBookPath(value.book.id));
+    <Box sx={{ p: 1 }}>
+      <Paper sx={{ minWidth: "20em", p: 1 }}>
+        <Autocomplete
+          freeSolo
+          options={searchData}
+          loading={searchLoading}
+          clearOnBlur
+          blurOnSelect
+          clearOnEscape
+          onChange={(_, value) => {
+            if (value && typeof value === "string") {
+              navigate("/search?q=" + encodeURIComponent(value));
             }
 
-            if (value.kind === "recipe") {
-              navigate(
-                makeViewRecipePath(value.book.id, value.recipe.recipeKey),
-              );
+            if (value && typeof value === "object") {
+              if (value.kind === "book") {
+                navigate(makeViewRecipeBookPath(value.book.id));
+              }
+
+              if (value.kind === "recipe") {
+                navigate(
+                  makeViewRecipePath(value.book.id, value.recipe.recipeKey),
+                );
+              }
             }
+          }}
+          onInputChange={(_, newValue) => setInput(newValue)}
+          getOptionLabel={(option) =>
+            typeof option === "string"
+              ? option
+              : option.kind === "recipe"
+                ? option.recipe.name
+                : option.book.name
           }
-        }}
-        onInputChange={(_, newValue) => setInput(newValue)}
-        getOptionLabel={(option) =>
-          typeof option === "string"
-            ? option
-            : option.kind === "recipe"
-              ? option.recipe.name
-              : option.book.name
-        }
-        getOptionKey={(option) =>
-          typeof option === "string"
-            ? "string_" + option
-            : "document_" + option.renderKey
-        }
-        renderInput={(params) => (
-          <TextField
-            {...params}
-            label="Search"
-            variant="outlined"
-            size="small"
-            slotProps={{
-              ...params.slotProps,
-              htmlInput: {
-                ...params.slotProps.htmlInput,
-                maxLength: 100,
-              },
-              input: {
-                ...params.slotProps.input,
-                endAdornment: (
-                  <>
-                    <InputAdornment position="end">
-                      {searchLoading ? (
-                        <CircularProgress
-                          size="1.6em"
-                          aria-label="Loading..."
-                        />
-                      ) : isError ? (
-                        <ErrorIcon />
-                      ) : (
-                        <IconButton
-                          type="button"
-                          aria-label="search"
-                          onClick={() => {
-                            if (input) {
-                              navigate(
-                                "/search?q=" + encodeURIComponent(input),
-                              );
-                            } else {
-                              navigate("/search");
-                            }
-                          }}
-                        >
-                          <SearchIcon fontSize="medium" />
-                        </IconButton>
-                      )}
-                    </InputAdornment>
-                    {params.slotProps.input.endAdornment}
-                  </>
-                ),
-              },
-            }}
-          />
-        )}
-      />
-    </Paper>
+          getOptionKey={(option) =>
+            typeof option === "string"
+              ? "string_" + option
+              : "document_" + option.renderKey
+          }
+          renderInput={(params) => (
+            <TextField
+              {...params}
+              label="Search"
+              variant="outlined"
+              size="small"
+              slotProps={{
+                ...params.slotProps,
+                htmlInput: {
+                  ...params.slotProps.htmlInput,
+                  maxLength: 100,
+                },
+                input: {
+                  ...params.slotProps.input,
+                  endAdornment: (
+                    <>
+                      <InputAdornment position="end">
+                        {searchLoading ? (
+                          <CircularProgress
+                            size="1.6em"
+                            aria-label="Loading..."
+                          />
+                        ) : isError ? (
+                          <ErrorIcon />
+                        ) : (
+                          <IconButton
+                            type="button"
+                            aria-label="search"
+                            onClick={() => {
+                              if (input) {
+                                navigate(
+                                  "/search?q=" + encodeURIComponent(input),
+                                );
+                              } else {
+                                navigate("/search");
+                              }
+                            }}
+                          >
+                            <SearchIcon fontSize="medium" />
+                          </IconButton>
+                        )}
+                      </InputAdornment>
+                      {params.slotProps.input.endAdornment}
+                    </>
+                  ),
+                },
+              }}
+            />
+          )}
+        />
+      </Paper>
+    </Box>
   );
 }
