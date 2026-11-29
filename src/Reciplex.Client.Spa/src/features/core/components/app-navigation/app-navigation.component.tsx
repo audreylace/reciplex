@@ -20,6 +20,7 @@ export function AppNavigation({
   invisible,
   removeLinks,
   removeGrow,
+  beforeLoginIcon,
 }: IAppNavigationProps) {
   const navigate = useNavigate();
 
@@ -55,6 +56,7 @@ export function AppNavigation({
             )}
             {children}
             {!removeGrow && <Box sx={{ flex: "1 0 auto" }}></Box>}
+            {beforeLoginIcon}
             <IconButton
               size="large"
               aria-label="account of current user"
@@ -77,4 +79,9 @@ export interface IAppNavigationProps extends PropsWithChildren {
   invisible?: boolean;
   removeLinks?: boolean;
   removeGrow?: boolean;
+  /**
+   * component to render on the right next to the login icon. The login icon is placed
+   * after this element.
+   */
+  beforeLoginIcon?: React.ReactNode;
 }

@@ -1,7 +1,7 @@
 import Dialog from "@mui/material/Dialog";
 import DialogTitle from "@mui/material/DialogTitle";
 import IconButton from "@mui/material/IconButton";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Tune from "@mui/icons-material/Tune";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useTheme } from "@mui/material/styles";
@@ -20,7 +20,7 @@ import { useActiveUserKey } from "../../../auth/hooks/useActiveUser.hook";
 import { useRecipeStoreContext } from "../../hooks/useRecipeStoreContext.hook";
 import { recipeBookQueryKey } from "../../utils/recipe-queries/recipe-query-key-factory";
 import { LoadingFailedAlert } from "../../../core/components/loading-failed-alert/loading-failed-alert.component";
-import { useSearchPageData } from "./useSearchPageData.hook";
+import { useRecipeAndBookSearch } from "../../hooks/useSearchPageData.hook";
 import LinearProgress from "@mui/material/LinearProgress";
 import Box from "@mui/material/Box";
 import Badge from "@mui/material/Badge";
@@ -41,26 +41,13 @@ export function FilterDialog({
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
   const [inputValue, setInputValue] = useState("");
-  const [searchValue, setSearchValue] = useState("");
 
-  const searchQuery = useSearchPageData({
-    searchString: searchValue,
+  const searchQuery = useRecipeAndBookSearch({
+    searchString: inputValue,
     disable: !open,
     limit: 20,
     searchResultKind: ["book"],
-    bookFilter: [],
   });
-
-  // rate limit search requests
-  useEffect(() => {
-    const handle = setTimeout(() => {
-      setSearchValue(inputValue);
-    }, 300);
-
-    return () => {
-      clearTimeout(handle);
-    };
-  }, [inputValue]);
 
   const optionsInList: IAutocompleteOptionType[] = useMemo(() => {
     return searchQuery.data
@@ -154,7 +141,6 @@ export function FilterDialog({
                   <Stack direction="row">
                     <TextField {...params} label="Books" />
                   </Stack>
-
                   <Box
                     sx={{
                       display:
