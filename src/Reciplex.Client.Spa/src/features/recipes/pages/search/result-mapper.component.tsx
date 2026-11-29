@@ -1,6 +1,6 @@
 import { BookResult } from "./book-result.component";
 import { RecipeResult } from "./recipe-result.component";
-import type { TaggedSearchPageDataUnionType } from "./useSearchPageData.hook";
+import type { TaggedSearchDataUnionType } from "../../hooks/useSearchPageData.hook";
 
 /**
  * Maps a single result to its correct UI component
@@ -40,5 +40,5 @@ export interface IResultMapperProps {
   /**
    * the data to render
    */
-  data: TaggedSearchPageDataUnionType;
+  data: TaggedSearchDataUnionType;
 }

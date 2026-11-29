@@ -4,7 +4,7 @@ import Typography from "@mui/material/Typography";
 import Box from "@mui/material/Box";
 import { BrowserTitle } from "../../../core/components/browser-title/browser-title.component";
 import { FilterDialog } from "./filter-dialog";
-import { useSearchPageData } from "./useSearchPageData.hook";
+import { useRecipeAndBookSearch } from "../../hooks/useSearchPageData.hook";
 import { usePageSearchState } from "./usePageSearchState.hook";
 import { ResultMapper } from "./result-mapper.component";
 import Button from "@mui/material/Button";
@@ -35,7 +35,7 @@ export function SearchPageBody() {
     fetchingNextPage,
     fetchingNextPageError,
     isError,
-  } = useSearchPageData({
+  } = useRecipeAndBookSearch({
     searchString: state.searchString,
     searchResultKind: state.searchResultKind,
     bookFilter: state.bookFilter,

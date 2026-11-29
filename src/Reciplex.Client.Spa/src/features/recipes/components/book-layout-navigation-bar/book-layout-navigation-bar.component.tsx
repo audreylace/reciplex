@@ -3,19 +3,27 @@ import {
   BookLayoutCrumbs,
   type IBookLayoutCrumbsProps,
 } from "../book-layout-crumb/book-layout-crumbs.component";
+import { TopSearch } from "../top-search/top-search.component";
 
-export function BookLayoutNavigationBar(props: IBookLayoutNavigationBarProps) {
+export function BookLayoutNavigationBar(props: IBookLayoutCrumbsProps) {
   return (
     <>
-      <AppNavigation fixed removeLinks removeGrow>
+      <AppNavigation
+        fixed
+        removeLinks
+        removeGrow
+        beforeLoginIcon={<TopSearch />}
+      >
         <BookLayoutCrumbs {...props} />
       </AppNavigation>
-      <AppNavigation invisible removeLinks removeGrow>
+      <AppNavigation
+        invisible
+        removeLinks
+        removeGrow
+        beforeLoginIcon={<TopSearch />}
+      >
         <BookLayoutCrumbs {...props} />
       </AppNavigation>
     </>
   );
 }
-
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
-export interface IBookLayoutNavigationBarProps extends IBookLayoutCrumbsProps {}

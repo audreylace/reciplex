@@ -1,33 +1,46 @@
-import { useMemo } from "react";
-import { useSearchRecipesAndBooks } from "../../hooks/useSearchRecipesAndBooks.hook";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchRecipesAndBooks } from "./useSearchRecipesAndBooks.hook";
 import type {
   IConciseRecipeBookModel,
   IRecipeListEntryJsonResponse,
   SearchResultKind,
-} from "../../services/recipe-types";
+} from "../services/recipe-types";
 
 /**
- * hook that computes the data to show in the search page based on the user's query
+ * hook for building a search control on recipe, books, or both.
  * @param args hook args
- * @returns a object of type `IUseSearchPageDataReturn`
+ * @returns a object of type `IUseRecipeAndBookSearchReturn`
  */
-export function useSearchPageData({
+export function useRecipeAndBookSearch({
   searchString,
   searchResultKind,
   bookFilter,
   limit,
   disable,
-}: IUseSearchPageDataArgs): IUseSearchPageDataReturn {
+}: IUseRecipeAndBookSearchArgs): IUseRecipeAndBookSearchReturn {
+  const [searchStringValue, setSearchStringValue] = useState("");
+
   const query = useSearchRecipesAndBooks({
-    searchString: searchString,
+    searchString: searchStringValue,
     kind: searchResultKind,
     books: bookFilter,
     limit: limit,
     disable: disable,
   });
 
+  // rate limit search requests
+  useEffect(() => {
+    const handle = setTimeout(() => {
+      setSearchStringValue(searchString);
+    }, 300);
+
+    return () => {
+      clearTimeout(handle);
+    };
+  }, [searchString]);
+
   const listToRender = useMemo(() => {
-    const hitsData: TaggedSearchPageDataUnionType[] = [];
+    const hitsData: TaggedSearchDataUnionType[] = [];
     const books: Record<string, IConciseRecipeBookModel> = {};
     const recipes: Record<string, IRecipeListEntryJsonResponse> = {};
 
@@ -76,7 +89,7 @@ export function useSearchPageData({
 /**
  * Shape of the individual objects in the list of results rendered to screen
  */
-export type TaggedSearchPageDataUnionType =
+export type TaggedSearchDataUnionType =
   | {
       kind: "recipe";
       recipe: IRecipeListEntryJsonResponse;
@@ -88,7 +101,7 @@ export type TaggedSearchPageDataUnionType =
 /**
  * shape of the object passed to the `useSearchPageData` hook
  */
-interface IUseSearchPageDataArgs {
+interface IUseRecipeAndBookSearchArgs {
   /**
    * the current search string
    */
@@ -96,11 +109,11 @@ interface IUseSearchPageDataArgs {
   /**
    * the set of documents to retrieve
    */
-  searchResultKind: SearchResultKind[];
+  searchResultKind?: SearchResultKind[];
   /**
    * only books and recipes inside these books are considered in the search
    */
-  bookFilter: string[];
+  bookFilter?: string[];
   /**
    * the number of results
    */
@@ -114,11 +127,11 @@ interface IUseSearchPageDataArgs {
 /**
  * shape of the object returned from the `useSearchPageData` hook
  */
-interface IUseSearchPageDataReturn {
+interface IUseRecipeAndBookSearchReturn {
   /**
    * The data to render
    */
-  data: TaggedSearchPageDataUnionType[];
+  data: TaggedSearchDataUnionType[];
   /**
    * True when the first load has not yet completed
    */
