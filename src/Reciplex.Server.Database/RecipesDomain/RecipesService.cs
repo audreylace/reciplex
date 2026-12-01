@@ -203,7 +203,7 @@ internal sealed class RecipesService(
                 return new NotFoundResult();
             }
 
-            query = dbContext.Recipes.AsNoTracking().NotDeleted().NotDeleted().ScopeToBook(bookId);
+            query = dbContext.Recipes.AsNoTracking().NotDeleted().ScopeToBook(bookId);
         }
         else
         {

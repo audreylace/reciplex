@@ -315,15 +315,25 @@ export interface IRecipeBookUserPermissionsJsonRequest {
  */
 export type SearchResultKind = "recipe" | "book";
 
-/** additional arguments for `IRecipeBookStore.search` */
+/**
+ * additional arguments for `IRecipeBookStore.search`
+ */
 export interface ISearchAdditionalArgs {
-  /** the page offset */
+  /**
+   * the page offset
+   */
   offset?: number;
-  /** the size of the page */
+  /**
+   * the size of the page
+   */
   limit?: number;
-  /** limits search to recipes in these books */
+  /**
+   * limits search to recipes in these books
+   */
   books?: string[];
-  /** limits search to these kinds */
+  /**
+   * limits search to these kinds
+   */
   kind?: SearchResultKind[];
 }
 
@@ -331,15 +341,25 @@ export interface ISearchAdditionalArgs {
  * Shape of the search response json returned from the server
  */
 export interface ISearchResult {
-  /** search hits */
+  /**
+   * search hits in the order returned from the webserver
+   */
   hits: { kind: SearchResultKind; documentKey: string }[];
-  /** returned recipes */
+  /**
+   * returned recipes
+   */
   recipes: IRecipeListEntryJsonResponse[];
-  /** returned books */
+  /**
+   * returned books
+   */
   books: IConciseRecipeBookModel[];
-  /** offset to the next page */
+  /**
+   * offset to the next page
+   */
   nextPageOffset?: number;
-  /** offset to the previous page */
+  /**
+   * offset to the previous page
+   */
   previousPageOffset?: number;
 }
 
