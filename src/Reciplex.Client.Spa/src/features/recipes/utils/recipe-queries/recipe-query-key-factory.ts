@@ -1,3 +1,5 @@
+import type { SearchResultKind } from "../../services/recipe-types";
+
 /**
  * The root key holding all recipe and recipe book data for
  * a particular user.
@@ -137,4 +139,47 @@ export const recipeBookAccessCacheKeyBranch = "recipeBookAccessList";
  */
 export function recipeBookAccessQueryKey(userKey: string, bookKey: string) {
   return [recipeQueryKeyRoot(userKey), recipeBookAccessCacheKeyBranch, bookKey];
+}
+
+/**
+ * the cache key branch for searches
+ */
+export const recipeSearchCacheKeyBranch = "search-recipes";
+
+/**
+ * Computes the cache key for a recipe search
+ * @param userKey the user requesting the book
+ * @param bookKey the key of the book
+ * @param cacheArgs the args of the search, used to construct a unique cache key based on different inputs
+ * @returns computed query cache key
+ */
+export function searchRecipesQueryKey(
+  userKey: string,
+  books: string[],
+  cacheArgs: ISearchRecipesQueryKeyArgs,
+) {
+  return [
+    recipeQueryKeyRoot(userKey),
+    recipeSearchCacheKeyBranch,
+    books,
+    cacheArgs,
+  ];
+}
+
+/**
+ * Additional args identifying the cache key of a recipe search inside a book
+ */
+export interface ISearchRecipesQueryKeyArgs {
+  /**
+   * the supplied search string. If not supplied, set to an empty string.
+   */
+  searchString: string;
+  /**
+   * the number of results
+   */
+  limit: number;
+  /**
+   * limit to search kind
+   */
+  kind: SearchResultKind[];
 }

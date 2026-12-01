@@ -144,15 +144,25 @@ interface IRecipeJson {
  * Shape of the search response json returned from the server
  */
 interface ISearchResultJson {
-  /** search hits */
+  /**
+   * search hits
+   */
   hits: { kind: SearchResultKind; documentKey: string }[];
-  /** returned recipes */
+  /**
+   * returned recipes
+   */
   recipes: IRecipeListEntryJsonResponse[];
-  /** returned books */
+  /**
+   * returned books
+   */
   books: IConciseRecipeBookJson[];
-  /** offset to the next page */
+  /**
+   * offset to the next page
+   */
   nextPageOffset?: number;
-  /** offset to the previous page */
+  /**
+   * offset to the previous page
+   */
   previousPageOffset?: number;
 }
 
@@ -193,10 +203,14 @@ export class RecipeHttpBookStore implements IRecipeBookStore {
     this._searchHttpClient = new HttpClient(prefix + "/v1/search", args);
   }
 
-  /** Http client for fetching books */
+  /**
+   * Http client for fetching books
+   */
   private readonly _bookHttpClient: HttpClient;
 
-  /** Http client for fetching recipes */
+  /**
+   * Http client for fetching recipes
+   */
   private readonly _recipeHttpClient: HttpClient;
 
   /**
@@ -204,7 +218,9 @@ export class RecipeHttpBookStore implements IRecipeBookStore {
    */
   private readonly _searchHttpClient: HttpClient;
 
-  /** name of the user id query parameter */
+  /**
+   * name of the user id query parameter
+   */
   private readonly userQueryParam: string = "user";
 
   /**

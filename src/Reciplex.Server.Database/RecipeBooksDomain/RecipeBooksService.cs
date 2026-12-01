@@ -123,7 +123,7 @@ internal sealed class RecipeBooksService(
         {
             using IDbContextTransaction transaction =
                 await dbContext.Database.BeginTransactionAsync(ct);
-            await ResetExtractionStatusAsync(
+            await ResetSearchExtractionStatusAsync(
                 bookId,
                 dbContext,
                 SearchExtractionStatus.PendingDelete,
@@ -142,7 +142,14 @@ internal sealed class RecipeBooksService(
         return new EmptySuccessResult();
     }
 
-    private static async Task ResetExtractionStatusAsync(
+    /// <summary>
+    /// Helper to reset the search extraction status of a book
+    /// </summary>
+    /// <param name="bookId">id of the book whose status should be reset</param>
+    /// <param name="dbContext">the database connection</param>
+    /// <param name="status">the new search status</param>
+    /// <param name="ct">async cancellation tokens</param>
+    private static async Task ResetSearchExtractionStatusAsync(
         long bookId,
         ApplicationDbContext dbContext,
         SearchExtractionStatus status,
@@ -302,7 +309,7 @@ internal sealed class RecipeBooksService(
             using IDbContextTransaction transaction =
                 await dbContext.Database.BeginTransactionAsync(ct);
 
-            await ResetExtractionStatusAsync(
+            await ResetSearchExtractionStatusAsync(
                 bookId,
                 dbContext,
                 SearchExtractionStatus.PendingExtraction,
