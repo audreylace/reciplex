@@ -29,8 +29,11 @@ public class SearchController(
     /// <param name="userKey">the key of the acting user</param>
     /// <param name="searchString">the query string</param>
     /// <param name="ct">async cancellation token associated with the request</param>
-    /// <param name="max">max number of hits to return from the search index</param>
-    /// <param name="bookIdString">if supplied, limits te search to just this book</param>
+    /// <param name="maxNullable">max number of hits to return from the search index. Defaults to 10 if not supplied.</param>
+    /// <param name="offsetNullable">the offset in the search result list. Defaults to 0, max is 1000</param>
+    /// <param name="bookIdsNullable">if supplied, limits te search to just this book</param>
+    /// <param name="documentKindNullable">if supplied, limits the search to these kind of documents</param>
+    /// <param name="ct">async cancellation token cancelled when the request is ended</param>
     /// <returns>the http result to send back to the caller</returns>
     [HttpGet]
     public async Task<
