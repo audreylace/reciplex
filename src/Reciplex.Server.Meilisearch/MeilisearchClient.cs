@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -7,25 +6,49 @@ using Reciplex.Server.Meilisearch.Responses;
 
 namespace Reciplex.Server.Meilisearch;
 
+/// <summary>
+/// Implements <see cref="IMeilisearchClient"/>
+/// </summary>
+/// <param name="httpClient">the raw .net http client</param>
+/// <param name="hostEnvironment">information about the host environment</param>
+/// <param name="logger">application logger</param>
 public class MeilisearchClient(
     HttpClient httpClient,
-    IHostEnvironment env,
+    IHostEnvironment hostEnvironment,
     ILogger<MeilisearchClient> logger
 ) : IMeilisearchClient
 {
+    /// <summary>
+    /// Request for creating an index to the remote
+    /// </summary>
+    /// <param name="Uid">the id of the index</param>
+    /// <param name="PrimaryKey">the name of the property in the document that serves as the primary key</param>
     sealed record class CreateIndexRequest(string Uid, string PrimaryKey);
 
+    /// <summary>
+    /// Pre built json serialization settings for the http wire
+    /// </summary>
     private static readonly JsonSerializerOptions _options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
+    /// <summary>
+    /// Pre built json serialization settings for debug logging
+    /// </summary>
     private static readonly JsonSerializerOptions _prettyJsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         WriteIndented = true,
     };
 
+    /// <summary>
+    /// Creates a new search index
+    /// </summary>
+    /// <param name="uuid">the id of the search index</param>
+    /// <param name="primaryKey">the name of the document property serving as the primary key</param>
+    /// <param name="ct">async cancellation token</param>
+    /// <returns>result from the search index</returns>
     public async Task<MeilisearchTaskResponse> CreateIndexAsync(
         string uuid,
         string primaryKey,
@@ -42,6 +65,12 @@ public class MeilisearchClient(
         return await DecodeTaskResponse(response, ct);
     }
 
+    /// <summary>
+    /// Common logic to decode a task response from the search index
+    /// </summary>
+    /// <param name="response">the http response</param>
+    /// <param name="ct">async cancellation token</param>
+    /// <returns>decoded task response from the search index</returns>
     private static async Task<MeilisearchTaskResponse> DecodeTaskResponse(
         HttpResponseMessage response,
         CancellationToken ct
@@ -54,6 +83,12 @@ public class MeilisearchClient(
         throw CreateUnhandledStatusCodeException(response);
     }
 
+    /// <summary>
+    /// Throws a http exception via a call to <see cref="HttpResponseMessage.EnsureSuccessStatusCode"/>
+    /// or returns <see cref="MeilisearchApiException"/> based on the status of <paramref name="response"/>.
+    /// </summary>
+    /// <param name="response">the http response to generate the exception from</param>
+    /// <returns>the built exception</returns>
     private static MeilisearchApiException CreateUnhandledStatusCodeException(
         HttpResponseMessage response
     )
@@ -67,6 +102,12 @@ public class MeilisearchClient(
         );
     }
 
+    /// <summary>
+    /// Throws if an index operation takes action against a non-existent index
+    /// </summary>
+    /// <param name="response">the response to operate against</param>
+    /// <param name="indexUid">the id of the search index</param>
+    /// <exception cref="SearchIndexDoesNotExistException">the exception thrown when the index is not found</exception>
     private static void ThrowIfIndexNotFound(HttpResponseMessage response, string indexUid)
     {
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
@@ -75,6 +116,15 @@ public class MeilisearchClient(
         }
     }
 
+    /// <summary>
+    /// Decodes the json from <paramref name="response"/> throwing if the json parser
+    /// returns null.
+    /// </summary>
+    /// <typeparam name="T">the type to decode the json into</typeparam>
+    /// <param name="response">the http response to decode json from</param>
+    /// <param name="ct">async cancellation token</param>
+    /// <returns>A value of type <typeparamref name="T"/>/returns>
+    /// <exception cref="MeilisearchApiException">thrown when the json parser returns null</exception>
     private static async Task<T> ReadJsonOrThrow<T>(
         HttpResponseMessage response,
         CancellationToken ct
@@ -84,6 +134,7 @@ public class MeilisearchClient(
             ?? throw new MeilisearchApiException("response unexpectedly decoded to null");
     }
 
+    /// <inheritdoc />
     public async Task<MeilisearchTaskResponse> DeleteDocumentsAsync<T>(
         string indexUid,
         IEnumerable<T> documentIds,
@@ -91,7 +142,7 @@ public class MeilisearchClient(
     )
     {
         var idsAsArray = documentIds.ToArray();
-        if (env.IsDevelopment() && logger.IsEnabled(LogLevel.Information))
+        if (hostEnvironment.IsDevelopment() && logger.IsEnabled(LogLevel.Information))
         {
 #pragma warning disable CA1848 // Use the LoggerMessage delegates - suppress because this is for development only
             logger.LogInformation(
@@ -114,6 +165,7 @@ public class MeilisearchClient(
         return await DecodeTaskResponse(response, ct);
     }
 
+    /// <inheritdoc />
     public async Task<GetIndexResponse?> GetIndexAsync(string indexUid, CancellationToken ct)
     {
         using HttpResponseMessage response = await httpClient.GetAsync(
@@ -131,6 +183,7 @@ public class MeilisearchClient(
         return await ReadJsonOrThrow<GetIndexResponse>(response, ct);
     }
 
+    /// <inheritdoc />
     public async Task<TaskStatusResponse?> GetTaskStatusAsync(long taskId, CancellationToken ct)
     {
         using HttpResponseMessage response = await httpClient.GetAsync(
@@ -148,6 +201,7 @@ public class MeilisearchClient(
         return await ReadJsonOrThrow<TaskStatusResponse>(response, ct);
     }
 
+    /// <inheritdoc />
     public async Task<MeilisearchTaskResponse> UpsertDocumentsAsync<T>(
         string indexUid,
         IEnumerable<T> documents,
@@ -156,7 +210,7 @@ public class MeilisearchClient(
         where T : class
     {
         var documentArray = documents.ToArray();
-        if (env.IsDevelopment() && logger.IsEnabled(LogLevel.Information))
+        if (hostEnvironment.IsDevelopment() && logger.IsEnabled(LogLevel.Information))
         {
 #pragma warning disable CA1848 // Use the LoggerMessage delegates - suppress because this is for development only
             logger.LogInformation(
@@ -179,6 +233,7 @@ public class MeilisearchClient(
         return await DecodeTaskResponse(response, ct);
     }
 
+    /// <inheritdoc />
     public async Task<TaskStatusResponse?> WaitForTaskCompletionAsync(
         long taskId,
         CancellationToken ct,
@@ -197,6 +252,7 @@ public class MeilisearchClient(
         }
     }
 
+    /// <inheritdoc />
     public async Task<TaskStatusResponse?> UpsertDocumentsAndWaitAsync<T>(
         string indexUid,
         IEnumerable<T> documents,
@@ -211,6 +267,7 @@ public class MeilisearchClient(
         return taskStatus;
     }
 
+    /// <inheritdoc />
     public async Task<MeilisearchTaskResponse> ReplaceFilterableAttributesAsync(
         string indexUid,
         IEnumerable<string> attributes,
@@ -218,7 +275,7 @@ public class MeilisearchClient(
     )
     {
         var attributesAsArray = attributes.ToArray();
-        if (env.IsDevelopment() && logger.IsEnabled(LogLevel.Information))
+        if (hostEnvironment.IsDevelopment() && logger.IsEnabled(LogLevel.Information))
         {
 #pragma warning disable CA1848 // Use the LoggerMessage delegates - suppress because this is for development only
             logger.LogInformation(
@@ -241,6 +298,7 @@ public class MeilisearchClient(
         return await DecodeTaskResponse(response, ct);
     }
 
+    /// <inheritdoc />
     public async Task<MeiliFilterAttributes?> GetFilterableAttributesAsync(
         string indexUid,
         CancellationToken ct
@@ -287,7 +345,7 @@ public class MeilisearchClient(
                     : args.AttributesToSearchOn,
         };
 
-        if (env.IsDevelopment() && logger.IsEnabled(LogLevel.Information))
+        if (hostEnvironment.IsDevelopment() && logger.IsEnabled(LogLevel.Information))
         {
 #pragma warning disable CA1848 // Use the LoggerMessage delegates - suppress because this is for development only
             logger.LogInformation(
