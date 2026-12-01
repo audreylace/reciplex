@@ -14,16 +14,13 @@ namespace Reciplex.Server.SearchExporter.SearchBackgroundTasks;
 /// <param name="logger">logger for the hosted service</param>
 sealed class RecipeLeaseBreakerSearchBackgroundTask(
     IRecipeSearchExportStatusRepository repo,
-    ILogger<RecipeLeaseBreakerSearchBackgroundTask> logger,
-    IOptions<SearchExporterOptions> options
+    ILogger<RecipeLeaseBreakerSearchBackgroundTask> logger
 ) : ISearchBackgroundTask
 {
     /// <inheritdoc />
     public async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using PeriodicTimer periodicTimer = new(
-            TimeSpan.FromMinutes(options.Value.LeaseBreakSleepMs)
-        );
+        using PeriodicTimer periodicTimer = new(TimeSpan.FromMinutes(1));
         while (!stoppingToken.IsCancellationRequested)
         {
             try

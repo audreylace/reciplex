@@ -35,28 +35,4 @@ public class SearchExporterOptions
     /// at the expense of more CPU and RAM.
     /// </summary>
     public int SearchDeleteBatchSize { get; set; } = 20;
-
-    /// <summary>
-    /// Max time to attempt an export to the search index.
-    /// </summary>
-    public int MaxExportAttempts { get; set; } = 20;
-
-    /// <summary>
-    /// Max times to attempt deleting from the search index before giving up and dropping that
-    /// record from the tracking index
-    /// </summary>
-    public int MaxRecipeDeleteAttempts { get; set; } = 20;
-
-    /// <summary>
-    /// The time to sleep before checking for work. Higher frequency
-    /// increases database load but reduces the chance that work could get
-    /// missed.
-    /// </summary>
-    public int WorkSleepMs { get; set; } = 1000 * 60 * 10; // 10 minutes
-
-    /// <summary>
-    /// The frequency to break leases. Defines how long in MS
-    /// to wait between checking for leases to break.
-    /// </summary>
-    public int LeaseBreakSleepMs { get; set; } = 1000 * 60; // 1 minutes
 }

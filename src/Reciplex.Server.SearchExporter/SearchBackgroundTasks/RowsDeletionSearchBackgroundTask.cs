@@ -37,7 +37,7 @@ sealed class RowsDeletionSearchBackgroundTask(
                 // look for potential rows that could be deleted from the search index
                 List<long> entries = await exportStatusRepo.GetRowsToDeleteAsync(
                     options.Value.SearchDeleteBatchSize,
-                    options.Value.MaxRecipeDeleteAttempts,
+                    20,
                     stoppingToken
                 );
 
@@ -45,7 +45,7 @@ sealed class RowsDeletionSearchBackgroundTask(
                 if (entries.Count < 1)
                 {
                     await exportStatusRepo.WaitForDeletionWorkAsync(
-                        TimeSpan.FromMilliseconds(options.Value.WorkSleepMs),
+                        TimeSpan.FromMinutes(10),
                         stoppingToken
                     );
                 }
@@ -283,7 +283,7 @@ sealed class RowsDeletionSearchBackgroundTask(
                 {
                     await exportStatusRepo.RecordRowDeletionFailedAsync(
                         failedRowId,
-                        options.Value.MaxRecipeDeleteAttempts,
+                        20,
                         leaseToken,
                         ct
                     );

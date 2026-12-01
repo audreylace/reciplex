@@ -35,7 +35,7 @@ sealed class ChangedRecipeExporterSearchBackgroundTask(
                 string leaseToken = tagProvider.NextTag();
                 List<long> rowIds = await exportStatusRepository.GetPendingRecordsAsync(
                     options.Value.SearchExportBatchSize,
-                    options.Value.MaxExportAttempts,
+                    20,
                     stoppingToken
                 );
                 if (rowIds.Count > 0)
@@ -51,7 +51,7 @@ sealed class ChangedRecipeExporterSearchBackgroundTask(
                         await searchExporterStrategy.ExportRowsAsync(
                             rowIds,
                             leaseToken,
-                            options.Value.MaxExportAttempts,
+                            20,
                             stoppingToken
                         );
                     }
@@ -59,7 +59,7 @@ sealed class ChangedRecipeExporterSearchBackgroundTask(
                 else
                 {
                     await exportStatusRepository.WaitForExtractionWorkAsync(
-                        TimeSpan.FromMilliseconds(options.Value.WorkSleepMs),
+                        TimeSpan.FromMinutes(10),
                         stoppingToken
                     );
                 }
