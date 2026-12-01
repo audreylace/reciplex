@@ -1,23 +1,24 @@
 import CircularProgress from "@mui/material/CircularProgress";
-import IconButton from "@mui/material/IconButton";
 import InputAdornment from "@mui/material/InputAdornment";
 import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
-import SearchIcon from "@mui/icons-material/Search";
 import Autocomplete from "@mui/material/Autocomplete";
 import { useNavigate } from "react-router";
 import { useState } from "react";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useTheme } from "@mui/material/styles";
-import { useRecipeAndBookSearch } from "../../hooks/useSearchPageData.hook";
+import { useRecipeAndBookSearch } from "../../hooks/useRecipeAndBookSearch.hook";
 import { makeViewRecipeBookPath, makeViewRecipePath } from "../../route-utils";
 import ErrorIcon from "@mui/icons-material/Error";
 import Box from "@mui/material/Box";
+import { SearchIconButton } from "./search-icon-button.component";
 
-/** search bar on book and recipe pages */
+/**
+ * Search bar on book and recipe pages
+ */
 export function TopSearch() {
   const navigate = useNavigate();
-  const [input, setInput] = useState<string>("");
+  const [searchValue, setSearchValue] = useState<string>("");
   const theme = useTheme();
   const isSmall = useMediaQuery(theme.breakpoints.down("sm"));
   const {
@@ -25,23 +26,12 @@ export function TopSearch() {
     data: searchData,
     isError,
   } = useRecipeAndBookSearch({
-    searchString: input,
-    disable: isSmall || !input,
+    searchString: searchValue,
+    disable: isSmall || !searchValue,
   });
 
   if (isSmall) {
-    return (
-      <IconButton
-        size="large"
-        aria-label="search"
-        onClick={() => {
-          navigate("/search");
-        }}
-        color="inherit"
-      >
-        <SearchIcon fontSize="medium" />
-      </IconButton>
-    );
+    return <SearchIconButton />;
   }
 
   return (
@@ -71,7 +61,7 @@ export function TopSearch() {
               }
             }
           }}
-          onInputChange={(_, newValue) => setInput(newValue)}
+          onInputChange={(_, newValue) => setSearchValue(newValue)}
           getOptionLabel={(option) =>
             typeof option === "string"
               ? option
@@ -109,21 +99,7 @@ export function TopSearch() {
                         ) : isError ? (
                           <ErrorIcon />
                         ) : (
-                          <IconButton
-                            type="button"
-                            aria-label="search"
-                            onClick={() => {
-                              if (input) {
-                                navigate(
-                                  "/search?q=" + encodeURIComponent(input),
-                                );
-                              } else {
-                                navigate("/search");
-                              }
-                            }}
-                          >
-                            <SearchIcon fontSize="medium" />
-                          </IconButton>
+                          <SearchIconButton searchString={searchValue} />
                         )}
                       </InputAdornment>
                       {params.slotProps.input.endAdornment}
