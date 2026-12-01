@@ -1,10 +1,9 @@
 using FluentValidation;
-using Reciplex.Server.Database.RecipesDomain;
 
 namespace Reciplex.Server.SearchExporter;
 
 /// <summary>
-/// Validates <see cref="SearchRecipesArgs"/>
+/// Validates <see cref="SearchIndexAsyncArgs"/>
 /// </summary>
 sealed class SearchIndexAsyncArgsValidator : AbstractValidator<SearchIndexAsyncArgs>
 {
