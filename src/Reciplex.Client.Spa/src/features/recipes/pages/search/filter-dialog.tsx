@@ -20,7 +20,7 @@ import { useActiveUserKey } from "../../../auth/hooks/useActiveUser.hook";
 import { useRecipeStoreContext } from "../../hooks/useRecipeStoreContext.hook";
 import { recipeBookQueryKey } from "../../utils/recipe-queries/recipe-query-key-factory";
 import { LoadingFailedAlert } from "../../../core/components/loading-failed-alert/loading-failed-alert.component";
-import { useRecipeAndBookSearch } from "../../hooks/useSearchPageData.hook";
+import { useRecipeAndBookSearch } from "../../hooks/useRecipeAndBookSearch.hook";
 import LinearProgress from "@mui/material/LinearProgress";
 import Box from "@mui/material/Box";
 import Badge from "@mui/material/Badge";

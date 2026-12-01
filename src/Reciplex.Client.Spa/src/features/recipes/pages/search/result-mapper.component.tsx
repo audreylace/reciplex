@@ -1,6 +1,6 @@
 import { BookResult } from "./book-result.component";
 import { RecipeResult } from "./recipe-result.component";
-import type { TaggedSearchDataUnionType } from "../../hooks/useSearchPageData.hook";
+import type { TaggedSearchDataUnionType } from "../../hooks/useRecipeAndBookSearch.hook";
 
 /**
  * Maps a single result to its correct UI component
