@@ -13,28 +13,21 @@ namespace Reciplex.Server.SearchExporter.SearchBackgroundTasks;
 /// delete attempts.
 /// </summary>
 /// <param name="repository">repository managing recipe search rows</param>
-/// <param name="options">options controlling the behavior of this background service</param>
 /// <param name="logger">logger for the hosted service</param>
 sealed class RecipesThatFailToDeleteSearchBackgroundTask(
     IRecipeSearchExportStatusRepository repository,
-    IOptions<SearchExporterOptions> options,
     ILogger<RecipesThatFailToDeleteSearchBackgroundTask> logger
 ) : ISearchBackgroundTask
 {
     /// <inheritdoc />
     public async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using PeriodicTimer periodicTimer = new(
-            TimeSpan.FromMilliseconds(options.Value.WorkSleepMs)
-        );
+        using PeriodicTimer periodicTimer = new(TimeSpan.FromMinutes(10));
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                await repository.PurgeRowsWithMaxDeleteAttemptsAsync(
-                    options.Value.MaxRecipeDeleteAttempts,
-                    stoppingToken
-                );
+                await repository.PurgeRowsWithMaxDeleteAttemptsAsync(20, stoppingToken);
                 await periodicTimer.WaitForNextTickAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
