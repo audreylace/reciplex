@@ -1,10 +1,28 @@
 namespace Reciplex.Server.Meilisearch;
 
+/// <summary>
+/// Args for running a search by post
+/// </summary>
 public class SearchByPostArgs
 {
+    /// <summary>
+    /// The supplied search string to pass to the search index
+    /// </summary>
     public required string SearchString { get; set; }
+
+    /// <summary>
+    /// Built out filter string sanitized if supplied by a user
+    /// </summary>
     public string? FilterString { get; set; }
+
+    /// <summary>
+    /// The number of documents to retrieve
+    /// </summary>
     public int? Limit { get; set; }
+
+    /// <summary>
+    /// The offset from the first result
+    /// </summary>
     public int? Offset { get; set; }
 
     /// <summary>
