@@ -2,6 +2,9 @@ using System.Text.Json.Serialization;
 
 namespace Reciplex.Server.Meilisearch;
 
+/// <summary>
+/// Set of attributes attached to the search index
+/// </summary>
 [JsonConverter(typeof(MeiliFilterAttributesConverter))]
 public class MeiliFilterAttributes
 {

@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-using System.Text.Json.Serialization;
 using Reciplex.Server.Meilisearch.Responses;
 
 namespace Reciplex.Server.Meilisearch;
@@ -16,6 +14,14 @@ public interface IMeilisearchClient
     /// <param name="ct">async cancellation token</param>
     /// <returns>info about the index if found or null otherwise</returns>
     public Task<GetIndexResponse?> GetIndexAsync(string indexUid, CancellationToken ct);
+
+    /// <summary>
+    /// Creates a new search index
+    /// </summary>
+    /// <param name="uuid">the id of the search index</param>
+    /// <param name="primaryKey">the name of the property attached to the document representing the primary key of the document</param>
+    /// <param name="ct">async cancellation token</param>
+    /// <returns>the response from the search index</returns>
     public Task<MeilisearchTaskResponse> CreateIndexAsync(
         string uuid,
         string primaryKey,
@@ -37,6 +43,14 @@ public interface IMeilisearchClient
     )
         where T : class;
 
+    /// <summary>
+    /// Adds documents to the index and waits on the task to become terminal polling the index
+    /// </summary>
+    /// <typeparam name="T">the shape of the document</typeparam>
+    /// <param name="indexUid">the index to operate on</param>
+    /// <param name="documents">the set of documents to add</param>
+    /// <param name="ct">async cancellation token</param>
+    /// <returns>the final response or null if for some reason the task stops existing</returns>
     public Task<TaskStatusResponse?> UpsertDocumentsAndWaitAsync<T>(
         string indexUid,
         IEnumerable<T> documents,
@@ -57,20 +71,46 @@ public interface IMeilisearchClient
         CancellationToken ct
     );
 
+    /// <summary>
+    /// Gets status of a task
+    /// </summary>
+    /// <param name="taskId">the id of the task</param>
+    /// <param name="ct">async cancellation token</param>
+    /// <returns>the status of the task or null if a task with <paramref name="taskId"/> does not exist</returns>
     public Task<TaskStatusResponse?> GetTaskStatusAsync(long taskId, CancellationToken ct);
 
+    /// <summary>
+    /// Polls a task until terminal completion
+    /// </summary>
+    /// <param name="taskId">the id of the task</param>
+    /// <param name="ct">async cancellation token</param>
+    /// <param name="pollFrequency">optional value to change the frequency of polling</param>
+    /// <returns>the status of the task or null if a task with <paramref name="taskId"/> does not exist</returns>
     public Task<TaskStatusResponse?> WaitForTaskCompletionAsync(
         long taskId,
         CancellationToken ct,
         TimeSpan? pollFrequency = null
     );
 
+    /// <summary>
+    /// Updates the filter attributes attached to the search index
+    /// </summary>
+    /// <param name="indexUid">the id of the index</param>
+    /// <param name="attributes">the set of attributes. Will replace the existing attributes attached to the index.</param>
+    /// <param name="ct">async cancellation token</param>
+    /// <returns>the task representing the update of the search index</returns>
     public Task<MeilisearchTaskResponse> ReplaceFilterableAttributesAsync(
         string indexUid,
         IEnumerable<string> attributes,
         CancellationToken ct
     );
 
+    /// <summary>
+    /// Gets the filter attributes of the index
+    /// </summary>
+    /// <param name="indexUid">the id of the index</param>
+    /// <param name="ct">async cancellation token</param>
+    /// <returns>the attributes attached to the index or null if the index does not exist</returns>
     public Task<MeiliFilterAttributes?> GetFilterableAttributesAsync(
         string indexUid,
         CancellationToken ct

@@ -3,8 +3,12 @@ using System.Text.Json.Serialization;
 
 namespace Reciplex.Server.Meilisearch;
 
+/// <summary>
+/// Converter for <see cref="MeiliFilterAttributes"/>
+/// </summary>
 public class MeiliFilterAttributesConverter : JsonConverter<MeiliFilterAttributes>
 {
+    /// <inheritdoc />
     public override MeiliFilterAttributes Read(
         ref Utf8JsonReader reader,
         Type typeToConvert,
@@ -58,6 +62,7 @@ public class MeiliFilterAttributesConverter : JsonConverter<MeiliFilterAttribute
         throw new JsonException("JSON payload ended prematurely before closing array bracket.");
     }
 
+    /// <inheritdoc />
     public override void Write(
         Utf8JsonWriter writer,
         MeiliFilterAttributes value,
