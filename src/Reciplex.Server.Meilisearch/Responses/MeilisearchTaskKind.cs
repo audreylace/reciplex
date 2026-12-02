@@ -2,6 +2,9 @@ using System.Text.Json.Serialization;
 
 namespace Reciplex.Server.Meilisearch.Responses;
 
+/// <summary>
+/// Meilisearch task kind
+/// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum MeilisearchTaskKind
 {

@@ -20,7 +20,14 @@ public class MeilisearchTaskResponse
     public string? IndexUid { get; init; }
     public required MeilisearchTaskStatus Status { get; init; }
 
+    /// <summary>
+    /// The task kind
+    /// </summary>
     [JsonPropertyName("type")]
     public required MeilisearchTaskKind TaskKind { get; init; }
+
+    /// <summary>
+    /// The date and time the task was enqueued at
+    /// </summary>
     public required DateTimeOffset EnqueuedAt { get; init; }
 }

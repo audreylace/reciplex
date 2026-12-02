@@ -47,10 +47,7 @@ sealed class MeilisearchIndexRepository(
 
         if (idSet.Count < 1)
         {
-            throw new ArgumentOutOfRangeException(
-                nameof(rowIds),
-                "expect non-empty set of recipe ids"
-            );
+            return IndexMutationOperationOutcome.Success;
         }
 
         try
@@ -106,10 +103,7 @@ sealed class MeilisearchIndexRepository(
     {
         if (args.Documents.Count < 1)
         {
-            throw new ArgumentOutOfRangeException(
-                nameof(args),
-                $"must supply at lease one document in {nameof(UpsertDocumentsInSearchIndexArgs.Documents)}"
-            );
+            return IndexMutationOperationOutcome.Success;
         }
 
         try
