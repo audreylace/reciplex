@@ -1,4 +1,3 @@
-import CircularProgress from "@mui/material/CircularProgress";
 import InputAdornment from "@mui/material/InputAdornment";
 import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
@@ -12,6 +11,7 @@ import { makeViewRecipeBookPath, makeViewRecipePath } from "../../route-utils";
 import ErrorIcon from "@mui/icons-material/Error";
 import Box from "@mui/material/Box";
 import { SearchIconButton } from "./search-icon-button.component";
+import { TopSearchResultCard } from "./top-search-result-card.component";
 
 /**
  * Search bar on book and recipe pages
@@ -38,12 +38,20 @@ export function TopSearch() {
     <Box sx={{ p: 1 }}>
       <Paper sx={{ minWidth: "20em", p: 1 }}>
         <Autocomplete
+          renderOption={(props, option) => {
+            return (
+              <li {...props}>
+                <TopSearchResultCard data={option} />
+              </li>
+            );
+          }}
           freeSolo
           options={searchData}
           loading={searchLoading}
           clearOnBlur
           blurOnSelect
           clearOnEscape
+          filterOptions={(x) => x}
           onChange={(_, value) => {
             if (value && typeof value === "string") {
               navigate("/search?q=" + encodeURIComponent(value));
@@ -91,12 +99,7 @@ export function TopSearch() {
                   endAdornment: (
                     <>
                       <InputAdornment position="end">
-                        {searchLoading ? (
-                          <CircularProgress
-                            size="1.6em"
-                            aria-label="Loading..."
-                          />
-                        ) : isError ? (
+                        {isError ? (
                           <ErrorIcon />
                         ) : (
                           <SearchIconButton searchString={searchValue} />
