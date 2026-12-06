@@ -1,4 +1,3 @@
-import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router";
 import type { SearchResultKind } from "../../services/recipe-types";
 
@@ -15,97 +14,89 @@ export function usePageSearchState(): IUsePageSearchStateReturn {
   const dialogQueryString = searchParams.get("dialog") ?? "";
 
   const filterAndSearch = mapDocumentKind(filterQueryString ?? "");
-  const [state, setState] = useState<ISearchPageState>({
-    searchString: searchQueryString,
-    filterKind: filterAndSearch.filterKind,
-    searchResultKind: filterAndSearch.searchResultKind,
-    bookFilter: booksQueryString,
-    dialogOpen: dialogQueryString === "true",
-  });
 
-  useEffect(() => {
-    const handle = setTimeout(() => {
-      setSearchParams({
-        q: state.searchString,
-        filter: state.filterKind,
-        books: state.bookFilter,
-        dialog: state.dialogOpen ? "true" : "false",
-      });
-    }, 100);
-
-    return () => clearTimeout(handle);
-  }, [
-    state.filterKind,
-    state.searchString,
-    setSearchParams,
-    state.bookFilter,
-    state.dialogOpen,
-  ]);
-
-  const updateBookFilter = (bookIds: string[]) => {
-    setState((prevState) => {
-      if (prevState.bookFilter.length === 0 && bookIds.length === 0) {
-        return prevState;
+  const updateBookFilter = (newBooks: string[]) => {
+    setSearchParams((queryParams) => {
+      const prevBooks = queryParams.getAll("books");
+      if (prevBooks.length === 0 && newBooks.length === 0) {
+        return queryParams;
       }
 
-      if (prevState.bookFilter.length !== bookIds.length) {
-        return { ...prevState, bookFilter: bookIds };
+      if (prevBooks.length !== newBooks.length) {
+        queryParams.delete("books");
+        newBooks.forEach((b) => queryParams.append("books", b));
+        return queryParams;
       }
 
       const currentSet = new Set();
-      prevState.bookFilter.forEach((id) => currentSet.add(id));
+      prevBooks.forEach((id) => currentSet.add(id));
 
-      if (bookIds.some((id) => !currentSet.has(id))) {
-        return { ...prevState, bookFilter: bookIds };
+      if (newBooks.some((id) => !currentSet.has(id))) {
+        queryParams.delete("books");
+        newBooks.forEach((b) => queryParams.append("books", b));
+        return queryParams;
       }
 
-      return prevState;
+      return queryParams;
     });
   };
 
   const updateSearchString = (newValue: string) => {
-    setState((prevState) => {
-      if (newValue === prevState.searchString) {
-        return prevState;
+    setSearchParams((prev) => {
+      if (prev.get("q") ?? "" !== newValue) {
+        if (newValue.length < 1) {
+          prev.delete("q");
+        } else {
+          prev.set("q", newValue);
+        }
       }
-      return { ...prevState, searchString: newValue };
+
+      return prev;
     });
   };
 
   const updateFilterKind = (newValue: string) => {
-    setState((prevState) => {
+    setSearchParams((prev) => {
       const newMappedValue = mapDocumentKind(newValue);
 
-      if (newMappedValue.filterKind === prevState.filterKind) {
-        return prevState;
+      if (prev.get("filter") ?? "none" !== newMappedValue.filterKind) {
+        if (newMappedValue.filterKind === "none") {
+          prev.delete("filter");
+        } else {
+          prev.set("filter", newMappedValue.filterKind);
+        }
       }
 
-      return {
-        ...prevState,
-        filterKind: newMappedValue.filterKind,
-        searchResultKind: newMappedValue.searchResultKind,
-      };
+      return prev;
     });
   };
 
   const updateOpen = (newValue: boolean) => {
-    setState((prevState) => {
-      if (prevState.dialogOpen === newValue) {
-        return prevState;
+    setSearchParams((prev) => {
+      if (newValue) {
+        prev.set("dialog", "true");
+      } else {
+        prev.delete("dialog");
       }
 
-      return { ...prevState, dialogOpen: newValue };
+      return prev;
     });
   };
 
   return {
-    state: state,
+    state: {
+      searchString: searchQueryString,
+      filterKind: filterAndSearch.filterKind,
+      searchResultKind: filterAndSearch.searchResultKind,
+      bookFilter: booksQueryString,
+      dialogOpen: dialogQueryString === "true",
+    },
     updateBookFilter,
     updateSearchString,
     updateFilterKind,
     updateOpen: updateOpen,
     hasFiltersApplied:
-      state.bookFilter.length > 0 || state.filterKind !== "none",
+      booksQueryString.length > 0 || filterAndSearch.filterKind !== "none",
   };
 }
 
