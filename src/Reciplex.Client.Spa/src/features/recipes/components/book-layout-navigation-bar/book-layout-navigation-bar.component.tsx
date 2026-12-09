@@ -5,6 +5,11 @@ import {
 } from "../book-layout-crumb/book-layout-crumbs.component";
 import { TopSearch } from "../top-search/top-search.component";
 
+/**
+ * Customized version of the application layout bar for the recipe
+ * feature.
+ * @param props component properties
+ */
 export function BookLayoutNavigationBar(props: IBookLayoutCrumbsProps) {
   return (
     <>
