@@ -13,7 +13,7 @@ export function usePageSearchState(): IUsePageSearchStateReturn {
 
   const searchQueryString = searchParams.get("q") ?? "";
   const filterQueryString = searchParams.get("filter");
-  const booksQueryString = searchParams.getAll("books") ?? [];
+  const booksQueryString = searchParams.getAll("books");
   const dialogOpen = searchParams.get("dialog") === "true";
 
   const filterAndSearch = mapDocumentKind(filterQueryString ?? "");
@@ -30,7 +30,7 @@ export function usePageSearchState(): IUsePageSearchStateReturn {
     setPrevDialogOpen(dialogOpen);
     if (dialogOpen) {
       setDialogDraft({
-        filterKind: mapDocumentKind(filterQueryString ?? "").filterKind,
+        filterKind: filterAndSearch.filterKind,
         bookFilter: booksQueryString,
       });
     }
