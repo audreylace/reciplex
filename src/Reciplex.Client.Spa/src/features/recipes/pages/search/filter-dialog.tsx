@@ -154,7 +154,7 @@ export function FilterDialog({
                 </>
               )}
             />
-            <Button onClick={() => onOpenChange(false)}>Close</Button>
+            <Button onClick={() => onOpenChange(false)}>Apply</Button>
           </Stack>
         </DialogContent>
       </Dialog>

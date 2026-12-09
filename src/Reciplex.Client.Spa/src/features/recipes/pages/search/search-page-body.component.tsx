@@ -52,9 +52,9 @@ export function SearchPageBody() {
           settingsDialog={
             <FilterDialog
               hasFiltersApplied={hasFiltersApplied}
-              open={state.dialogOpen}
-              selectedFilterOption={state.filterKind}
-              selectedBooks={state.bookFilter}
+              open={state.dialogState.dialogOpen}
+              selectedFilterOption={state.dialogState.filterKind}
+              selectedBooks={state.dialogState.bookFilter}
               filterOptions={radioFilterOptions}
               onOpenChange={updateOpen}
               onSelectedBooksChange={updateBookFilter}
