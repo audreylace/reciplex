@@ -18,7 +18,7 @@ export function useRecipeAndBookSearch({
   limit,
   disable,
 }: IUseRecipeAndBookSearchArgs): IUseRecipeAndBookSearchReturn {
-  const [searchStringValue, setSearchStringValue] = useState("");
+  const [searchStringValue, setSearchStringValue] = useState(searchString);
 
   const query = useSearchRecipesAndBooks({
     searchString: searchStringValue,
