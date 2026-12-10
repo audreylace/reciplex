@@ -208,10 +208,18 @@ rm -rf ~/.secret-staging
       "Enable": true,
       "DatabaseConnection": "Data Source=/var/opt/reciplex/recipe-book.db;Mode=ReadWriteCreate;Cache=Private;",
       "EnableMigrations": true
+    },
+    "RateLimiting": {
+      "Enable": true
     }
   }
 }
 ```
+
+Rate limiting ships with sane defaults (`AuthUserMaxRequests`: 100 per 10s sliding window
+per user, per-IP: 200 per 60s, global anon bucket: 1000 tokens at 20/s). Override the
+`AuthUser*`, `PerIp*`, and `GlobalBucket*` keys in the same section if the limits need
+tuning; the defaults are deliberately conservative and require no further configuration.
 
 **Caddy Application Settings (`~/.config/caddy/Caddyfile`)**
 
