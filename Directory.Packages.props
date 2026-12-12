@@ -2,6 +2,8 @@
   <PropertyGroup>
     <!-- Enable central package management, https://learn.microsoft.com/en-us/nuget/consume-packages/Central-Package-Management -->
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Allows pinning versions of transitive packages (see Microsoft.Bcl.Cryptography below). -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="FluentValidation" Version="12.2.0" />
@@ -29,5 +31,11 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
     <PackageVersion Include="Sqids" Version="3.2.1" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.0" />
+    <!--
+      Transitive pin. Microsoft.IdentityModel.Tokens 8.x (via OpenIdConnect) depends on
+      Microsoft.Bcl.Cryptography 10.0.2, which is affected by CVE-2026-128145 /
+      GHSA-jhxf-6qff-p2jg (DoS via crafted JSON/CBOR). Patched in 11.0.1.
+    -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
   </ItemGroup>
 </Project>
