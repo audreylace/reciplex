@@ -25,17 +25,19 @@ sealed class RecipeDeletionHostedService(
         using PeriodicTimer periodicTimer = new(TimeSpan.FromMinutes(1));
         Stopwatch stopwatch = new();
         stopwatch.Start();
+        bool isFirst = true; // flag to ensure cross sync runs at startup
 
         while (await periodicTimer.WaitForNextTickAsync(stoppingToken))
         {
             try
             {
-                if (stopwatch.Elapsed > TimeSpan.FromMinutes(10))
+                if (stopwatch.Elapsed > TimeSpan.FromMinutes(10) || isFirst)
                 {
                     stopwatch.Restart();
                     await recipeSearchExportStatusRepository.CrossSyncRecipesDeletionStatusAsync(
                         stoppingToken
                     );
+                    isFirst = false;
                 }
 
                 await recipesService.PurgeAllDeletedUnreferencedRecipesAsync(stoppingToken);
