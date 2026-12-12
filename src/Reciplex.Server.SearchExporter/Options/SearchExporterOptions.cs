@@ -18,6 +18,11 @@ public class SearchExporterOptions
     public string AuthenticationToken { get; set; } = "";
 
     /// <summary>
+    /// Optional prefix prepended to the name of every search index.
+    /// </summary>
+    public string IndexPrefix { get; set; } = "";
+
+    /// <summary>
     /// Search index host
     /// </summary>
     public string Host { get; set; } = "";
