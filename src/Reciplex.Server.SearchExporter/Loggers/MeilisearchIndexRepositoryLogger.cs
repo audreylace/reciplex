@@ -84,6 +84,34 @@ static partial class MeilisearchIndexRepositoryLogger
         Exception ex
     );
 
+    [LoggerMessage(LogLevel.Error, "Failed to delete index '{Index}'.")]
+    public static partial void Error_SearchIndexDeletionFailed(
+        this ILogger<MeilisearchIndexRepository> logger,
+        string Index,
+        Exception ex
+    );
+
+    [LoggerMessage(
+        LogLevel.Error,
+        "Task {TaskId} failed with status {Status} when deleting index '{Index}'."
+    )]
+    public static partial void Error_SearchIndexDeletionFailed(
+        this ILogger<MeilisearchIndexRepository> logger,
+        long TaskId,
+        MeilisearchTaskStatus Status,
+        string Index
+    );
+
+    [LoggerMessage(
+        LogLevel.Error,
+        "Got null response waiting for task completion when deleting index '{Index}'. Task id is {TaskId}."
+    )]
+    public static partial void Error_SearchIndexDeletionFailed(
+        this ILogger<MeilisearchIndexRepository> logger,
+        long TaskId,
+        string Index
+    );
+
     [LoggerMessage(
         LogLevel.Error,
         "Got null response waiting for task completion when updating filter attributes for the recipe index. Task id is {TaskId}."

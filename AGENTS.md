@@ -9,6 +9,10 @@
 - `src/Reciplex.Server.SearchExporter` — Background services syncing SQLite → Meilisearch
 - `src/Reciplex.Server.Abstractions` — Shared interfaces (`IRunBeforeAppStartup`, etc.)
 
+**Tests (xUnit + FakeItEasy):**
+- `src/Tests.Reciplex.Server.Database` — repository and DbContext tests against in-memory SQLite
+- `src/Tests.Reciplex.Server.Meilisearch` — `MeilisearchClient` tests against a stub `HttpMessageHandler`
+
 **Frontend (React 19 + Vite 8):**
 - `src/Reciplex.Client.Spa` — SPA with MUI 9, React Router 8, TanStack Query 5, Zustand, React Hook Form
 - Vite dev server proxies `/api` → `http://localhost:1993`
@@ -20,6 +24,7 @@ Solution file: `reciplex.sln` at repo root.
 ### Backend
 ```bash
 dotnet build reciplex.sln
+dotnet test reciplex.sln
 dotnet run --project src/Reciplex.Server.Host   # dev port 1993
 ```
 
@@ -28,6 +33,8 @@ The Host parses custom CLI args in `Program.cs`:
 - `-c <path>` / `-C <path>` — add optional / mandatory JSON config file
 - `-E` — enable `RCX_`-prefixed environment variables
 - `--noArgs` — skip custom arg parsing (required for EF commands)
+- `--reset-search-export` — reset all search-export tracking rows so the index is rebuilt on next start, then exit (stop the server first; rows for deleted recipes/books stay queued for deletion)
+- `--reset-search-index` — drop the Meilisearch index (honoring `IndexPrefix`), wait for the deletion to finish, then run the same tracking reset, then exit (stop the server first; aborts without touching tracking if the drop fails)
 
 ### Frontend
 ```bash
@@ -72,7 +79,7 @@ PocketID: run `testing/pocketid/register-app.sh` (creates the client and user), 
 
 **Data:** EF Core + SQLite; NodaTime temporal types via a custom JSON converter; optimistic concurrency tokens. Auth is OpenID Connect against an external provider.
 
-**Search:** SQLite is the source of truth; `Reciplex.Server.SearchExporter` syncs to Meilisearch using a lease renewer and breaker pattern. If Meilisearch is unreachable while `SearchExporter.Enable` is true, background services retry but searches fail.
+**Search:** SQLite is the source of truth; `Reciplex.Server.SearchExporter` syncs to Meilisearch using a lease renewer and breaker pattern. If Meilisearch is unreachable while `SearchExporter.Enable` is true, background services retry but searches fail. `Reciplex:SearchExporter:IndexPrefix` prefixes every index UID (used verbatim, so include any separator), letting multiple instances share one Meilisearch server. Use `--reset-search-export` instead of hand-editing `SearchExtractionTrackers` to force a full re-export; use `--reset-search-index` to drop the remote index first so stale documents can't survive the rebuild.
 
 **Frontend:** Zustand for global state, TanStack Query for server state, React Hook Form for forms. All API calls go through XSRF middleware: fetch the token from `POST /api/v1/xsrf` (header `X-Requested-With: reciplex js`), then send it as `X-XSRF-TOKEN` on mutating requests. Routes live in `src/routes.tsx`; the PWA service worker excludes `/api` from caching.
 
@@ -81,6 +88,14 @@ PocketID: run `testing/pocketid/register-app.sh` (creates the client and user), 
 - **C#:** CSharpier; analyzers at `AnalysisMode: Recommended`; `net11.0` with nullable + implicit usings (see `Directory.Build.props`).
 - **TS/React:** Prettier + ESLint; TypeScript `strict`.
 - **MUI:** no bare package-root imports (`@mui/material`) — use subpaths (`@mui/material/Button`).
+
+### When Editing
+
+- Match the surrounding file: comment density, XML docs, naming, blank lines, and error handling. Don't add comments that restate the code; a file with no inline comments should stay that way.
+- Keep diffs minimal. Don't reformat, reorder, or refactor unrelated code.
+- Prefer patterns already present in the file or feature (e.g. `ExecuteUpdateAsync`, `Environment.Exit(-1)`, `sealed record class`) over new abstractions, helpers, or interface members.
+- Don't add defensive branches for states the app can't reach; follow how neighbors resolve services and handle errors.
+- Check formatting/build, then summarize in a few lines — no walkthrough of every edit.
 
 ## Known Issues & Gotchas
 

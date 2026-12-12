@@ -10,6 +10,8 @@ using OpenTelemetry.Resources;
 using Reciplex.Server.Abstractions;
 using Reciplex.Server.Abstractions.StringIdProvider;
 using Reciplex.Server.Database;
+using Reciplex.Server.Database.SearchIndexDomain;
+using Reciplex.Server.Database.SearchIndexTrackingDomain;
 using Reciplex.Server.Host.AccessControl;
 using Reciplex.Server.Host.Options;
 using Reciplex.Server.SearchExporter;
@@ -29,7 +31,7 @@ public class Program
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
-        ParseAndApplyArgs(builder, args);
+        ParseAndApplyArgs(builder, args, out bool resetSearchExport, out bool resetSearchIndex);
 
         ConfigureKestrel(builder);
 
@@ -63,6 +65,17 @@ public class Program
 
         var app = builder.Build();
         await RunStartupServices(app);
+
+        if (resetSearchExport)
+        {
+            await RunResetSearchExportAsync(app);
+            return;
+        }
+        else if (resetSearchIndex)
+        {
+            await RunResetSearchIndexAsync(app);
+            return;
+        }
 
         app.MapHealthChecks("/api/healthz"); // map early in the pipeline
 
@@ -105,6 +118,54 @@ public class Program
         {
             await service.RunBeforeStartupAsync(CancellationToken.None);
         }
+    }
+
+    /// <summary>
+    /// Resets search export tracking state so the search index is rebuilt on the next run,
+    /// then exits without starting the web server.
+    /// </summary>
+    /// <param name="app">the built application</param>
+    private static async Task RunResetSearchExportAsync(WebApplication app)
+    {
+        IRecipeSearchExportStatusRepository repository =
+            app.Services.GetRequiredService<IRecipeSearchExportStatusRepository>();
+
+        Console.WriteLine("Resetting search export statuses...");
+
+        SearchExportResetResult result = await repository.ResetAllTrackingStatusesAsync(
+            CancellationToken.None
+        );
+
+        Console.WriteLine($"Reset {result.PendingExtractionCount} row(s) to pending extraction.");
+        Console.WriteLine($"Kept {result.PendingDeleteCount} row(s) queued for deletion.");
+    }
+
+    /// <summary>
+    /// Drops the search index and waits for the deletion to finish, then resets search export
+    /// tracking state so the index is rebuilt from scratch on the next run. Exits without
+    /// starting the web server.
+    /// </summary>
+    /// <param name="app">the built application</param>
+    private static async Task RunResetSearchIndexAsync(WebApplication app)
+    {
+        ISearchIndexRepository searchIndexRepository =
+            app.Services.GetRequiredService<ISearchIndexRepository>();
+
+        if (!searchIndexRepository.IsEnabled())
+        {
+            Console.WriteLine("Search export is disabled; cannot drop the search index.");
+            Environment.Exit(-1);
+        }
+
+        Console.WriteLine("Dropping search index...");
+
+        if (!await searchIndexRepository.DeleteIndexAsync(CancellationToken.None))
+        {
+            Console.WriteLine("Failed to drop the search index. Export tracking was not reset.");
+            Environment.Exit(-1);
+        }
+
+        await RunResetSearchExportAsync(app);
     }
 
     /// <summary>
@@ -433,14 +494,20 @@ public class Program
     /// </summary>
     /// <param name="args">Incoming program arguments</param>
     /// <param name="builder">The builder to apply the arguments to</param>
+    /// <param name="resetSearchExport">Whether the search export reset command was requested.</param>
+    /// <param name="resetSearchIndex">Whether the search index reset command was requested.</param>
     /// <remarks>This method will exit the application on parse failure. It assumes control over the whole program.</remarks>
-    private static WebApplicationBuilder ParseAndApplyArgs(
+    private static void ParseAndApplyArgs(
         WebApplicationBuilder builder,
-        string[] args
+        string[] args,
+        out bool resetSearchExport,
+        out bool resetSearchIndex
     )
     {
         bool eatArg = false;
         bool seenConfig = false;
+        resetSearchExport = false;
+        resetSearchIndex = false;
 
         if (!args.Any(arg => arg == "--noArgs"))
         {
@@ -503,11 +570,31 @@ public class Program
                     continue;
                 }
 
+                // Resets search export tracking state and exits without starting the server
+                if (args[i] == "--reset-search-export")
+                {
+                    resetSearchExport = true;
+                    continue;
+                }
+
+                // Drops the search index and resets search export tracking state, then exits
+                if (args[i] == "--reset-search-index")
+                {
+                    resetSearchIndex = true;
+                    continue;
+                }
+
                 Console.WriteLine($"Unknown argument: {args[i]}");
                 Environment.Exit(-1);
             }
-        }
 
-        return builder;
+            if (resetSearchExport && resetSearchIndex)
+            {
+                Console.WriteLine(
+                    "--reset-search-export and --reset-search-index cannot be used together"
+                );
+                Environment.Exit(-1);
+            }
+        }
     }
 }

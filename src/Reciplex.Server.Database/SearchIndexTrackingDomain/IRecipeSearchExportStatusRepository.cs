@@ -190,6 +190,15 @@ public interface IRecipeSearchExportStatusRepository
     Task<int> CrossSyncRecipesDeletionStatusAsync(CancellationToken ct);
 
     /// <summary>
+    /// Resets tracking bookkeeping for every search export row so the search index can be
+    /// rebuilt from scratch. Rows that are already queued for deletion, or whose recipe or book
+    /// is deleted, remain queued for deletion so deleted documents are not re-added to the index.
+    /// </summary>
+    /// <param name="ct">async cancellation token</param>
+    /// <returns>counts of rows grouped by the status they were reset to</returns>
+    public Task<SearchExportResetResult> ResetAllTrackingStatusesAsync(CancellationToken ct);
+
+    /// <summary>
     /// Signals that there is work for the search synchronization process
     /// </summary>
     void SignalExtractionWork();

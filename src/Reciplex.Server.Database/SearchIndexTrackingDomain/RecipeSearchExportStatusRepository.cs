@@ -1,5 +1,6 @@
 using System.Threading.Channels;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using NodaTime;
 using Reciplex.Server.Abstractions;
 using Reciplex.Server.Database.DbObjects;
@@ -442,6 +443,52 @@ sealed class RecipeSearchExportStatusRepository(
         }
 
         return rowCount;
+    }
+
+    /// <inheritdoc />
+    public async Task<SearchExportResetResult> ResetAllTrackingStatusesAsync(CancellationToken ct)
+    {
+        await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
+        using IDbContextTransaction transaction = await dbContext.Database.BeginTransactionAsync(
+            ct
+        );
+
+        // Extracted rows (2) must go back to PendingExtraction (1) or they would never be
+        // re-exported. Rows pending deletion (3) or belonging to deleted recipes/books stay in (3)
+        // so deleted documents are not added back to the index.
+        int pendingDeletes = await dbContext
+            .SearchExtractionTrackers.Where(e =>
+                e.ExtractionStatus == SearchExtractionStatus.PendingDelete
+                || (e.Recipe != null && e.Recipe.IsDeleted)
+                || (e.Book != null && e.Book.IsDeleted)
+            )
+            .ExecuteUpdateAsync(
+                s =>
+                    s.SetProperty(e => e.ExtractionStatus, SearchExtractionStatus.PendingDelete)
+                        .SetProperty(e => e.RetryCount, 0)
+                        .SetProperty(e => e.NextRetryTime, (long?)null)
+                        .SetProperty(e => e.LeaseExpireTime, (long?)null)
+                        .SetProperty(e => e.LeaseToken, (string?)null),
+                ct
+            );
+
+        int pendingExtractions = await dbContext
+            .SearchExtractionTrackers.Where(e =>
+                e.ExtractionStatus != SearchExtractionStatus.PendingDelete
+            )
+            .ExecuteUpdateAsync(
+                s =>
+                    s.SetProperty(e => e.ExtractionStatus, SearchExtractionStatus.PendingExtraction)
+                        .SetProperty(e => e.RetryCount, 0)
+                        .SetProperty(e => e.NextRetryTime, (long?)null)
+                        .SetProperty(e => e.LeaseExpireTime, (long?)null)
+                        .SetProperty(e => e.LeaseToken, (string?)null),
+                ct
+            );
+
+        await transaction.CommitAsync(ct);
+
+        return new SearchExportResetResult(pendingExtractions, pendingDeletes);
     }
 
     /// <inheritdoc />

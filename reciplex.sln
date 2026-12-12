@@ -15,6 +15,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reciplex.Server.Meilisearch
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Reciplex.Server.SearchExporter", "src\Reciplex.Server.SearchExporter\Reciplex.Server.SearchExporter.csproj", "{EBD089B3-109A-4006-9F68-08276AF2C1EF}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tests.Reciplex.Server.Database", "src\Tests.Reciplex.Server.Database\Tests.Reciplex.Server.Database.csproj", "{55CAE180-AED1-455F-B919-9D011450405F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tests.Reciplex.Server.Meilisearch", "src\Tests.Reciplex.Server.Meilisearch\Tests.Reciplex.Server.Meilisearch.csproj", "{94AB826F-22DF-4E4D-BF5E-B0458CC6CEA7}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -85,6 +89,30 @@ Global
 		{EBD089B3-109A-4006-9F68-08276AF2C1EF}.Release|x64.Build.0 = Release|Any CPU
 		{EBD089B3-109A-4006-9F68-08276AF2C1EF}.Release|x86.ActiveCfg = Release|Any CPU
 		{EBD089B3-109A-4006-9F68-08276AF2C1EF}.Release|x86.Build.0 = Release|Any CPU
+		{55CAE180-AED1-455F-B919-9D011450405F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{55CAE180-AED1-455F-B919-9D011450405F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{55CAE180-AED1-455F-B919-9D011450405F}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{55CAE180-AED1-455F-B919-9D011450405F}.Debug|x64.Build.0 = Debug|Any CPU
+		{55CAE180-AED1-455F-B919-9D011450405F}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{55CAE180-AED1-455F-B919-9D011450405F}.Debug|x86.Build.0 = Debug|Any CPU
+		{55CAE180-AED1-455F-B919-9D011450405F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{55CAE180-AED1-455F-B919-9D011450405F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{55CAE180-AED1-455F-B919-9D011450405F}.Release|x64.ActiveCfg = Release|Any CPU
+		{55CAE180-AED1-455F-B919-9D011450405F}.Release|x64.Build.0 = Release|Any CPU
+		{55CAE180-AED1-455F-B919-9D011450405F}.Release|x86.ActiveCfg = Release|Any CPU
+		{55CAE180-AED1-455F-B919-9D011450405F}.Release|x86.Build.0 = Release|Any CPU
+		{94AB826F-22DF-4E4D-BF5E-B0458CC6CEA7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{94AB826F-22DF-4E4D-BF5E-B0458CC6CEA7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{94AB826F-22DF-4E4D-BF5E-B0458CC6CEA7}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{94AB826F-22DF-4E4D-BF5E-B0458CC6CEA7}.Debug|x64.Build.0 = Debug|Any CPU
+		{94AB826F-22DF-4E4D-BF5E-B0458CC6CEA7}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{94AB826F-22DF-4E4D-BF5E-B0458CC6CEA7}.Debug|x86.Build.0 = Debug|Any CPU
+		{94AB826F-22DF-4E4D-BF5E-B0458CC6CEA7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{94AB826F-22DF-4E4D-BF5E-B0458CC6CEA7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{94AB826F-22DF-4E4D-BF5E-B0458CC6CEA7}.Release|x64.ActiveCfg = Release|Any CPU
+		{94AB826F-22DF-4E4D-BF5E-B0458CC6CEA7}.Release|x64.Build.0 = Release|Any CPU
+		{94AB826F-22DF-4E4D-BF5E-B0458CC6CEA7}.Release|x86.ActiveCfg = Release|Any CPU
+		{94AB826F-22DF-4E4D-BF5E-B0458CC6CEA7}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -95,5 +123,7 @@ Global
 		{24E726CF-9475-446F-A945-2B726086C5F8} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{9B8BF064-B5F0-4EB7-8325-19FECFC317D0} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{EBD089B3-109A-4006-9F68-08276AF2C1EF} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{55CAE180-AED1-455F-B919-9D011450405F} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{94AB826F-22DF-4E4D-BF5E-B0458CC6CEA7} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

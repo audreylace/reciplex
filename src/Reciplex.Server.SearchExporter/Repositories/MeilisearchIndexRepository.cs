@@ -102,6 +102,54 @@ sealed class MeilisearchIndexRepository(
     }
 
     /// <inheritdoc />
+    public async Task<bool> DeleteIndexAsync(CancellationToken ct)
+    {
+        try
+        {
+            MeilisearchTaskResponse? deleteResponse = await searchClient.DeleteIndexAsync(
+                RecipesSearchIndexUid,
+                ct
+            );
+
+            if (deleteResponse is null)
+            {
+                return true;
+            }
+
+            TaskStatusResponse? deleteTask = await searchClient.WaitForTaskCompletionAsync(
+                deleteResponse.TaskUid,
+                ct
+            );
+
+            if (deleteTask is null)
+            {
+                logger.Error_SearchIndexDeletionFailed(
+                    deleteResponse.TaskUid,
+                    RecipesSearchIndexUid
+                );
+                return false;
+            }
+            if (deleteTask.Status != MeilisearchTaskStatus.Succeeded)
+            {
+                logger.Error_SearchIndexDeletionFailed(
+                    deleteResponse.TaskUid,
+                    deleteTask.Status,
+                    RecipesSearchIndexUid
+                );
+                return false;
+            }
+        }
+        catch (Exception ex)
+            when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.Error_SearchIndexDeletionFailed(RecipesSearchIndexUid, ex);
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <inheritdoc />
     public async Task<IndexMutationOperationOutcome> UpsertDocumentsAsync(
         UpsertDocumentsInSearchIndexArgs args,
         CancellationToken ct

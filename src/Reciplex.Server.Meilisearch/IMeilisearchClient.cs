@@ -29,6 +29,15 @@ public interface IMeilisearchClient
     );
 
     /// <summary>
+    /// Deletes an index. The deletion runs asynchronously on the remote and must be
+    /// awaited with <see cref="WaitForTaskCompletionAsync"/>.
+    /// </summary>
+    /// <param name="indexUid">the index id</param>
+    /// <param name="ct">async cancellation token</param>
+    /// <returns>the deletion task, or null if the index does not exist</returns>
+    public Task<MeilisearchTaskResponse?> DeleteIndexAsync(string indexUid, CancellationToken ct);
+
+    /// <summary>
     /// Adds or replaces documents in an index
     /// </summary>
     /// <typeparam name="T"></typeparam>

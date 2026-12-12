@@ -13,6 +13,13 @@ public interface ISearchIndexRepository
     public Task<bool> EnsureSetupCompleteAsync(CancellationToken ct);
 
     /// <summary>
+    /// Deletes the search index and waits for the deletion to finish
+    /// </summary>
+    /// <param name="ct">async cancellation token</param>
+    /// <returns>true if the index was deleted or did not exist</returns>
+    public Task<bool> DeleteIndexAsync(CancellationToken ct);
+
+    /// <summary>
     /// Upserts a set of documents into the search index as one atomic transaction
     /// </summary>
     /// <param name="args">the upsert arguments</param>

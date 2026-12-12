@@ -65,6 +65,25 @@ public class MeilisearchClient(
         return await DecodeTaskResponse(response, ct);
     }
 
+    /// <inheritdoc />
+    public async Task<MeilisearchTaskResponse?> DeleteIndexAsync(
+        string indexUid,
+        CancellationToken ct
+    )
+    {
+        using HttpResponseMessage response = await httpClient.DeleteAsync(
+            $"indexes/{Uri.EscapeDataString(indexUid)}",
+            ct
+        );
+
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        return await DecodeTaskResponse(response, ct);
+    }
+
     /// <summary>
     /// Common logic to decode a task response from the search index
     /// </summary>
