@@ -45,6 +45,20 @@ public interface IRecipeSearchExportStatusRepository
     public Task<int> ClearLeasesAsync(List<long> rowIds, string leaseToken, CancellationToken ct);
 
     /// <summary>
+    /// Releases leases held for rows that were queued for deletion while an extraction
+    /// pass was still in flight. Rows that are still pending extraction are left alone.
+    /// </summary>
+    /// <param name="rowIds">set of rows to release</param>
+    /// <param name="leaseToken">the lease token identifying this lease</param>
+    /// <param name="ct">async cancellation token</param>
+    /// <returns>number of rows updated</returns>
+    public Task<int> ReleaseLeasesForPendingDeleteAsync(
+        List<long> rowIds,
+        string leaseToken,
+        CancellationToken ct
+    );
+
+    /// <summary>
     /// Claims leases on rows with ids <paramref name="rowIds"/> with a <c>null</c> lease token.
     /// Sets the claimed rows lease token to <paramref name="leaseToken" /> and its expire time
     /// to <paramref name="expireAfter" />
@@ -175,6 +189,10 @@ public interface IRecipeSearchExportStatusRepository
     /// <summary>
     /// Queues all entries associated with <paramref name="bookId"/> with the delete status
     /// </summary>
+    /// <remarks>
+    /// In-flight extraction leases are preserved so an export that is still upserting cannot
+    /// recreate a document after the deletion worker has removed its tracker row.
+    /// </remarks>
     /// <param name="bookId">the id of the book</param>
     /// <param name="ct">async cancellation token</param>
     /// <returns>if any rows were updated</returns>
@@ -185,6 +203,10 @@ public interface IRecipeSearchExportStatusRepository
     /// entries to pending delete as needed. This is used as a backup to guard
     /// against persistent data corruption.
     /// </summary>
+    /// <remarks>
+    /// In-flight extraction leases are preserved so an export that is still upserting cannot
+    /// recreate a document after the deletion worker has removed its tracker row.
+    /// </remarks>
     /// <param name="ct">cancels the operation</param>
     /// <returns>number of entries updated</returns>
     Task<int> CrossSyncRecipesDeletionStatusAsync(CancellationToken ct);

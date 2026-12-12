@@ -143,7 +143,7 @@ internal sealed class RecipesService(
             await dbContext.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateConcurrencyException)
         {
             return new ConflictResult();
         }
@@ -322,7 +322,7 @@ internal sealed class RecipesService(
             await dbContext.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateConcurrencyException)
         {
             return new ConflictResult();
         }
@@ -407,11 +407,19 @@ internal sealed class RecipesService(
             )
             .ExecuteUpdateAsync(
                 s =>
-                    s.SetProperty(e => e.LeaseExpireTime, (long?)null)
-                        .SetProperty(e => e.LeaseToken, (string?)null)
-                        .SetProperty(e => e.RetryCount, 0)
+                {
+                    s.SetProperty(e => e.RetryCount, 0)
                         .SetProperty(e => e.NextRetryTime, (long?)null)
-                        .SetProperty(e => e.ExtractionStatus, e => newStatus),
+                        .SetProperty(e => e.ExtractionStatus, e => newStatus);
+
+                    // an in-flight extraction must be allowed to finish before the row can be
+                    // claimed for deletion; otherwise its late upsert can recreate the document
+                    if (newStatus != SearchExtractionStatus.PendingDelete)
+                    {
+                        s.SetProperty(e => e.LeaseExpireTime, (long?)null)
+                            .SetProperty(e => e.LeaseToken, (string?)null);
+                    }
+                },
                 ct
             );
     }

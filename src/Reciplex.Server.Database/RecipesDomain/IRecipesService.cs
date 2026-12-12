@@ -113,7 +113,8 @@ public interface IRecipesService
     Task<int> PurgeAllDeletedUnreferencedRecipesInBookAsync(long bookId, CancellationToken ct);
 
     /// <summary>
-    /// Marks recipes in book as deleted. Caller needs to invoke <see cref="IRecipeSearchExportStatusRepository.MarkExtractionStatusForBookAsPendingDeleteAsync"/>
+    /// Marks recipes in book as deleted. Caller needs to invoke
+    /// <see cref="IRecipeSearchExportStatusRepository.SetBookAndRecipesAsPendingDeleteAsync"/>
     /// to trigger search cleanup.
     /// </summary>
     /// <param name="bookId">the id of the book.</param>

@@ -92,21 +92,4 @@ public class SearchExtractionStatusDbObject
     /// The row kind
     /// </summary>
     public required SearchExportRowKind RowKind { get; set; }
-
-    /// <summary>
-    /// Resets the tracking status of this instance
-    /// </summary>
-    /// <param name="newStatus">the new status to set it to</param>
-    public void ResetTrackingStatus(SearchExtractionStatus newStatus)
-    {
-        ExtractionStatus = newStatus;
-
-        // reset counters
-        RetryCount = 0;
-        NextRetryTime = null;
-
-        // break existing lease to invalidate an existing operation
-        LeaseExpireTime = null;
-        LeaseToken = null;
-    }
 }

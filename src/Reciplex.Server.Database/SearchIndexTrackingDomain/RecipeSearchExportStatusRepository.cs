@@ -87,6 +87,29 @@ sealed class RecipeSearchExportStatusRepository(
     }
 
     /// <inheritdoc />
+    public async Task<int> ReleaseLeasesForPendingDeleteAsync(
+        List<long> rowIds,
+        string leaseToken,
+        CancellationToken ct
+    )
+    {
+        await using ApplicationDbContext db = await dbFactory.CreateDbContextAsync(ct);
+        return await db
+            .SearchExtractionTrackers.Where(e =>
+                rowIds.Contains(e.Id)
+                && e.LeaseToken == leaseToken
+                && e.LeaseExpireTime != null
+                && e.ExtractionStatus == SearchExtractionStatus.PendingDelete
+            )
+            .ExecuteUpdateAsync(
+                s =>
+                    s.SetProperty(e => e.LeaseExpireTime, (long?)null)
+                        .SetProperty(e => e.LeaseToken, (string?)null),
+                ct
+            );
+    }
+
+    /// <inheritdoc />
     public async Task<int> RenewLeasesAsync(
         List<long> rowIds,
         string leaseToken,
@@ -380,7 +403,7 @@ sealed class RecipeSearchExportStatusRepository(
     /// <inheritdoc />
     public async Task<int> PurgeAllRowsMarkedForDeletionAsync(CancellationToken ct)
     {
-        using var dbContext = await dbFactory.CreateDbContextAsync(ct);
+        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
         return await dbContext
             .SearchExtractionTrackers.Where(e =>
                 e.ExtractionStatus == SearchExtractionStatus.PendingDelete
@@ -405,9 +428,7 @@ sealed class RecipeSearchExportStatusRepository(
                 s =>
                     s.SetProperty(e => e.RetryCount, 0)
                         .SetProperty(e => e.ExtractionStatus, SearchExtractionStatus.PendingDelete)
-                        .SetProperty(e => e.NextRetryTime, (long?)null)
-                        .SetProperty(e => e.LeaseToken, (string?)null)
-                        .SetProperty(e => e.LeaseExpireTime, (long?)null),
+                        .SetProperty(e => e.NextRetryTime, (long?)null),
                 ct
             );
 
@@ -431,9 +452,7 @@ sealed class RecipeSearchExportStatusRepository(
                 s =>
                     s.SetProperty(e => e.RetryCount, 0)
                         .SetProperty(e => e.ExtractionStatus, SearchExtractionStatus.PendingDelete)
-                        .SetProperty(e => e.NextRetryTime, (long?)null)
-                        .SetProperty(e => e.LeaseToken, (string?)null)
-                        .SetProperty(e => e.LeaseExpireTime, (long?)null),
+                        .SetProperty(e => e.NextRetryTime, (long?)null),
                 ct
             );
 

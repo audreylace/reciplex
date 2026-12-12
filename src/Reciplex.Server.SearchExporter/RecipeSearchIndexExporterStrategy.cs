@@ -342,15 +342,47 @@ sealed class RecipeSearchIndexExporterStrategy(
         CancellationToken ct
     )
     {
+        List<long> extractionOutcomeIds = [.. idsExtracted, .. idsThatFailed];
+        if (extractionOutcomeIds.Count > 0)
+        {
+            try
+            {
+                // rows queued for deletion while this extraction was in flight keep their
+                // lease until the last upsert completes, which keeps the delete task from
+                // removing the tracker row before this upsert can recreate the document
+                int released =
+                    await recipeSearchExportStatusRepository.ReleaseLeasesForPendingDeleteAsync(
+                        extractionOutcomeIds,
+                        leaseToken,
+                        ct
+                    );
+                if (released > 0)
+                {
+                    recipeSearchExportStatusRepository.SignalDeletionWork();
+                }
+            }
+            catch (Exception ex)
+                when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                logger.Error_LeaseReleaseFailed(ex);
+            }
+        }
+
         if (idsToUnlock.Count > 0)
         {
             try
             {
-                await recipeSearchExportStatusRepository.ClearLeasesAsync(
+                int cleared = await recipeSearchExportStatusRepository.ClearLeasesAsync(
                     idsToUnlock,
                     leaseToken,
                     ct
                 );
+                if (cleared > 0)
+                {
+                    // a row queued for deletion during this extraction may have been in the
+                    // attempted set; wake the delete loop now that its lease is free
+                    recipeSearchExportStatusRepository.SignalDeletionWork();
+                }
             }
             catch (Exception ex)
                 when (ex is not OperationCanceledException || !ct.IsCancellationRequested)

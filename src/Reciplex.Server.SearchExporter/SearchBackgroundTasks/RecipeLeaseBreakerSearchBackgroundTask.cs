@@ -25,11 +25,19 @@ sealed class RecipeLeaseBreakerSearchBackgroundTask(
         {
             try
             {
-                await repo.BreakLeasesAsync(
+                int brokenLeases = await repo.BreakLeasesAsync(
                     TimeSpan.FromMinutes(10),
                     TimeSpan.FromMinutes(10),
                     stoppingToken
                 );
+                if (brokenLeases > 0)
+                {
+                    // leases broken here may have been holding back pending extraction or
+                    // deletion work; wake both loops instead of waiting on their idle timeout
+                    repo.SignalExtractionWork();
+                    repo.SignalDeletionWork();
+                }
+
                 await periodicTimer.WaitForNextTickAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

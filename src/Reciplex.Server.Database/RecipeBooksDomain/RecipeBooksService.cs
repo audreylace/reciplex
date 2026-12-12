@@ -162,11 +162,19 @@ internal sealed class RecipeBooksService(
             )
             .ExecuteUpdateAsync(
                 s =>
-                    s.SetProperty(e => e.LeaseExpireTime, (long?)null)
-                        .SetProperty(e => e.LeaseToken, (string?)null)
-                        .SetProperty(e => e.RetryCount, 0)
+                {
+                    s.SetProperty(e => e.RetryCount, 0)
                         .SetProperty(e => e.NextRetryTime, (long?)null)
-                        .SetProperty(e => e.ExtractionStatus, e => status),
+                        .SetProperty(e => e.ExtractionStatus, e => status);
+
+                    // an in-flight extraction must be allowed to finish before the row can be
+                    // claimed for deletion; otherwise its late upsert can recreate the document
+                    if (status != SearchExtractionStatus.PendingDelete)
+                    {
+                        s.SetProperty(e => e.LeaseExpireTime, (long?)null)
+                            .SetProperty(e => e.LeaseToken, (string?)null);
+                    }
+                },
                 ct
             );
     }
