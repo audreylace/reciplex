@@ -7,7 +7,7 @@ RUN yarn install --immutable
 COPY src/Reciplex.Client.Spa ./
 RUN yarn build
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0-noble AS server
+FROM mcr.microsoft.com/dotnet/sdk:11.0-resolute AS server
 
 WORKDIR /build
 COPY Directory.Packages.props reciplex.sln ./
@@ -22,7 +22,7 @@ RUN dotnet publish src/Reciplex.Server.Host/Reciplex.Server.Host.csproj \
    --no-restore \
    -o out
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled
 WORKDIR /opt/reciplex
 COPY --from=server /build/out ./
 
