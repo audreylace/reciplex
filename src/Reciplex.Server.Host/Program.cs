@@ -13,6 +13,7 @@ using Reciplex.Server.Database;
 using Reciplex.Server.Database.SearchIndexDomain;
 using Reciplex.Server.Database.SearchIndexTrackingDomain;
 using Reciplex.Server.Host.AccessControl;
+using Reciplex.Server.Host.Metrics;
 using Reciplex.Server.Host.Options;
 using Reciplex.Server.SearchExporter;
 using Sqids;
@@ -52,7 +53,12 @@ public class Program
         AddAntiforgery(builder);
 
         builder.AddSqlite3ApplicationDbContext();
-        builder.AddSearch();
+        builder.AddSearch(
+            additionalSearchMessageHandlers: (handlers, _) =>
+            {
+                handlers.Add(new HttpMetricsClientEnricherHandler("Meilisearch"));
+            }
+        );
 
         builder.Services.Configure<RoutingOptions>(
             builder.Configuration.GetSection(RoutingOptions.SectionPath)

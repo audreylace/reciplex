@@ -16,7 +16,15 @@ namespace Reciplex.Server.SearchExporter;
 /// </summary>
 public static class WebApplicationBuilderExtensions
 {
-    public static void AddSearch(this WebApplicationBuilder builder)
+    /// <summary>
+    /// Adds search services to the application builder
+    /// </summary>
+    /// <param name="builder">the application builder</param>
+    /// <param name="additionalSearchMessageHandlers">delegate that when provided appends additional message handlers to the underlying http transport</param>
+    public static void AddSearch(
+        this WebApplicationBuilder builder,
+        Action<IList<DelegatingHandler>, IServiceProvider>? additionalSearchMessageHandlers = null
+    )
     {
         builder.Services.Configure<SearchExporterOptions>(
             builder.Configuration.GetSection(SearchExporterOptions.SectionPath)
@@ -42,6 +50,15 @@ public static class WebApplicationBuilderExtensions
                     configOptions.AuthenticationToken
                 );
             })
+            .ConfigureAdditionalHttpMessageHandlers(
+                (handlers, serviceProvider) =>
+                {
+                    if (additionalSearchMessageHandlers is not null)
+                    {
+                        additionalSearchMessageHandlers(handlers, serviceProvider);
+                    }
+                }
+            )
             .AddStandardResilienceHandler();
 
         builder.Services.AddSingleton<ISearchIndexRepository, MeilisearchIndexRepository>();
