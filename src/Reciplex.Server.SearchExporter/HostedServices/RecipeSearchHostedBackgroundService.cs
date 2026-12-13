@@ -16,11 +16,13 @@ namespace Reciplex.Server.SearchExporter.HostedServices;
 /// <param name="searchIndexRepository">repository tracking the status of search synchronization</param>
 /// <param name="options">search options</param>
 /// <param name="logger">Logger for this instance</param>
+/// <param name="metrics">metrics for the search background tasks</param>
 sealed class RecipeSearchHostedBackgroundService(
     IEnumerable<ISearchBackgroundTask> searchBackgroundTasks,
     ISearchIndexRepository searchIndexRepository,
     IOptions<SearchExporterOptions> options,
-    ILogger<RecipeSearchHostedBackgroundService> logger
+    ILogger<RecipeSearchHostedBackgroundService> logger,
+    SearchExporterMetrics metrics
 ) : BackgroundService
 {
     /// <inheritdoc />
@@ -46,6 +48,7 @@ sealed class RecipeSearchHostedBackgroundService(
             }
             catch (Exception ex)
             {
+                metrics.TaskError(SearchExporterMetrics.TaskSearchMonitorLoop);
                 logger.Error_MainLoopCaughtException(ex);
             }
 
@@ -77,6 +80,7 @@ sealed class RecipeSearchHostedBackgroundService(
         }
         catch (Exception ex)
         {
+            metrics.TaskError(SearchExporterMetrics.TaskSearchMonitorTask);
             logger.Error_SearchIndexMonitorThrew(ex);
         }
         finally
@@ -91,6 +95,7 @@ sealed class RecipeSearchHostedBackgroundService(
                 catch (OperationCanceledException) { }
                 catch (Exception ex)
                 {
+                    metrics.TaskError(SearchExporterMetrics.TaskSearchMonitorTask);
                     logger.Error_MainLoopCaughtException(ex);
                 }
             }

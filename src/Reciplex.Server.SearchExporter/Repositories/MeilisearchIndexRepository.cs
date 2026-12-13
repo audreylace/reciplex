@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -6,6 +7,7 @@ using Reciplex.Server.Meilisearch;
 using Reciplex.Server.Meilisearch.Responses;
 using Reciplex.Server.SearchExporter.Loggers;
 using Reciplex.Server.SearchExporter.Options;
+using Reciplex.Server.SearchExporter.SearchBackgroundTasks;
 
 namespace Reciplex.Server.SearchExporter.Repositories;
 
@@ -15,10 +17,12 @@ namespace Reciplex.Server.SearchExporter.Repositories;
 /// <param name="searchClient">client for calling the remote</param>
 /// <param name="logger">service logger</param>
 /// <param name="options">application options</param>
+/// <param name="metrics">metrics for the search background tasks</param>
 sealed class MeilisearchIndexRepository(
     IMeilisearchClient searchClient,
     ILogger<MeilisearchIndexRepository> logger,
-    IOptions<SearchExporterOptions> options
+    IOptions<SearchExporterOptions> options,
+    SearchExporterMetrics metrics
 ) : ISearchIndexRepository
 {
     #region Constants
@@ -56,6 +60,7 @@ sealed class MeilisearchIndexRepository(
             return IndexMutationOperationOutcome.Success;
         }
 
+        long start = Stopwatch.GetTimestamp();
         try
         {
             MeilisearchTaskResponse deleteTask = await searchClient.DeleteDocumentsAsync(
@@ -87,6 +92,13 @@ sealed class MeilisearchIndexRepository(
         {
             logger.Error_RecipeDeleteBatchFailed(ex);
             return IndexMutationOperationOutcome.Error;
+        }
+        finally
+        {
+            metrics.OperationDuration(
+                SearchExporterMetrics.OperationDelete,
+                Stopwatch.GetElapsedTime(start)
+            );
         }
     }
 
@@ -160,6 +172,7 @@ sealed class MeilisearchIndexRepository(
             return IndexMutationOperationOutcome.Success;
         }
 
+        long start = Stopwatch.GetTimestamp();
         try
         {
             MeilisearchTaskResponse upsertResponse = await searchClient.UpsertDocumentsAsync(
@@ -210,6 +223,13 @@ sealed class MeilisearchIndexRepository(
             logger.Error_RecipeUpsertBatchFailed(ex);
 
             return IndexMutationOperationOutcome.Error;
+        }
+        finally
+        {
+            metrics.OperationDuration(
+                SearchExporterMetrics.OperationUpsert,
+                Stopwatch.GetElapsedTime(start)
+            );
         }
     }
 

@@ -18,13 +18,15 @@ namespace Reciplex.Server.SearchExporter.SearchBackgroundTasks;
 /// <param name="concurrencyTagProvider">Used to generate lease tokens</param>
 /// <param name="leaseRenewer">instance for renewing leases</param>
 /// <param name="logger">instance logger</param>
+/// <param name="metrics">metrics for the search background tasks</param>
 sealed class RowsDeletionSearchBackgroundTask(
     IRecipeSearchExportStatusRepository exportStatusRepo,
     ISearchIndexRepository searchIndexRepo,
     IOptions<SearchExporterOptions> options,
     IConcurrencyTagProvider concurrencyTagProvider,
     LeaseRenewer leaseRenewer,
-    ILogger<RowsDeletionSearchBackgroundTask> logger
+    ILogger<RowsDeletionSearchBackgroundTask> logger,
+    SearchExporterMetrics metrics
 ) : ISearchBackgroundTask
 {
     /// <inheritdoc />
@@ -60,6 +62,7 @@ sealed class RowsDeletionSearchBackgroundTask(
             }
             catch (Exception ex)
             {
+                metrics.TaskError(SearchExporterMetrics.TaskRowsDeletion);
                 logger.Error_DeleteRowsFromIndexFailed(ex);
 
                 // delay to prevent a tight loop on repeated failure
@@ -78,14 +81,13 @@ sealed class RowsDeletionSearchBackgroundTask(
         // generate a unique lease token to identify our lease
         string leaseToken = concurrencyTagProvider.NextTag();
 
-        if (
-            await exportStatusRepo.ClaimLeasesAsync(
-                candidates,
-                leaseToken,
-                TimeSpan.FromMinutes(5),
-                ct
-            ) < 1
-        )
+        int claimCount = await exportStatusRepo.ClaimLeasesAsync(
+            candidates,
+            leaseToken,
+            TimeSpan.FromMinutes(5),
+            ct
+        );
+        if (claimCount < 1)
         {
             return; // claimed nothing; exit
         }
@@ -117,12 +119,12 @@ sealed class RowsDeletionSearchBackgroundTask(
         List<long> rowsThatFailed = [];
         try
         {
-            switch (
-                await searchIndexRepo.DeleteDocumentsAsync(
-                    claimedIds,
-                    cancellationTokenSource.Token
-                )
-            )
+            IndexMutationOperationOutcome outcome = await searchIndexRepo.DeleteDocumentsAsync(
+                claimedIds,
+                cancellationTokenSource.Token
+            );
+
+            switch (outcome)
             {
                 case IndexMutationOperationOutcome.Success:
                     rowsToUnlock = [];
@@ -136,6 +138,7 @@ sealed class RowsDeletionSearchBackgroundTask(
                 case IndexMutationOperationOutcome.BatchFailed:
                     // Try one by one in case the failure was caused by one or several in the batch.
                     // The search index aborts the batch upload when one or more failed.
+                    metrics.BatchPoisoned(SearchExporterMetrics.OperationDelete);
                     (rowsToDelete, rowsThatFailed, rowsToUnlock) =
                         await DeleteRowsFromIndexInSerialAsync(
                             claimedIds,
@@ -147,9 +150,12 @@ sealed class RowsDeletionSearchBackgroundTask(
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception ex)
         {
+            metrics.TaskError(SearchExporterMetrics.TaskRowsDeletion);
             logger.Error_DeleteRowsFromIndexFailed(ex);
             delay = true;
         }
+
+        metrics.RowsFailed(SearchExporterMetrics.OperationDelete, rowsThatFailed.Count);
 
         await CancelSourceAsync(cancellationTokenSource);
 
@@ -326,7 +332,12 @@ sealed class RowsDeletionSearchBackgroundTask(
 
             try
             {
-                switch (await searchIndexRepo.DeleteDocumentsAsync([rowId], ct))
+                IndexMutationOperationOutcome outcome = await searchIndexRepo.DeleteDocumentsAsync(
+                    [rowId],
+                    ct
+                );
+
+                switch (outcome)
                 {
                     case IndexMutationOperationOutcome.BatchFailed:
                         rowsThatFailed.Add(rowId);

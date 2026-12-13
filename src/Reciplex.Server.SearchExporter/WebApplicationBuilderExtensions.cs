@@ -24,6 +24,7 @@ public static class WebApplicationBuilderExtensions
         SearchExporterOptions configOptions = new();
         builder.Configuration.GetSection(SearchExporterOptions.SectionPath).Bind(configOptions);
 
+        builder.Services.AddSingleton<SearchExporterMetrics>();
         builder.Services.AddHostedService<PurgeMarkedForDeletionHostedService>();
         builder.Services.AddHostedService<RecipeSearchHostedBackgroundService>();
         builder.Services.AddSingleton<IMeilisearchClient, MeilisearchClient>();

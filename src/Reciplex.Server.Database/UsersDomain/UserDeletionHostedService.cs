@@ -13,10 +13,12 @@ namespace Reciplex.Server.Database.UsersDomain;
 /// <param name="deletionSignal">service for signaling that there is work to do</param>
 /// <param name="recipeBooksService">book repository</param>
 /// <param name="logger">logger for this instance</param>
+/// <param name="metrics">metrics for the deletion workers</param>
 sealed class UserDeletionHostedService(
     IUsersService usersService,
     IRecipeBooksService recipeBooksService,
-    ILogger<UserDeletionHostedService> logger
+    ILogger<UserDeletionHostedService> logger,
+    DeletionMetrics metrics
 ) : BackgroundService
 {
     /// <inheritdoc />
@@ -44,6 +46,7 @@ sealed class UserDeletionHostedService(
             }
             catch (Exception ex)
             {
+                metrics.TaskError(DeletionMetrics.TaskUserDeletion);
                 logger.Error_BackgroundLoopFailure(ex);
                 await SafeDelay.DelayAsync(TimeSpan.FromSeconds(5), stoppingToken);
             }

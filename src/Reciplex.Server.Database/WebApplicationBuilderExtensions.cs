@@ -26,6 +26,8 @@ public static partial class WebApplicationBuilderExtensions
         this WebApplicationBuilder builder
     )
     {
+        builder.Services.AddSingleton<DeletionMetrics>();
+
         // user services
         builder.Services.AddSingleton<IUsersService, UsersService>();
         builder.Services.AddHostedService<UserDeletionHostedService>();

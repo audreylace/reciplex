@@ -14,11 +14,13 @@ namespace Reciplex.Server.Database.RecipeBooksDomain;
 /// <param name="booksService">service for manipulating database objects</param>
 /// <param name="recipesService">service for getting recipe data</param>
 /// <param name="searchExportStatusRepository">service with search export status</para>
+/// <param name="metrics">metrics for the deletion workers</param>
 sealed class RecipeBookDeletionWorkerHostedService(
     ILogger<RecipeBookDeletionWorkerHostedService> logger,
     IRecipeBooksService booksService,
     IRecipesService recipesService,
-    IRecipeSearchExportStatusRepository searchExportStatusRepository
+    IRecipeSearchExportStatusRepository searchExportStatusRepository,
+    DeletionMetrics metrics
 ) : BackgroundService
 {
     /// <inheritdoc />
@@ -61,6 +63,7 @@ sealed class RecipeBookDeletionWorkerHostedService(
         }
         catch (Exception ex)
         {
+            metrics.TaskError(DeletionMetrics.TaskBookDeletion);
             // delay to prevent a tight loop on repeated failure
             logger.Error_BackgroundLoopFailure(ex);
             await SafeDelay.DelayAsync(TimeSpan.FromSeconds(5), ct);
@@ -124,6 +127,7 @@ sealed class RecipeBookDeletionWorkerHostedService(
         }
         catch (Exception ex)
         {
+            metrics.TaskError(DeletionMetrics.TaskBookDeletion);
             logger.Error_BookDeleteFailed(queueEntry.Id, ex);
             await booksService.RequeueRecipesBooksForDeletionAsync(
                 queueEntry.Id,

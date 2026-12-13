@@ -1,0 +1,139 @@
+using System.Diagnostics.Metrics;
+
+namespace Reciplex.Server.SearchExporter.SearchBackgroundTasks;
+
+/// <summary>
+/// Metrics emitted by the search background tasks.
+/// </summary>
+/// <param name="meterFactory">factory used to create the meter shared by these instruments</param>
+sealed class SearchExporterMetrics
+{
+    public const string OperationUpsert = "upsert";
+    public const string OperationDelete = "delete";
+
+    public const string TaskChangedRecipeExport = "changed_recipe_export";
+    public const string TaskRowsDeletion = "rows_deletion";
+    public const string TaskLeaseBreaker = "lease_breaker";
+    public const string TaskMaxRetryPurge = "max_retry_purge";
+    public const string TaskSearchMonitorLoop = "search_monitor_loop";
+    public const string TaskSearchMonitorTask = "search_monitor_task";
+    public const string TaskPurgeMarkedForDeletion = "purge_marked_for_deletion";
+
+    public const string PurgeReasonMaxDeleteAttempts = "max_delete_attempts";
+    public const string PurgeReasonSearchDisabled = "search_disabled";
+
+    private readonly Counter<long> _leasesBroken;
+    private readonly Counter<long> _batchesPoisoned;
+    private readonly Counter<long> _rowsFailed;
+    private readonly Counter<long> _rowsPurged;
+    private readonly Counter<long> _taskErrors;
+    private readonly Histogram<double> _operationDuration;
+
+    public SearchExporterMetrics(IMeterFactory meterFactory)
+    {
+        Meter meter = meterFactory.Create("Reciplex.SearchExporter");
+        _leasesBroken = meter.CreateCounter<long>(
+            "reciplex.search_exporter.leases.broken",
+            "{lease}",
+            "Search export leases abandoned by a worker that stopped renewing them"
+        );
+        _batchesPoisoned = meter.CreateCounter<long>(
+            "reciplex.search_exporter.batches.poisoned",
+            "{batch}",
+            "Batches the index task rejected, forcing a per-row retry to isolate the bad rows"
+        );
+        _rowsFailed = meter.CreateCounter<long>(
+            "reciplex.search_exporter.rows.failed",
+            "{row}",
+            "Search index rows the index rejected on their own, after a batch was poisoned"
+        );
+        _rowsPurged = meter.CreateCounter<long>(
+            "reciplex.search_exporter.rows.purged",
+            "{row}",
+            "Search export rows dropped after exhausting their delete attempts"
+        );
+        _taskErrors = meter.CreateCounter<long>(
+            "reciplex.search_exporter.task.errors",
+            "{error}",
+            "Unhandled errors caught by a search background task"
+        );
+        _operationDuration = meter.CreateHistogram<double>(
+            "reciplex.search_exporter.operation.duration",
+            "s",
+            "Time spent in a Meilisearch mutation call, including its task wait",
+            advice: new InstrumentAdvice<double>
+            {
+                HistogramBucketBoundaries = [0.1, 0.5, 1, 5, 10, 30],
+            }
+        );
+    }
+
+    /// <summary>
+    /// Records a batch the index task rejected for <paramref name="operation"/>.
+    /// </summary>
+    /// <param name="operation">the operation whose batch was rejected</param>
+    public void BatchPoisoned(string operation)
+    {
+        _batchesPoisoned.Add(1, new KeyValuePair<string, object?>("operation", operation));
+    }
+
+    /// <summary>
+    /// Records rows the index rejected individually for <paramref name="operation"/>.
+    /// </summary>
+    /// <param name="operation">the operation that failed</param>
+    /// <param name="count">number of rows</param>
+    public void RowsFailed(string operation, int count)
+    {
+        if (count > 0)
+        {
+            _rowsFailed.Add(count, new KeyValuePair<string, object?>("operation", operation));
+        }
+    }
+
+    /// <summary>
+    /// Records leases broken because their worker stopped renewing them.
+    /// </summary>
+    /// <param name="count">number of leases</param>
+    public void LeasesBroken(int count)
+    {
+        if (count > 0)
+        {
+            _leasesBroken.Add(count);
+        }
+    }
+
+    /// <summary>
+    /// Records rows dropped from search tracking for the given <paramref name="reason"/>.
+    /// </summary>
+    /// <param name="reason">why the rows were dropped</param>
+    /// <param name="count">number of rows</param>
+    public void RowsPurged(string reason, int count)
+    {
+        if (count > 0)
+        {
+            _rowsPurged.Add(count, new KeyValuePair<string, object?>("reason", reason));
+        }
+    }
+
+    /// <summary>
+    /// Records an unhandled error for <paramref name="task"/>.
+    /// </summary>
+    /// <param name="task">the task that caught the error</param>
+    public void TaskError(string task)
+    {
+        _taskErrors.Add(1, new KeyValuePair<string, object?>("task", task));
+    }
+
+    /// <summary>
+    /// Records the duration of a Meilisearch mutation <paramref name="operation"/>.
+    /// </summary>
+    /// <param name="operation">the mutation operation</param>
+    /// <param name="duration">time spent in the operation</param>
+    public void OperationDuration(string operation, TimeSpan duration)
+    {
+        _operationDuration.Record(
+            duration.TotalSeconds,
+            new KeyValuePair<string, object?>("operation", operation)
+        );
+    }
+}

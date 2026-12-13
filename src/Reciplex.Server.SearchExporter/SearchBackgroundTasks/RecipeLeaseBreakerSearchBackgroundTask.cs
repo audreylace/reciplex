@@ -12,9 +12,11 @@ namespace Reciplex.Server.SearchExporter.SearchBackgroundTasks;
 /// </summary>
 /// <param name="repo">repository holding database rows storing search export state</param>
 /// <param name="logger">logger for the hosted service</param>
+/// <param name="metrics">metrics for the search background tasks</param>
 sealed class RecipeLeaseBreakerSearchBackgroundTask(
     IRecipeSearchExportStatusRepository repo,
-    ILogger<RecipeLeaseBreakerSearchBackgroundTask> logger
+    ILogger<RecipeLeaseBreakerSearchBackgroundTask> logger,
+    SearchExporterMetrics metrics
 ) : ISearchBackgroundTask
 {
     /// <inheritdoc />
@@ -32,6 +34,8 @@ sealed class RecipeLeaseBreakerSearchBackgroundTask(
                 );
                 if (brokenLeases > 0)
                 {
+                    metrics.LeasesBroken(brokenLeases);
+
                     // leases broken here may have been holding back pending extraction or
                     // deletion work; wake both loops instead of waiting on their idle timeout
                     repo.SignalExtractionWork();
@@ -46,6 +50,7 @@ sealed class RecipeLeaseBreakerSearchBackgroundTask(
             }
             catch (Exception ex)
             {
+                metrics.TaskError(SearchExporterMetrics.TaskLeaseBreaker);
                 logger.Error_LeaseBreakingFailed(ex);
                 await SafeDelay.DelayAsync(TimeSpan.FromSeconds(5), stoppingToken);
             }

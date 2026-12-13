@@ -5,6 +5,7 @@ using Reciplex.Server.Abstractions;
 using Reciplex.Server.Database.SearchIndexTrackingDomain;
 using Reciplex.Server.SearchExporter.Loggers;
 using Reciplex.Server.SearchExporter.Options;
+using Reciplex.Server.SearchExporter.SearchBackgroundTasks;
 
 namespace Reciplex.Server.SearchExporter.HostedServices;
 
@@ -15,10 +16,12 @@ namespace Reciplex.Server.SearchExporter.HostedServices;
 /// <param name="options">application options for search</param>
 /// <param name="recipeSearchExportStatusRepository">search status repository</param>
 /// <param name="logger">application logger</param>
+/// <param name="metrics">metrics for the search background tasks</param>
 sealed class PurgeMarkedForDeletionHostedService(
     IOptions<SearchExporterOptions> options,
     IRecipeSearchExportStatusRepository recipeSearchExportStatusRepository,
-    ILogger<PurgeMarkedForDeletionHostedService> logger
+    ILogger<PurgeMarkedForDeletionHostedService> logger,
+    SearchExporterMetrics metrics
 ) : BackgroundService
 {
     /// <inheritdoc />
@@ -34,9 +37,12 @@ sealed class PurgeMarkedForDeletionHostedService(
         {
             try
             {
-                await recipeSearchExportStatusRepository.PurgeAllRowsMarkedForDeletionAsync(
-                    stoppingToken
-                );
+                int purged =
+                    await recipeSearchExportStatusRepository.PurgeAllRowsMarkedForDeletionAsync(
+                        stoppingToken
+                    );
+
+                metrics.RowsPurged(SearchExporterMetrics.PurgeReasonSearchDisabled, purged);
                 await recipeSearchExportStatusRepository.WaitForDeletionWorkAsync(
                     TimeSpan.FromMinutes(10),
                     stoppingToken
@@ -48,6 +54,7 @@ sealed class PurgeMarkedForDeletionHostedService(
             }
             catch (Exception ex)
             {
+                metrics.TaskError(SearchExporterMetrics.TaskPurgeMarkedForDeletion);
                 logger.Error_GotException(ex);
                 await SafeDelay.DelayAsync(TimeSpan.FromSeconds(5), stoppingToken);
             }

@@ -3,6 +3,7 @@ using Reciplex.Server.Abstractions;
 using Reciplex.Server.Database.SearchIndexDomain;
 using Reciplex.Server.Database.SearchIndexTrackingDomain;
 using Reciplex.Server.SearchExporter.Loggers;
+using Reciplex.Server.SearchExporter.SearchBackgroundTasks;
 
 namespace Reciplex.Server.SearchExporter;
 
@@ -13,11 +14,13 @@ namespace Reciplex.Server.SearchExporter;
 /// <param name="searchIndexRepository">repository representing the search index</param>
 /// <param name="leaseRenewer">strategy for renewing leases held while extraction takes place</param>
 /// <param name="logger">instance logger</param>
+/// <param name="metrics">metrics for the search background tasks</param>
 sealed class RecipeSearchIndexExporterStrategy(
     IRecipeSearchExportStatusRepository recipeSearchExportStatusRepository,
     ISearchIndexRepository searchIndexRepository,
     LeaseRenewer leaseRenewer,
-    ILogger<RecipeSearchIndexExporterStrategy> logger
+    ILogger<RecipeSearchIndexExporterStrategy> logger,
+    SearchExporterMetrics metrics
 )
 {
     /// <summary>
@@ -58,7 +61,7 @@ sealed class RecipeSearchIndexExporterStrategy(
         List<long> idsFailed = [];
         try
         {
-            switch (
+            IndexMutationOperationOutcome outcome =
                 await searchIndexRepository.UpsertDocumentsAsync(
                     new()
                     {
@@ -73,20 +76,24 @@ sealed class RecipeSearchIndexExporterStrategy(
                         ],
                     },
                     cancellationTokenSource.Token
-                )
-            )
+                );
+
+            switch (outcome)
             {
                 case IndexMutationOperationOutcome.Success:
                     idsExtracted = [.. idsToUnlock];
                     idsToUnlock = [];
                     break;
                 case IndexMutationOperationOutcome.BatchFailed:
+                    metrics.BatchPoisoned(SearchExporterMetrics.OperationUpsert);
                     (idsToUnlock, idsExtracted, idsFailed) = await ExtractInSerial(
                         dataToExport,
                         cancellationTokenSource.Token
                     );
                     break;
             }
+
+            metrics.RowsFailed(SearchExporterMetrics.OperationUpsert, idsFailed.Count);
 
             await cancellationTokenSource.CancelAsync();
         }
@@ -242,12 +249,13 @@ sealed class RecipeSearchIndexExporterStrategy(
 
             try
             {
-                switch (
+                IndexMutationOperationOutcome outcome =
                     await searchIndexRepository.UpsertDocumentsAsync(
                         new() { Documents = [MapIntoSearchDao(row)] },
                         ct
-                    )
-                )
+                    );
+
+                switch (outcome)
                 {
                     case IndexMutationOperationOutcome.Success:
                         idsExtracted.Add(row.RowId);

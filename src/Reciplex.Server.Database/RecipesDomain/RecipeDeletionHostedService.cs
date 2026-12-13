@@ -12,10 +12,12 @@ namespace Reciplex.Server.Database.RecipesDomain;
 /// <param name="recipesService">repository holding recipes</param>
 /// <param name="recipeSearchExportStatusRepository">repository for recipe search extraction status</param>
 /// <param name="logger">logger for this instance</param>
+/// <param name="metrics">metrics for the deletion workers</param>
 sealed class RecipeDeletionHostedService(
     IRecipesService recipesService,
     IRecipeSearchExportStatusRepository recipeSearchExportStatusRepository,
-    ILogger<RecipeDeletionHostedService> logger
+    ILogger<RecipeDeletionHostedService> logger,
+    DeletionMetrics metrics
 ) : BackgroundService
 {
     /// <inheritdoc />
@@ -34,9 +36,12 @@ sealed class RecipeDeletionHostedService(
                 if (stopwatch.Elapsed > TimeSpan.FromMinutes(10) || isFirst)
                 {
                     stopwatch.Restart();
-                    await recipeSearchExportStatusRepository.CrossSyncRecipesDeletionStatusAsync(
-                        stoppingToken
-                    );
+                    int rowsRepaired =
+                        await recipeSearchExportStatusRepository.CrossSyncRecipesDeletionStatusAsync(
+                            stoppingToken
+                        );
+
+                    metrics.CrossSyncRepaired(rowsRepaired);
                     isFirst = false;
                 }
 
@@ -48,6 +53,7 @@ sealed class RecipeDeletionHostedService(
             }
             catch (Exception ex)
             {
+                metrics.TaskError(DeletionMetrics.TaskRecipeDeletion);
                 logger.Error_RecipeDeletionLoopFailed(ex);
                 // delay to prevent a tight loop on repeated failure
                 await SafeDelay.DelayAsync(TimeSpan.FromSeconds(5), stoppingToken);

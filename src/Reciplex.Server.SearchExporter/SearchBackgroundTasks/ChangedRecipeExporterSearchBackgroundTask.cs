@@ -17,12 +17,14 @@ namespace Reciplex.Server.SearchExporter.SearchBackgroundTasks;
 /// <param name="logger">hosted service logger</param>
 /// <param name="notifyService">notifies when recipes have changed</param>
 /// <param name="searchExporterStrategy">strategy for exporting recipes to the search index</param>
+/// <param name="metrics">metrics for the search background tasks</param>
 sealed class ChangedRecipeExporterSearchBackgroundTask(
     IRecipeSearchExportStatusRepository exportStatusRepository,
     IOptions<SearchExporterOptions> options,
     IConcurrencyTagProvider tagProvider,
     ILogger<ChangedRecipeExporterSearchBackgroundTask> logger,
-    RecipeSearchIndexExporterStrategy searchExporterStrategy
+    RecipeSearchIndexExporterStrategy searchExporterStrategy,
+    SearchExporterMetrics metrics
 ) : ISearchBackgroundTask
 {
     /// <inheritdoc />
@@ -70,6 +72,7 @@ sealed class ChangedRecipeExporterSearchBackgroundTask(
             }
             catch (Exception ex)
             {
+                metrics.TaskError(SearchExporterMetrics.TaskChangedRecipeExport);
                 logger.Error_ChangedRecipeExportLoopFailed(ex);
                 await SafeDelay.DelayAsync(TimeSpan.FromSeconds(5), stoppingToken);
             }
