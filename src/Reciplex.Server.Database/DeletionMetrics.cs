@@ -17,7 +17,7 @@ sealed class DeletionMetrics
 
     public DeletionMetrics(IMeterFactory meterFactory)
     {
-        Meter meter = meterFactory.Create("Reciplex.Database");
+        Meter meter = meterFactory.Create("Reciplex.Database.Deletion");
         _crossSyncRepaired = meter.CreateCounter<long>(
             "reciplex.database.cross_sync.repaired",
             "{row}",

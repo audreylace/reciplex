@@ -5,7 +5,6 @@ namespace Reciplex.Server.SearchExporter.SearchBackgroundTasks;
 /// <summary>
 /// Metrics emitted by the search background tasks.
 /// </summary>
-/// <param name="meterFactory">factory used to create the meter shared by these instruments</param>
 sealed class SearchExporterMetrics
 {
     public const string OperationUpsert = "upsert";
@@ -29,6 +28,10 @@ sealed class SearchExporterMetrics
     private readonly Counter<long> _taskErrors;
     private readonly Histogram<double> _operationDuration;
 
+    /// <summary>
+    /// Constructor
+    /// </summary>
+    /// <param name="meterFactory">factory used to create the meter shared by these instruments</param>
     public SearchExporterMetrics(IMeterFactory meterFactory)
     {
         Meter meter = meterFactory.Create("Reciplex.SearchExporter");
