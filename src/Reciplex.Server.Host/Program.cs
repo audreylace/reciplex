@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using NodaTime;
 using OpenTelemetry.Metrics;
@@ -32,7 +33,13 @@ public class Program
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
-        ParseAndApplyArgs(builder, args, out bool resetSearchExport, out bool resetSearchIndex);
+        ParseAndApplyArgs(
+            builder,
+            args,
+            out bool resetSearchExport,
+            out bool resetSearchIndex,
+            out bool migrate
+        );
 
         ConfigureKestrel(builder);
 
@@ -70,6 +77,13 @@ public class Program
         ConfigureRateLimiting(builder);
 
         var app = builder.Build();
+
+        if (migrate)
+        {
+            await RunMigrationsAsync(app);
+            return;
+        }
+
         await RunStartupServices(app);
 
         if (resetSearchExport)
@@ -124,6 +138,42 @@ public class Program
         {
             await service.RunBeforeStartupAsync(CancellationToken.None);
         }
+    }
+
+    /// <summary>
+    /// Applies all pending database migrations, then exits without starting the web server.
+    /// </summary>
+    /// <param name="app">the built application</param>
+    private static async Task RunMigrationsAsync(WebApplication app)
+    {
+        SqliteApplicationDbContextOptions options = app
+            .Services.GetRequiredService<IOptions<SqliteApplicationDbContextOptions>>()
+            .Value;
+
+        if (!options.Enable)
+        {
+            Console.WriteLine("SQLite is disabled; cannot run migrations.");
+            Environment.Exit(-1);
+        }
+
+        IDbContextFactory<ApplicationDbContext> dbFactory = app.Services.GetRequiredService<
+            IDbContextFactory<ApplicationDbContext>
+        >();
+
+        await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(
+            CancellationToken.None
+        );
+
+        List<string> pendingMigrations =
+        [
+            .. await dbContext.Database.GetPendingMigrationsAsync(CancellationToken.None),
+        ];
+
+        Console.WriteLine($"Applying {pendingMigrations.Count} pending migration(s)...");
+
+        await dbContext.Database.MigrateAsync(CancellationToken.None);
+
+        Console.WriteLine("Database migrations applied.");
     }
 
     /// <summary>
@@ -502,18 +552,21 @@ public class Program
     /// <param name="builder">The builder to apply the arguments to</param>
     /// <param name="resetSearchExport">Whether the search export reset command was requested.</param>
     /// <param name="resetSearchIndex">Whether the search index reset command was requested.</param>
+    /// <param name="migrate">Whether the database migration command was requested.</param>
     /// <remarks>This method will exit the application on parse failure. It assumes control over the whole program.</remarks>
     private static void ParseAndApplyArgs(
         WebApplicationBuilder builder,
         string[] args,
         out bool resetSearchExport,
-        out bool resetSearchIndex
+        out bool resetSearchIndex,
+        out bool migrate
     )
     {
         bool eatArg = false;
         bool seenConfig = false;
         resetSearchExport = false;
         resetSearchIndex = false;
+        migrate = false;
 
         if (!args.Any(arg => arg == "--noArgs"))
         {
@@ -590,6 +643,13 @@ public class Program
                     continue;
                 }
 
+                // Applies pending database migrations and exits without starting the server
+                if (args[i] == "--migrate")
+                {
+                    migrate = true;
+                    continue;
+                }
+
                 Console.WriteLine($"Unknown argument: {args[i]}");
                 Environment.Exit(-1);
             }
@@ -598,6 +658,14 @@ public class Program
             {
                 Console.WriteLine(
                     "--reset-search-export and --reset-search-index cannot be used together"
+                );
+                Environment.Exit(-1);
+            }
+
+            if (migrate && (resetSearchExport || resetSearchIndex))
+            {
+                Console.WriteLine(
+                    "--migrate cannot be used with --reset-search-export or --reset-search-index"
                 );
                 Environment.Exit(-1);
             }

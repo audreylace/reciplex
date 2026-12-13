@@ -33,6 +33,7 @@ The Host parses custom CLI args in `Program.cs`:
 - `-c <path>` / `-C <path>` — add optional / mandatory JSON config file
 - `-E` — enable `RCX_`-prefixed environment variables
 - `--noArgs` — skip custom arg parsing (required for EF commands)
+- `--migrate` — apply all pending EF Core migrations to the SQLite database, then exit (stop the server first)
 - `--reset-search-export` — reset all search-export tracking rows so the index is rebuilt on next start, then exit (stop the server first; rows for deleted recipes/books stay queued for deletion)
 - `--reset-search-index` — drop the Meilisearch index (honoring `IndexPrefix`), wait for the deletion to finish, then run the same tracking reset, then exit (stop the server first; aborts without touching tracking if the drop fails)
 
