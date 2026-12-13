@@ -10,6 +10,7 @@ import {
   recipeListCacheKeyBranch,
   recipeQueryKey,
   recipeQueryKeyRoot,
+  searchRecipesQueryKey,
   type IRecipeListArgsKeyNode,
 } from "./recipe-query-key-factory";
 /**
@@ -38,6 +39,8 @@ export function updateRecipeInCache(
 ) {
   const { idToFind, dataToCache } = extractModelAndId(modelOrId);
 
+  clearSearchData(client, userKey);
+
   if (isNew) {
     if (!dataToCache) {
       throw Error("isNew can only be set when caching data");
@@ -55,6 +58,22 @@ export function updateRecipeInCache(
   updateRecipeCacheData(client, userKey, idToFind, dataToCache);
 }
 
+/**
+ * clears all cached search data for a given user
+ * @param client the cache client
+ * @param userKey the key of the user
+ */
+export function clearSearchData(client: QueryClient, userKey: string) {
+  // for any mutation we just reset all of the search data since mutations can have unpredictable results
+  // on what the search engine returns. Easier to clear then divine how it will behave.
+  client.setQueriesData(
+    { queryKey: [recipeQueryKeyRoot(userKey), searchRecipesQueryKey] },
+    () => {
+      return null;
+    },
+  );
+}
+
 export function updateRecipeBookInCache(
   client: QueryClient,
   userKey: string,
@@ -62,6 +81,8 @@ export function updateRecipeBookInCache(
   isNew?: boolean,
 ) {
   const { idToFind, dataToCache } = extractModelAndId(modelOrId);
+
+  clearSearchData(client, userKey);
 
   if (isNew) {
     if (!dataToCache) {

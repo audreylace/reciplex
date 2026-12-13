@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using NodaTime;
 using OpenTelemetry.Metrics;
@@ -10,8 +11,14 @@ using OpenTelemetry.Resources;
 using Reciplex.Server.Abstractions;
 using Reciplex.Server.Abstractions.StringIdProvider;
 using Reciplex.Server.Database;
+using Reciplex.Server.Database.SearchIndexDomain;
+using Reciplex.Server.Database.SearchIndexTrackingDomain;
 using Reciplex.Server.Host.AccessControl;
+using Reciplex.Server.Host.Metrics;
 using Reciplex.Server.Host.Options;
+using Reciplex.Server.Meilisearch;
+using Reciplex.Server.SearchExporter;
+using Reciplex.Server.SearchExporter.Options;
 using Sqids;
 using DataProtectionOptions = Reciplex.Server.Host.Options.DataProtectionOptions;
 
@@ -28,7 +35,13 @@ public class Program
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
-        ParseAndApplyArgs(builder, args);
+        ParseAndApplyArgs(
+            builder,
+            args,
+            out bool resetSearchExport,
+            out bool resetSearchIndex,
+            out bool migrate
+        );
 
         ConfigureKestrel(builder);
 
@@ -48,7 +61,26 @@ public class Program
 
         AddAntiforgery(builder);
 
+        SearchExporterOptions searchExporterOptions = new();
+        builder
+            .Configuration.GetSection(SearchExporterOptions.SectionPath)
+            .Bind(searchExporterOptions);
+        MeilisearchRequestClassifier searchRequestClassifier = new(
+            $"{searchExporterOptions.IndexPrefix}{SearchIndexNames.RecipesBaseUid}"
+        );
+
         builder.AddSqlite3ApplicationDbContext();
+        builder.AddSearch(
+            additionalSearchMessageHandlers: (handlers, _) =>
+            {
+                handlers.Add(
+                    new HttpMetricsClientEnricherHandler(
+                        "Meilisearch",
+                        searchRequestClassifier.GetTags
+                    )
+                );
+            }
+        );
 
         builder.Services.Configure<RoutingOptions>(
             builder.Configuration.GetSection(RoutingOptions.SectionPath)
@@ -60,7 +92,25 @@ public class Program
         ConfigureRateLimiting(builder);
 
         var app = builder.Build();
+
+        if (migrate)
+        {
+            await RunMigrationsAsync(app);
+            return;
+        }
+
         await RunStartupServices(app);
+
+        if (resetSearchExport)
+        {
+            await RunResetSearchExportAsync(app);
+            return;
+        }
+        else if (resetSearchIndex)
+        {
+            await RunResetSearchIndexAsync(app);
+            return;
+        }
 
         app.MapHealthChecks("/api/healthz"); // map early in the pipeline
 
@@ -103,6 +153,90 @@ public class Program
         {
             await service.RunBeforeStartupAsync(CancellationToken.None);
         }
+    }
+
+    /// <summary>
+    /// Applies all pending database migrations, then exits without starting the web server.
+    /// </summary>
+    /// <param name="app">the built application</param>
+    private static async Task RunMigrationsAsync(WebApplication app)
+    {
+        SqliteApplicationDbContextOptions options = app
+            .Services.GetRequiredService<IOptions<SqliteApplicationDbContextOptions>>()
+            .Value;
+
+        if (!options.Enable)
+        {
+            Console.WriteLine("SQLite is disabled; cannot run migrations.");
+            Environment.Exit(-1);
+        }
+
+        IDbContextFactory<ApplicationDbContext> dbFactory = app.Services.GetRequiredService<
+            IDbContextFactory<ApplicationDbContext>
+        >();
+
+        await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(
+            CancellationToken.None
+        );
+
+        List<string> pendingMigrations =
+        [
+            .. await dbContext.Database.GetPendingMigrationsAsync(CancellationToken.None),
+        ];
+
+        Console.WriteLine($"Applying {pendingMigrations.Count} pending migration(s)...");
+
+        await dbContext.Database.MigrateAsync(CancellationToken.None);
+
+        Console.WriteLine("Database migrations applied.");
+    }
+
+    /// <summary>
+    /// Resets search export tracking state so the search index is rebuilt on the next run,
+    /// then exits without starting the web server.
+    /// </summary>
+    /// <param name="app">the built application</param>
+    private static async Task RunResetSearchExportAsync(WebApplication app)
+    {
+        IRecipeSearchExportStatusRepository repository =
+            app.Services.GetRequiredService<IRecipeSearchExportStatusRepository>();
+
+        Console.WriteLine("Resetting search export statuses...");
+
+        SearchExportResetResult result = await repository.ResetAllTrackingStatusesAsync(
+            CancellationToken.None
+        );
+
+        Console.WriteLine($"Reset {result.PendingExtractionCount} row(s) to pending extraction.");
+        Console.WriteLine($"Kept {result.PendingDeleteCount} row(s) queued for deletion.");
+    }
+
+    /// <summary>
+    /// Drops the search index and waits for the deletion to finish, then resets search export
+    /// tracking state so the index is rebuilt from scratch on the next run. Exits without
+    /// starting the web server.
+    /// </summary>
+    /// <param name="app">the built application</param>
+    private static async Task RunResetSearchIndexAsync(WebApplication app)
+    {
+        ISearchIndexRepository searchIndexRepository =
+            app.Services.GetRequiredService<ISearchIndexRepository>();
+
+        if (!searchIndexRepository.IsEnabled())
+        {
+            Console.WriteLine("Search export is disabled; cannot drop the search index.");
+            Environment.Exit(-1);
+        }
+
+        Console.WriteLine("Dropping search index...");
+
+        if (!await searchIndexRepository.DeleteIndexAsync(CancellationToken.None))
+        {
+            Console.WriteLine("Failed to drop the search index. Export tracking was not reset.");
+            Environment.Exit(-1);
+        }
+
+        await RunResetSearchExportAsync(app);
     }
 
     /// <summary>
@@ -322,6 +456,7 @@ public class Program
                     .AddProcessInstrumentation()
                     .AddHttpClientInstrumentation()
                     .AddMeter("Reciplex.*")
+                    .AddMeter("Microsoft.EntityFrameworkCore")
                     .AddOtlpExporter(options =>
                     {
                         // Pointing to VictoriaMetrics OTLP ingest endpoint
@@ -430,14 +565,23 @@ public class Program
     /// </summary>
     /// <param name="args">Incoming program arguments</param>
     /// <param name="builder">The builder to apply the arguments to</param>
+    /// <param name="resetSearchExport">Whether the search export reset command was requested.</param>
+    /// <param name="resetSearchIndex">Whether the search index reset command was requested.</param>
+    /// <param name="migrate">Whether the database migration command was requested.</param>
     /// <remarks>This method will exit the application on parse failure. It assumes control over the whole program.</remarks>
-    private static WebApplicationBuilder ParseAndApplyArgs(
+    private static void ParseAndApplyArgs(
         WebApplicationBuilder builder,
-        string[] args
+        string[] args,
+        out bool resetSearchExport,
+        out bool resetSearchIndex,
+        out bool migrate
     )
     {
         bool eatArg = false;
         bool seenConfig = false;
+        resetSearchExport = false;
+        resetSearchIndex = false;
+        migrate = false;
 
         if (!args.Any(arg => arg == "--noArgs"))
         {
@@ -500,11 +644,46 @@ public class Program
                     continue;
                 }
 
+                // Resets search export tracking state and exits without starting the server
+                if (args[i] == "--reset-search-export")
+                {
+                    resetSearchExport = true;
+                    continue;
+                }
+
+                // Drops the search index and resets search export tracking state, then exits
+                if (args[i] == "--reset-search-index")
+                {
+                    resetSearchIndex = true;
+                    continue;
+                }
+
+                // Applies pending database migrations and exits without starting the server
+                if (args[i] == "--migrate")
+                {
+                    migrate = true;
+                    continue;
+                }
+
                 Console.WriteLine($"Unknown argument: {args[i]}");
                 Environment.Exit(-1);
             }
-        }
 
-        return builder;
+            if (resetSearchExport && resetSearchIndex)
+            {
+                Console.WriteLine(
+                    "--reset-search-export and --reset-search-index cannot be used together"
+                );
+                Environment.Exit(-1);
+            }
+
+            if (migrate && (resetSearchExport || resetSearchIndex))
+            {
+                Console.WriteLine(
+                    "--migrate cannot be used with --reset-search-export or --reset-search-index"
+                );
+                Environment.Exit(-1);
+            }
+        }
     }
 }

@@ -64,6 +64,26 @@ export interface IRecipeBookModel {
 }
 
 /**
+ * Concise version of the recipe book model
+ */
+export interface IConciseRecipeBookModel {
+  /**
+   * Unique ID of the recipe book
+   */
+  id: string;
+  /**
+   * name of the recipe book
+   * @see RecipeBookNameMaxLength Max length of this property
+   */
+  name: string;
+  /**
+   * short description of the recipe book
+   * @see RecipeBookShortDescriptionMaxLength Max length of this property
+   */
+  shortDescription: string;
+}
+
+/**
  * Recipe model
  */
 export interface IRecipeModel {
@@ -291,18 +311,71 @@ export interface IRecipeBookUserPermissionsJsonRequest {
 }
 
 /**
+ * Possible results from the search index
+ */
+export type SearchResultKind = "recipe" | "book";
+
+/**
+ * additional arguments for `IRecipeBookStore.search`
+ */
+export interface ISearchAdditionalArgs {
+  /**
+   * the page offset
+   */
+  offset?: number;
+  /**
+   * the size of the page
+   */
+  limit?: number;
+  /**
+   * limits search to recipes in these books
+   */
+  books?: string[];
+  /**
+   * limits search to these kinds
+   */
+  kind?: SearchResultKind[];
+}
+
+/**
+ * Shape of the search response json returned from the server
+ */
+export interface ISearchResult {
+  /**
+   * search hits in the order returned from the webserver
+   */
+  hits: { kind: SearchResultKind; documentKey: string }[];
+  /**
+   * returned recipes
+   */
+  recipes: IRecipeListEntryJsonResponse[];
+  /**
+   * returned books
+   */
+  books: IConciseRecipeBookModel[];
+  /**
+   * offset to the next page
+   */
+  nextPageOffset?: number;
+  /**
+   * offset to the previous page
+   */
+  previousPageOffset?: number;
+}
+
+/**
  * Store for recipe books and recipe data
  */
 export interface IRecipeBookStore {
   /**
    * Gets recipe book by id
+   * @param userId the id of the acting user
    * @param bookId the recipe book id
-   * @param args optional args for the request
    * @returns a promise that resolves to the book or null if the book does not exist or the user does not have access
    */
   getRecipeBook(
-    bookId: string,
     userId: string,
+    bookId: string,
     args?: { noCache?: boolean },
   ): Promise<IRecipeBookModel | null>;
 
@@ -466,4 +539,18 @@ export interface IRecipeBookStore {
       IRecipeBookUserPermissionsJsonRequest | undefined | null,
     ][],
   ): Promise<void>;
+
+  /**
+   * Runs a search for recipes and books
+   * @param userId the acting user id
+   * @param searchString the search string
+   * @param args additional search arguments
+   * @returns promise that resolves to
+   * `ISearchResultJson` with results matching the query
+   */
+  search(
+    userId: string,
+    searchString: string,
+    args?: ISearchAdditionalArgs,
+  ): Promise<ISearchResult>;
 }
