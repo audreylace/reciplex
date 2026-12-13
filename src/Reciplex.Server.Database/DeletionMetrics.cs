@@ -5,16 +5,37 @@ namespace Reciplex.Server.Database;
 /// <summary>
 /// Metrics emitted by the database deletion background services.
 /// </summary>
-/// <param name="meterFactory">factory used to create the meter shared by these instruments</param>
 sealed class DeletionMetrics
 {
+    /// <summary>
+    /// Task label for the recipe deletion hosted service.
+    /// </summary>
     public const string TaskRecipeDeletion = "recipe_deletion";
+
+    /// <summary>
+    /// Task label for the recipe book deletion worker hosted service.
+    /// </summary>
     public const string TaskBookDeletion = "book_deletion";
+
+    /// <summary>
+    /// Task label for the user deletion hosted service.
+    /// </summary>
     public const string TaskUserDeletion = "user_deletion";
 
+    /// <summary>
+    /// Counter of search tracking rows the periodic cross-sync had to flag for deletion.
+    /// </summary>
     private readonly Counter<long> _crossSyncRepaired;
+
+    /// <summary>
+    /// Counter of unhandled errors caught by a deletion worker.
+    /// </summary>
     private readonly Counter<long> _taskErrors;
 
+    /// <summary>
+    /// Constructor
+    /// </summary>
+    /// <param name="meterFactory">factory used to create the meter shared by these instruments</param>
     public DeletionMetrics(IMeterFactory meterFactory)
     {
         Meter meter = meterFactory.Create("Reciplex.Database.Deletion");

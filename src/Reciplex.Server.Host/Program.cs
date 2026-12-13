@@ -16,7 +16,9 @@ using Reciplex.Server.Database.SearchIndexTrackingDomain;
 using Reciplex.Server.Host.AccessControl;
 using Reciplex.Server.Host.Metrics;
 using Reciplex.Server.Host.Options;
+using Reciplex.Server.Meilisearch;
 using Reciplex.Server.SearchExporter;
+using Reciplex.Server.SearchExporter.Options;
 using Sqids;
 using DataProtectionOptions = Reciplex.Server.Host.Options.DataProtectionOptions;
 
@@ -59,11 +61,24 @@ public class Program
 
         AddAntiforgery(builder);
 
+        SearchExporterOptions searchExporterOptions = new();
+        builder
+            .Configuration.GetSection(SearchExporterOptions.SectionPath)
+            .Bind(searchExporterOptions);
+        MeilisearchRequestClassifier searchRequestClassifier = new(
+            $"{searchExporterOptions.IndexPrefix}{SearchIndexNames.RecipesBaseUid}"
+        );
+
         builder.AddSqlite3ApplicationDbContext();
         builder.AddSearch(
             additionalSearchMessageHandlers: (handlers, _) =>
             {
-                handlers.Add(new HttpMetricsClientEnricherHandler("Meilisearch"));
+                handlers.Add(
+                    new HttpMetricsClientEnricherHandler(
+                        "Meilisearch",
+                        searchRequestClassifier.GetTags
+                    )
+                );
             }
         );
 

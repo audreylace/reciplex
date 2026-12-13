@@ -7,25 +7,89 @@ namespace Reciplex.Server.SearchExporter.SearchBackgroundTasks;
 /// </summary>
 sealed class SearchExporterMetrics
 {
+    /// <summary>
+    /// Operation label for upserting documents into the search index.
+    /// </summary>
     public const string OperationUpsert = "upsert";
+
+    /// <summary>
+    /// Operation label for deleting documents from the search index.
+    /// </summary>
     public const string OperationDelete = "delete";
 
+    /// <summary>
+    /// Task label for the changed recipe export background task.
+    /// </summary>
     public const string TaskChangedRecipeExport = "changed_recipe_export";
+
+    /// <summary>
+    /// Task label for the rows deletion background task.
+    /// </summary>
     public const string TaskRowsDeletion = "rows_deletion";
+
+    /// <summary>
+    /// Task label for the lease breaker background task.
+    /// </summary>
     public const string TaskLeaseBreaker = "lease_breaker";
+
+    /// <summary>
+    /// Task label for the background task purging recipes that exhausted their delete attempts.
+    /// </summary>
     public const string TaskMaxRetryPurge = "max_retry_purge";
+
+    /// <summary>
+    /// Task label for the search monitor loop in the recipe search hosted service.
+    /// </summary>
     public const string TaskSearchMonitorLoop = "search_monitor_loop";
+
+    /// <summary>
+    /// Task label for a search monitor task spawned by the recipe search hosted service.
+    /// </summary>
     public const string TaskSearchMonitorTask = "search_monitor_task";
+
+    /// <summary>
+    /// Task label for the purge marked for deletion hosted service.
+    /// </summary>
     public const string TaskPurgeMarkedForDeletion = "purge_marked_for_deletion";
 
+    /// <summary>
+    /// Reason label for rows purged after exhausting their delete attempts.
+    /// </summary>
     public const string PurgeReasonMaxDeleteAttempts = "max_delete_attempts";
+
+    /// <summary>
+    /// Reason label for rows purged because search is disabled.
+    /// </summary>
     public const string PurgeReasonSearchDisabled = "search_disabled";
 
+    /// <summary>
+    /// Counter of search export leases abandoned by a worker that stopped renewing them.
+    /// </summary>
     private readonly Counter<long> _leasesBroken;
+
+    /// <summary>
+    /// Counter of batches the index task rejected, forcing a per-row retry to isolate the bad rows.
+    /// </summary>
     private readonly Counter<long> _batchesPoisoned;
+
+    /// <summary>
+    /// Counter of search index rows the index rejected on their own after a batch was poisoned.
+    /// </summary>
     private readonly Counter<long> _rowsFailed;
+
+    /// <summary>
+    /// Counter of search export rows dropped after exhausting their delete attempts.
+    /// </summary>
     private readonly Counter<long> _rowsPurged;
+
+    /// <summary>
+    /// Counter of unhandled errors caught by a search background task.
+    /// </summary>
     private readonly Counter<long> _taskErrors;
+
+    /// <summary>
+    /// Histogram of time spent in a Meilisearch mutation call, including its task wait.
+    /// </summary>
     private readonly Histogram<double> _operationDuration;
 
     /// <summary>

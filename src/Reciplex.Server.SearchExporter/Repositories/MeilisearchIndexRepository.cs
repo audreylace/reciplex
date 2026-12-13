@@ -28,11 +28,6 @@ sealed class MeilisearchIndexRepository(
     #region Constants
 
     /// <summary>
-    /// Recipe search index name without any configured prefix
-    /// </summary>
-    private const string RecipesSearchIndexBaseUid = "recipeBooks";
-
-    /// <summary>
     /// The primary key for the recipe search index
     /// </summary>
     private const string SearchIndexPrimaryKeyPropertyName = "id";
@@ -43,7 +38,7 @@ sealed class MeilisearchIndexRepository(
     /// Recipe search index name including the configured partition prefix
     /// </summary>
     private string RecipesSearchIndexUid =>
-        $"{options.Value.IndexPrefix}{RecipesSearchIndexBaseUid}";
+        $"{options.Value.IndexPrefix}{SearchIndexNames.RecipesBaseUid}";
 
     #region ISearchIndexRepository Implementation
 

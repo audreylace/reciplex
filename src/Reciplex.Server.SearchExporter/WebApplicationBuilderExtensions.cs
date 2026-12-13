@@ -20,7 +20,7 @@ public static class WebApplicationBuilderExtensions
     /// Adds search services to the application builder
     /// </summary>
     /// <param name="builder">the application builder</param>
-    /// <param name="additionalSearchMessageHandlers">delegate that when provided appends additional message handlers to the underlying http transport</param>
+    /// <param name="additionalSearchMessageHandlers">delegate that when provided appends additional message handlers inside the resilience pipeline, so they run once per attempt including retries; this is required for per-attempt metrics enrichment</param>
     public static void AddSearch(
         this WebApplicationBuilder builder,
         Action<IList<DelegatingHandler>, IServiceProvider>? additionalSearchMessageHandlers = null
@@ -36,30 +36,33 @@ public static class WebApplicationBuilderExtensions
         builder.Services.AddHostedService<PurgeMarkedForDeletionHostedService>();
         builder.Services.AddHostedService<RecipeSearchHostedBackgroundService>();
         builder.Services.AddSingleton<IMeilisearchClient, MeilisearchClient>();
-        builder
-            .Services.AddHttpClient<IMeilisearchClient, MeilisearchClient>(client =>
+        IHttpClientBuilder httpClientBuilder = builder.Services.AddHttpClient<
+            IMeilisearchClient,
+            MeilisearchClient
+        >(client =>
+        {
+            if (!configOptions.Enable)
             {
-                if (!configOptions.Enable)
-                {
-                    return;
-                }
+                return;
+            }
 
-                client.BaseAddress = new Uri(configOptions.Host);
-                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
-                    "Bearer",
-                    configOptions.AuthenticationToken
-                );
-            })
-            .ConfigureAdditionalHttpMessageHandlers(
-                (handlers, serviceProvider) =>
+            client.BaseAddress = new Uri(configOptions.Host);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+                "Bearer",
+                configOptions.AuthenticationToken
+            );
+        });
+
+        httpClientBuilder.AddStandardResilienceHandler();
+        httpClientBuilder.ConfigureAdditionalHttpMessageHandlers(
+            (handlers, serviceProvider) =>
+            {
+                if (additionalSearchMessageHandlers is not null)
                 {
-                    if (additionalSearchMessageHandlers is not null)
-                    {
-                        additionalSearchMessageHandlers(handlers, serviceProvider);
-                    }
+                    additionalSearchMessageHandlers(handlers, serviceProvider);
                 }
-            )
-            .AddStandardResilienceHandler();
+            }
+        );
 
         builder.Services.AddSingleton<ISearchIndexRepository, MeilisearchIndexRepository>();
         builder.Services.AddSingleton<LeaseRenewer>();
