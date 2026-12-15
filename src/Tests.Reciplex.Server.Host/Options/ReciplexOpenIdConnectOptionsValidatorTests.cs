@@ -8,6 +8,17 @@ public sealed class ReciplexOpenIdConnectOptionsValidatorTests
     private readonly ReciplexOpenIdConnectOptionsValidator _validator = new();
 
     [Fact]
+    public void Validate_RejectsMissingAudienceWhenEnabled()
+    {
+        ReciplexOpenIdConnectOptions options = CreateOptions();
+        options.Audience = "  ";
+
+        ValidateOptionsResult result = Validate(options);
+
+        Assert.True(result.Failed);
+    }
+
+    [Fact]
     public void Validate_AcceptsHttpsAuthorityAndOverride()
     {
         ReciplexOpenIdConnectOptions options = CreateOptions();
@@ -59,6 +70,7 @@ public sealed class ReciplexOpenIdConnectOptionsValidatorTests
         {
             Enable = true,
             Authority = "http://localhost:1411/",
+            Audience = "https://reciplex.example.com/api/v1/mcp",
             InsecureDisableHttps = true,
         };
 
@@ -136,6 +148,7 @@ public sealed class ReciplexOpenIdConnectOptionsValidatorTests
         {
             Enable = false,
             Authority = "not a uri",
+            Audience = "",
             BackChannelHostOverride = "http://pocketid:1411/prefix",
             InsecureDisableHttps = false,
         };
@@ -156,6 +169,7 @@ public sealed class ReciplexOpenIdConnectOptionsValidatorTests
         {
             Enable = true,
             Authority = "https://idp.example.com",
+            Audience = "https://reciplex.example.com/api/v1/mcp",
             BackChannelHostOverride = "http://pocketid:1411",
             InsecureDisableHttps = true,
         };

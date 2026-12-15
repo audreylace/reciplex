@@ -96,6 +96,19 @@ public sealed class AccessControlWebApplicationExtensionsTests
     }
 
     [Fact]
+    public void AddOpenIdConnect_RequestsReciplexApiResource()
+    {
+        WebApplicationBuilder builder = CreateBuilder(enableJwt: true);
+        builder.AddOpenIdConnect();
+        using ServiceProvider services = builder.Services.BuildServiceProvider();
+        OpenIdConnectOptions options = services
+            .GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>()
+            .Get(OpenIdConnectDefaults.AuthenticationScheme);
+
+        Assert.Equal("https://reciplex.example.com/api/v1/mcp", options.Resource);
+    }
+
+    [Fact]
     public void AddOpenIdConnect_ConfiguresJwtBearerOptions()
     {
         WebApplicationBuilder builder = CreateBuilder(enableJwt: true);
@@ -107,14 +120,17 @@ public sealed class AccessControlWebApplicationExtensionsTests
 
         Assert.Equal("https://idp.example.com", options.Authority);
         Assert.False(options.RequireHttpsMetadata);
-        Assert.Equal("reciplex-api", options.Audience);
+        Assert.Equal("https://reciplex.example.com/api/v1/mcp", options.Audience);
         Assert.False(options.MapInboundClaims);
         Assert.True(options.IncludeErrorDetails);
         Assert.False(options.SaveToken);
         Assert.True(options.TokenValidationParameters.ValidateIssuer);
         Assert.Equal("https://idp.example.com", options.TokenValidationParameters.ValidIssuer);
         Assert.True(options.TokenValidationParameters.ValidateAudience);
-        Assert.Equal("reciplex-api", options.TokenValidationParameters.ValidAudience);
+        Assert.Equal(
+            "https://reciplex.example.com/api/v1/mcp",
+            options.TokenValidationParameters.ValidAudience
+        );
         Assert.True(options.TokenValidationParameters.ValidateLifetime);
         Assert.True(options.TokenValidationParameters.RequireExpirationTime);
         Assert.Equal(TimeSpan.FromSeconds(30), options.TokenValidationParameters.ClockSkew);
@@ -356,10 +372,10 @@ public sealed class AccessControlWebApplicationExtensionsTests
             ["Reciplex:OidcSecrets:ClientSecret"] = "secret",
         };
 
+        configuration["Reciplex:Oidc:Audience"] = "https://reciplex.example.com/api/v1/mcp";
         if (enableJwt)
         {
             configuration["Reciplex:Jwt:Enable"] = "true";
-            configuration["Reciplex:Jwt:Audience"] = "reciplex-api";
         }
 
         builder.Configuration.AddInMemoryCollection(configuration);

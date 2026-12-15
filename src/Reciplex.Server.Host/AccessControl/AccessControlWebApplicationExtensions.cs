@@ -224,7 +224,7 @@ public static class AccessControlWebApplicationExtensions
 
                     options.Authority = connectOptions.Authority;
                     options.RequireHttpsMetadata = !connectOptions.InsecureDisableHttps;
-                    options.Audience = jwtOptions.Audience;
+                    options.Audience = connectOptions.Audience;
                     options.MapInboundClaims = false;
                     options.IncludeErrorDetails = true;
                     options.SaveToken = false;
@@ -234,7 +234,7 @@ public static class AccessControlWebApplicationExtensions
                         ValidateIssuer = true,
                         ValidIssuer = connectOptions.Authority,
                         ValidateAudience = true,
-                        ValidAudience = jwtOptions.Audience,
+                        ValidAudience = connectOptions.Audience,
                         ValidateLifetime = true,
                         RequireExpirationTime = true,
                         ClockSkew = TimeSpan.FromSeconds(jwtOptions.ClockSkewSeconds),
@@ -326,6 +326,7 @@ public static class AccessControlWebApplicationExtensions
                     options.Authority = connectOptions.Authority;
                     options.ClientId = secretsOptions.ClientId;
                     options.ClientSecret = secretsOptions.ClientSecret;
+                    options.Resource = connectOptions.Audience;
 
                     options.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
                     options.ResponseType = OpenIdConnectResponseType.Code;

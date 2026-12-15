@@ -17,17 +17,6 @@ public sealed class ReciplexJwtOptionsValidatorTests
         Assert.True(result.Succeeded);
     }
 
-    [Fact]
-    public void Validate_RejectsMissingAudienceWhenEnabled()
-    {
-        ReciplexJwtOptions options = CreateOptions();
-        options.Audience = "  ";
-
-        ValidateOptionsResult result = Validate(options);
-
-        Assert.True(result.Failed);
-    }
-
     [Theory]
     [InlineData(-1)]
     [InlineData(301)]
@@ -84,7 +73,6 @@ public sealed class ReciplexJwtOptionsValidatorTests
         ReciplexJwtOptions options = new()
         {
             Enable = false,
-            Audience = "",
             ClockSkewSeconds = -1,
             AllowedAlgorithms = ["HS256"],
         };
@@ -101,6 +89,6 @@ public sealed class ReciplexJwtOptionsValidatorTests
 
     private static ReciplexJwtOptions CreateOptions()
     {
-        return new ReciplexJwtOptions { Enable = true, Audience = "reciplex-api" };
+        return new ReciplexJwtOptions { Enable = true };
     }
 }

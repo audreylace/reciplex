@@ -129,6 +129,50 @@ sudo systemctl daemon-reload
 
 ### 2. Secret & Configuration Staging
 
+**PocketID API and Client Registration**
+
+Before starting Reciplex, configure PocketID with the Reciplex API resource and two OIDC clients:
+
+1. In PocketID, create an API resource named `Reciplex` with resource identifier
+   `https://reciplex-application-domain.example.com` (the Reciplex public origin, without a trailing slash).
+   Add these permissions (the keys are the normalized `resource:action` scopes):
+
+   | Key | Name |
+   | --- | --- |
+   | `books:read` | Read books |
+   | `books:write` | Write books |
+   | `share-requests:read` | Read share requests |
+   | `share-requests:write` | Write share requests |
+   | `users:read` | Read users |
+   | `users:write` | Write users |
+
+2. Create the browser OIDC client named `Reciplex`:
+   - Confidential client (`isPublic: false`), PKCE enabled, skip consent enabled for the first-party app.
+   - Callback URL: `https://reciplex-application-domain.example.com/api/v1/oidc/sign-in`.
+   - Logout callback URL: `https://reciplex-application-domain.example.com/api/v1/oidc/sign-out`.
+   - Launch URL: `https://reciplex-application-domain.example.com`.
+   - Access token lifetime: 15 minutes (the browser session lifetime is managed by Reciplex).
+   - Under API access, add `Reciplex` with **User delegated access** enabled and grant all six permissions.
+     Leave client access (machine-to-machine) disabled.
+
+   Reciplex requests `openid profile email` plus all six scopes and sends the API resource identifier
+   during login. Put this client's ID and secret into `oidc-secrets.settings.json` below.
+
+3. Create the confidential API client named `Reciplex API` for delegated HTTP/MCP access:
+   - Confidential client (`isPublic: false`), PKCE enabled, skip consent disabled.
+   - No callback URL or launch URL is required for device-code flow; add callback URLs if you use
+     authorization-code login instead.
+   - Short access token lifetime: 15 minutes. Set the refresh token lifetime to the minimum (1 minute)
+     and do not request `offline_access` so delegated clients do not receive refresh tokens.
+   - Under API access, add `Reciplex` with **User delegated access** enabled and grant all six permissions.
+     Leave **Client access** disabled: Reciplex endpoints operate on the authenticated user's account and
+     do not support client-credentials tokens without a user subject.
+   - Distribute this client's ID and secret to HTTP/MCP clients separately. Reciplex only needs
+     `Reciplex:Oidc:Audience` for token validation; it does not store the API client secret.
+
+4. Existing browser sessions must sign out and sign in again after rollout so their cookie principal
+   contains the new scope claims.
+
 Log in or assume the identity of the target deployment user to stage application parameters and sensitive cryptographic materials.
 
 ```bash
@@ -188,8 +232,12 @@ rm -rf ~/.secret-staging
     "Oidc": {
       "Enable": true,
       "Authority": "https://your-pocketid-server.example.com",
+      "Audience": "https://reciplex-application-domain.example.com",
       "InsecureDisableHttps": true,
       "BackChannelHostOverride": "http://pocketid:1411"
+    },
+    "Jwt": {
+      "Enable": true
     },
     "Routing": {
       "Domain": "https://reciplex-application-domain.example.com",
@@ -212,6 +260,14 @@ rm -rf ~/.secret-staging
   }
 }
 ```
+
+`Reciplex:Oidc:Audience` is the Reciplex API resource identifier. It must match the PocketID API resource
+(for example `https://reciplex-application-domain.example.com/api/v1/mcp` when using a path-specific MCP
+endpoint) and is sent as the RFC 8707 `resource` during browser sign-in so PocketID can grant the custom
+scopes. It is also the expected JWT bearer audience and the `resource` advertised by protected-resource
+metadata. `Reciplex:Jwt:Enable` controls whether bearer tokens are accepted. Allowed signing algorithms
+default to asymmetric `RS256`/`RS384`/`RS512`, `PS256`/`PS384`/`PS512`, and `ES256`/`ES384`/`ES512`,
+with a 30 second clock skew.
 
 `BackChannelHostOverride` is an origin only (`http://pocketid:1411`); the request path is preserved, so userinfo, query, fragment, and paths in the override are rejected at startup. Rewrites apply only to requests whose scheme, host, and port match `Authority`, and the original authority is preserved in the `Host` header.
 

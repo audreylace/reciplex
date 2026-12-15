@@ -33,7 +33,7 @@ namespace Tests.Reciplex.Server.Host.AccessControl;
 public sealed class JwtBearerAuthenticationTests
 {
     private const string Authority = "https://idp.example.com";
-    private const string Audience = "reciplex-api";
+    private const string Audience = "https://reciplex.example.com/api/v1/mcp";
     private const string Subject = "subject";
 
     private static readonly RsaSecurityKey SigningKey = CreateSigningKey();
@@ -255,7 +255,7 @@ public sealed class JwtBearerAuthenticationTests
         using JsonDocument document = JsonDocument.Parse(metadata);
         JsonElement root = document.RootElement;
 
-        Assert.Equal("https://reciplex.example.com", root.GetProperty("resource").GetString());
+        Assert.Equal(Audience, root.GetProperty("resource").GetString());
         Assert.Equal(
             "https://idp.example.com",
             root.GetProperty("authorization_servers")[0].GetString()
@@ -623,7 +623,7 @@ public sealed class JwtBearerAuthenticationTests
                     ["Reciplex:OidcSecrets:ClientId"] = "reciplex-browser",
                     ["Reciplex:OidcSecrets:ClientSecret"] = "secret",
                     ["Reciplex:Jwt:Enable"] = jwtEnabled ? "true" : "false",
-                    ["Reciplex:Jwt:Audience"] = Audience,
+                    ["Reciplex:Oidc:Audience"] = Audience,
                     ["Reciplex:Routing:Domain"] = "https://reciplex.example.com",
                 }
             );

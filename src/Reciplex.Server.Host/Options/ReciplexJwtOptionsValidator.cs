@@ -17,11 +17,6 @@ internal sealed class ReciplexJwtOptionsValidator : IValidateOptions<ReciplexJwt
 
         List<string> failures = [];
 
-        if (string.IsNullOrWhiteSpace(options.Audience))
-        {
-            failures.Add("Reciplex:Jwt:Audience is required when JWT authentication is enabled.");
-        }
-
         if (options.ClockSkewSeconds < 0 || options.ClockSkewSeconds > 300)
         {
             failures.Add(

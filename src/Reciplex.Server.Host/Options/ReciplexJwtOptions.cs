@@ -1,5 +1,3 @@
-using System.ComponentModel.DataAnnotations;
-
 namespace Reciplex.Server.Host.Options;
 
 /// <summary>
@@ -22,12 +20,6 @@ public class ReciplexJwtOptions
     /// Set to true to enable JWT bearer authentication
     /// </summary>
     public bool Enable { get; set; }
-
-    /// <summary>
-    /// The audience expected in bearer access tokens
-    /// </summary>
-    [Required]
-    public string Audience { get; set; } = "";
 
     /// <summary>
     /// Allowed signing algorithms for bearer access tokens

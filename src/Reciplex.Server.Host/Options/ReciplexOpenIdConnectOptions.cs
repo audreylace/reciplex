@@ -24,6 +24,12 @@ public class ReciplexOpenIdConnectOptions
     public string Authority { get; set; } = "";
 
     /// <summary>
+    /// The Reciplex API resource identifier. Used as the OIDC resource parameter for browser sign-in and as the expected audience for JWT bearer tokens.
+    /// </summary>
+    [Required]
+    public string Audience { get; set; } = "";
+
+    /// <summary>
     /// Disables HTTPs for communication with the OIDC server. Required for an HTTP <see cref="Authority"/> and for an HTTP <see cref="BackChannelHostOverride"/> when <see cref="Authority"/> is HTTPS.
     /// </summary>
     public bool InsecureDisableHttps { get; set; }

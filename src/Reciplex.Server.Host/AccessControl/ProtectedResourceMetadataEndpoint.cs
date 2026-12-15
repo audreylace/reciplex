@@ -45,7 +45,6 @@ internal static class ProtectedResourceMetadataEndpoint
         app.MapGet(
             Path,
             (
-                IOptions<RoutingOptions> routingOptions,
                 IOptions<ReciplexOpenIdConnectOptions> oidcOptions,
                 IOptions<ReciplexJwtOptions> jwtOptions
             ) =>
@@ -55,11 +54,7 @@ internal static class ProtectedResourceMetadataEndpoint
                     return TypedResults.NotFound();
                 }
 
-                string resource = BuildMetadataUrl(routingOptions.Value.Domain) is not null
-                    ? new Uri(routingOptions.Value.Domain, UriKind.Absolute).GetLeftPart(
-                        UriPartial.Authority
-                    )
-                    : routingOptions.Value.Domain;
+                string resource = oidcOptions.Value.Audience;
                 string[] authorizationServers =
                     oidcOptions.Value.Enable
                     && !string.IsNullOrWhiteSpace(oidcOptions.Value.Authority)

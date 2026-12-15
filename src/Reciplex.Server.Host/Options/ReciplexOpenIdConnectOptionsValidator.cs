@@ -9,10 +9,7 @@ internal sealed class ReciplexOpenIdConnectOptionsValidator
     : IValidateOptions<ReciplexOpenIdConnectOptions>
 {
     /// <inheritdoc />
-    public ValidateOptionsResult Validate(
-        string? name,
-        ReciplexOpenIdConnectOptions options
-    )
+    public ValidateOptionsResult Validate(string? name, ReciplexOpenIdConnectOptions options)
     {
         if (!options.Enable)
         {
@@ -21,12 +18,12 @@ internal sealed class ReciplexOpenIdConnectOptionsValidator
 
         List<string> failures = [];
 
-        Uri? authority = ParseUri(
-            options.Authority,
-            "Reciplex:Oidc:Authority",
-            true,
-            failures
-        );
+        if (string.IsNullOrWhiteSpace(options.Audience))
+        {
+            failures.Add("Reciplex:Oidc:Audience is required when OIDC is enabled.");
+        }
+
+        Uri? authority = ParseUri(options.Authority, "Reciplex:Oidc:Authority", true, failures);
 
         if (
             authority is not null
@@ -79,12 +76,7 @@ internal sealed class ReciplexOpenIdConnectOptionsValidator
             : ValidateOptionsResult.Fail(failures);
     }
 
-    private static Uri? ParseUri(
-        string? value,
-        string key,
-        bool allowPath,
-        List<string> failures
-    )
+    private static Uri? ParseUri(string? value, string key, bool allowPath, List<string> failures)
     {
         if (string.IsNullOrWhiteSpace(value) || value != value.Trim())
         {
@@ -96,11 +88,7 @@ internal sealed class ReciplexOpenIdConnectOptionsValidator
             !Uri.TryCreate(value, UriKind.Absolute, out Uri? uri)
             || !(
                 string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(
-                    uri.Scheme,
-                    Uri.UriSchemeHttps,
-                    StringComparison.OrdinalIgnoreCase
-                )
+                || string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
             )
             || string.IsNullOrEmpty(uri.Host)
             || !string.IsNullOrEmpty(uri.UserInfo)
