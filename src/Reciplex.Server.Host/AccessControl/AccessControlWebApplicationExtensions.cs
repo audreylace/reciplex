@@ -1,4 +1,5 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -171,6 +172,15 @@ public static class AccessControlWebApplicationExtensions
                     options.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
                     options.ResponseType = OpenIdConnectResponseType.Code;
 
+                    options.Scope.Clear();
+                    options.Scope.Add("openid");
+                    options.Scope.Add("profile");
+                    options.Scope.Add("email");
+                    foreach (string scope in Scopes.BrowserSession)
+                    {
+                        options.Scope.Add(scope);
+                    }
+
                     options.ClaimActions.Remove("iss"); // keep iss
                     options.GetClaimsFromUserInfoEndpoint = true;
                     options.MapInboundClaims = false; // don't mutate our claims
@@ -197,13 +207,41 @@ public static class AccessControlWebApplicationExtensions
                     options.Events.OnTokenValidated = (
                         context =>
                         {
-                            // you can --
-                            // - add custom claims via this hook
-                            // - merge old identity with new incoming one to allow account linking
+                            AddScopeClaims(context.Principal, context.TokenEndpointResponse?.Scope);
+
                             return Task.CompletedTask;
                         }
                     );
                 }
             );
+    }
+
+    /// <summary>
+    /// Adds granted scopes from the token response as scope claims on the principal
+    /// </summary>
+    /// <param name="principal">the principal receiving the claims</param>
+    /// <param name="grantedScopes">the space-delimited scopes granted in the token response</param>
+    internal static void AddScopeClaims(ClaimsPrincipal? principal, string? grantedScopes)
+    {
+        if (
+            principal?.Identity is not ClaimsIdentity identity
+            || string.IsNullOrWhiteSpace(grantedScopes)
+        )
+        {
+            return;
+        }
+
+        foreach (
+            string scope in grantedScopes.Split(
+                ' ',
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+            )
+        )
+        {
+            if (!identity.HasClaim(Scopes.ClaimType, scope))
+            {
+                identity.AddClaim(new Claim(Scopes.ClaimType, scope));
+            }
+        }
     }
 }

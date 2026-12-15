@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
@@ -72,6 +73,53 @@ public sealed class AccessControlWebApplicationExtensionsTests
 
         Assert.NotNull(options.Backchannel);
         Assert.True(options.Backchannel.DefaultRequestHeaders.Contains("X-Backchannel-Client"));
+    }
+
+    [Fact]
+    public void AddOpenIdConnect_RequestsBrowserScopes()
+    {
+        WebApplicationBuilder builder = CreateBuilder();
+        builder.AddOpenIdConnect();
+        using ServiceProvider services = builder.Services.BuildServiceProvider();
+        OpenIdConnectOptions options = services
+            .GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>()
+            .Get(OpenIdConnectDefaults.AuthenticationScheme);
+
+        Assert.Contains("openid", options.Scope);
+        Assert.Contains("profile", options.Scope);
+        Assert.Contains("email", options.Scope);
+        foreach (string scope in Scopes.BrowserSession)
+        {
+            Assert.Contains(scope, options.Scope);
+        }
+    }
+
+    [Fact]
+    public void AddScopeClaims_MapsSpaceDelimitedScopesToClaims()
+    {
+        ClaimsIdentity identity = new();
+        ClaimsPrincipal principal = new(identity);
+
+        AccessControlWebApplicationExtensions.AddScopeClaims(
+            principal,
+            "books:read users:write books:read"
+        );
+
+        Assert.Equal(
+            ["books:read", "users:write"],
+            identity.FindAll(Scopes.ClaimType).Select(claim => claim.Value)
+        );
+    }
+
+    [Fact]
+    public void AddScopeClaims_IgnoresMissingScopes()
+    {
+        ClaimsIdentity identity = new();
+        ClaimsPrincipal principal = new(identity);
+
+        AccessControlWebApplicationExtensions.AddScopeClaims(principal, "  ");
+
+        Assert.Empty(identity.FindAll(Scopes.ClaimType));
     }
 
     [Fact]
