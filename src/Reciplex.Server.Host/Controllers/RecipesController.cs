@@ -34,7 +34,7 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
     /// <param name="cancellationToken">token that cancels when the user closes the connection</param>
     /// <returns>Task resolving to the response to send back</returns>
     [HttpGet("{recipeKey}")]
-    public async Task<Results<Ok<RecipeJsonResponse>, NotFound>> GetRecipeById(
+    public async Task<Results<Ok<RecipeJsonResponse>, NotFound, ForbidHttpResult>> GetRecipeById(
         [FromRoute] string recipeKey,
         [FromQuery(Name = "user")] string userKey,
         CancellationToken cancellationToken
@@ -50,7 +50,16 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
             return TypedResults.NotFound();
         }
 
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
+        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
+            userId,
+            Scopes.BooksRead,
+            cancellationToken
+        );
+        if (access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
@@ -83,7 +92,7 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
     [HttpDelete("{recipeKey}")]
     [ValidateAntiForgeryToken]
     public async Task<
-        Results<Ok, NoContent, NotFound, PreconditionFailedHttpResult>
+        Results<Ok, NoContent, NotFound, PreconditionFailedHttpResult, ForbidHttpResult>
     > DeleteRecipeById(
         [FromRoute] string recipeKey,
         [BindRequired] [FromHeader(Name = "If-Match")] EtagValue ifMatch,
@@ -101,7 +110,16 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
             return TypedResults.NotFound();
         }
 
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
+        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
+            userId,
+            Scopes.BooksWrite,
+            cancellationToken
+        );
+        if (access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
@@ -157,7 +175,8 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
             BadRequest,
             Ok<RecipeJsonResponse>,
             PreconditionFailedHttpResult,
-            NotFound
+            NotFound,
+            ForbidHttpResult
         >
     > UpdateRecipeById(
         [FromRoute] string recipeKey,
@@ -177,7 +196,16 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
             return TypedResults.NotFound();
         }
 
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
+        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
+            userId,
+            Scopes.BooksWrite,
+            cancellationToken
+        );
+        if (access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
@@ -234,7 +262,9 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
     /// <returns>Task resolving to the response to send back</returns>
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<Results<NotFound, BadRequest, Created<RecipeJsonResponse>>> CreateRecipe(
+    public async Task<
+        Results<NotFound, BadRequest, Created<RecipeJsonResponse>, ForbidHttpResult>
+    > CreateRecipe(
         [FromBody] RecipeJsonRequest body,
         [BindRequired] [FromQuery(Name = "book")] string bookKey,
         [FromQuery(Name = "user")] string userKey,
@@ -251,7 +281,16 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
             return TypedResults.NotFound();
         }
 
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
+        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
+            userId,
+            Scopes.BooksWrite,
+            cancellationToken
+        );
+        if (access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
@@ -297,7 +336,12 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
     /// <param name="userKey">Key of the user performing the action</param>
     [HttpGet]
     public async Task<
-        Results<BadRequest, NotFound, Ok<IEnumerable<RecipeListEntryJsonResponse>>>
+        Results<
+            BadRequest,
+            NotFound,
+            Ok<IEnumerable<RecipeListEntryJsonResponse>>,
+            ForbidHttpResult
+        >
     > GetRecipes(
         [FromQuery(Name = "user")] string userKey,
         [FromQuery(Name = "after-id")] string? afterIdString,
@@ -313,7 +357,16 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
             return TypedResults.NotFound();
         }
 
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
+        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
+            userId,
+            Scopes.BooksRead,
+            cancellationToken
+        );
+        if (access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }

@@ -111,22 +111,6 @@ static class HttpContextExtensions
             : RequestAccessResult.Denied;
     }
 
-    /// <summary>
-    /// Checks if the request credentials grant access to <paramref name="userId"/>
-    /// </summary>
-    /// <param name="context">the current request context</param>
-    /// <param name="userId">the requested user id</param>
-    /// <param name="ct">cancellation token</param>
-    /// <returns>result of the check</returns>
-    public static async Task<bool> RequestHasAccessToUserKey(
-        this HttpContext context,
-        long userId,
-        CancellationToken ct
-    )
-    {
-        return await context.CheckUserAccessAsync(userId, ct);
-    }
-
     private static ClaimsIdentity? OpenIdConnectIdentity(this HttpContext context)
     {
         var user = context.User;

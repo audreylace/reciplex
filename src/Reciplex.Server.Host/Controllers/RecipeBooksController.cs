@@ -36,7 +36,7 @@ public class RecipeBooksController(
     /// <param name="cancellationToken">token cancelled when the remote closes their connection</param>
     /// <returns>A HTTP response indicating the outcome of the operation</returns>
     [HttpGet("{bookKey}")]
-    public async Task<Results<Ok<RecipeBookJsonResponse>, NotFound>> GetBookById(
+    public async Task<Results<Ok<RecipeBookJsonResponse>, NotFound, ForbidHttpResult>> GetBookById(
         [FromRoute] string bookKey,
         [FromQuery(Name = "user")] string userKey,
         CancellationToken cancellationToken
@@ -53,7 +53,16 @@ public class RecipeBooksController(
             return TypedResults.NotFound();
         }
 
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
+        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
+            userId,
+            Scopes.BooksRead,
+            cancellationToken
+        );
+        if (access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
@@ -94,7 +103,13 @@ public class RecipeBooksController(
     [HttpPut("{bookKey}")]
     [ValidateAntiForgeryToken]
     public async Task<
-        Results<BadRequest, Ok<RecipeBookJsonResponse>, NotFound, PreconditionFailedHttpResult>
+        Results<
+            BadRequest,
+            Ok<RecipeBookJsonResponse>,
+            NotFound,
+            PreconditionFailedHttpResult,
+            ForbidHttpResult
+        >
     > UpdateBookById(
         [FromRoute] string bookKey,
         [BindRequired] [FromHeader(Name = "If-Match")] EtagValue ifMatch,
@@ -114,7 +129,16 @@ public class RecipeBooksController(
             return TypedResults.NotFound();
         }
 
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
+        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
+            userId,
+            Scopes.BooksWrite,
+            cancellationToken
+        );
+        if (access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
@@ -165,7 +189,9 @@ public class RecipeBooksController(
     /// <returns>Task that resolves to the http response</returns>
     [HttpDelete("{bookKey}")]
     [ValidateAntiForgeryToken]
-    public async Task<Results<Ok, PreconditionFailedHttpResult, NotFound>> DeleteRecipeBookById(
+    public async Task<
+        Results<Ok, PreconditionFailedHttpResult, NotFound, ForbidHttpResult>
+    > DeleteRecipeBookById(
         [FromRoute] string bookKey,
         [BindRequired] [FromHeader(Name = "If-Match")] EtagValue ifMatch,
         [FromQuery(Name = "user")] string userKey,
@@ -182,7 +208,16 @@ public class RecipeBooksController(
             return TypedResults.NotFound();
         }
 
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
+        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
+            userId,
+            Scopes.BooksWrite,
+            cancellationToken
+        );
+        if (access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
@@ -238,7 +273,12 @@ public class RecipeBooksController(
             return TypedResults.Forbid();
         }
 
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
+        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
+            userId,
+            Scopes.BooksWrite,
+            cancellationToken
+        );
+        if (access != RequestAccessResult.Allowed)
         {
             return TypedResults.Forbid();
         }
@@ -300,7 +340,12 @@ public class RecipeBooksController(
             return TypedResults.Forbid();
         }
 
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
+        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
+            userId,
+            Scopes.BooksRead,
+            cancellationToken
+        );
+        if (access != RequestAccessResult.Allowed)
         {
             return TypedResults.Forbid();
         }
@@ -383,7 +428,13 @@ public class RecipeBooksController(
     [HttpPost("{bookKey}/shared-access/-/share-key")]
     [ValidateAntiForgeryToken]
     public async Task<
-        Results<BadRequest, NotFound, Ok<RecipeBookJsonResponse>, PreconditionFailedHttpResult>
+        Results<
+            BadRequest,
+            NotFound,
+            Ok<RecipeBookJsonResponse>,
+            PreconditionFailedHttpResult,
+            ForbidHttpResult
+        >
     > RegenerateShareKey(
         [FromQuery(Name = "user")] string userKey,
         [FromQuery(Name = "kind")] string kind,
@@ -402,7 +453,16 @@ public class RecipeBooksController(
             return TypedResults.NotFound();
         }
 
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
+        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
+            userId,
+            Scopes.BooksWrite,
+            cancellationToken
+        );
+        if (access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
@@ -475,7 +535,16 @@ public class RecipeBooksController(
         {
             return TypedResults.NotFound();
         }
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
+        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
+            userId,
+            Scopes.BooksWrite,
+            cancellationToken
+        );
+        if (access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
@@ -576,7 +645,16 @@ public class RecipeBooksController(
         {
             return TypedResults.NotFound();
         }
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
+        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
+            userId,
+            Scopes.BooksWrite,
+            cancellationToken
+        );
+        if (access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
@@ -675,7 +753,13 @@ public class RecipeBooksController(
     [HttpPost("{bookKey}/shared-access/{userKey}")]
     [ValidateAntiForgeryToken]
     public async Task<
-        Results<NotFound, Ok<RequestAccessToRecipeBookStatusJsonResponse>, BadRequest, Conflict>
+        Results<
+            NotFound,
+            Ok<RequestAccessToRecipeBookStatusJsonResponse>,
+            BadRequest,
+            Conflict,
+            ForbidHttpResult
+        >
     > PostSelfServiceSharedAccess(
         [FromRoute] string userKey,
         [FromQuery(Name = "share-key")] string shareKey,
@@ -693,7 +777,16 @@ public class RecipeBooksController(
             return TypedResults.NotFound();
         }
 
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
+        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
+            userId,
+            Scopes.ShareRequestsWrite,
+            cancellationToken
+        );
+        if (access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
@@ -742,7 +835,9 @@ public class RecipeBooksController(
     /// <returns>http result</returns>
     [HttpDelete("{bookKey}/shared-access/{userKey}")]
     [ValidateAntiForgeryToken]
-    public async Task<Results<NotFound, Ok, BadRequest, Conflict>> DeleteSelfServiceSharedAccess(
+    public async Task<
+        Results<NotFound, Ok, BadRequest, Conflict, ForbidHttpResult>
+    > DeleteSelfServiceSharedAccess(
         [FromRoute] string userKey,
         [FromRoute] string bookKey,
         CancellationToken cancellationToken
@@ -758,7 +853,16 @@ public class RecipeBooksController(
             return TypedResults.NotFound();
         }
 
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
+        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
+            userId,
+            Scopes.ShareRequestsWrite,
+            cancellationToken
+        );
+        if (access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
@@ -795,7 +899,12 @@ public class RecipeBooksController(
     /// <returns>http result</returns>
     [HttpGet("{bookKey}/shared-access/{userKey}")]
     public async Task<
-        Results<NotFound, BadRequest, Ok<RequestAccessToRecipeBookStatusJsonResponse>>
+        Results<
+            NotFound,
+            BadRequest,
+            Ok<RequestAccessToRecipeBookStatusJsonResponse>,
+            ForbidHttpResult
+        >
     > GetSelfServiceSharedAccess(
         [FromRoute] string userKey,
         [FromRoute] string bookKey,
@@ -811,7 +920,16 @@ public class RecipeBooksController(
         {
             return TypedResults.NotFound();
         }
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
+        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
+            userId,
+            Scopes.ShareRequestsRead,
+            cancellationToken
+        );
+        if (access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }

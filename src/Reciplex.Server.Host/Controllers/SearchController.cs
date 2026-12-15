@@ -37,7 +37,7 @@ public class SearchController(
     /// <returns>the http result to send back to the caller</returns>
     [HttpGet]
     public async Task<
-        Results<Ok<SearchJsonResponse>, NotFound, BadRequest, ValidationProblem>
+        Results<Ok<SearchJsonResponse>, NotFound, BadRequest, ValidationProblem, ForbidHttpResult>
     > Search(
         [FromQuery(Name = "user")] string userKey,
         [FromQuery(Name = "q")] string? searchString,
@@ -55,6 +55,20 @@ public class SearchController(
             return TypedResults.BadRequest();
         }
 
+        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
+            userId,
+            Scopes.BooksRead,
+            ct
+        );
+        if (access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (access != RequestAccessResult.Allowed)
+        {
+            return TypedResults.BadRequest();
+        }
+
         if (searchString is not null && searchString.Length > 100)
         {
             return TypedResults.ValidationProblem(
@@ -63,11 +77,6 @@ public class SearchController(
                     { "q", ["Expect 'q' to be no longer then 100 characters"] },
                 }
             );
-        }
-
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, ct))
-        {
-            return TypedResults.BadRequest();
         }
 
         if (max < 1 || max > 100)
