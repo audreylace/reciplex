@@ -213,6 +213,10 @@ rm -rf ~/.secret-staging
 }
 ```
 
+`BackChannelHostOverride` is an origin only (`http://pocketid:1411`); the request path is preserved, so userinfo, query, fragment, and paths in the override are rejected at startup. Rewrites apply only to requests whose scheme, host, and port match `Authority`, and the original authority is preserved in the `Host` header.
+
+An HTTPS `Authority` with an HTTP `BackChannelHostOverride` requires `InsecureDisableHttps: true`, as in the example. That flag and `InsecureAcceptAnyServerCertificate` are only for a trusted local/container network, not public providers. Discovery, token, userinfo, and JWKS endpoints must be on the `Authority` origin and must not redirect: automatic redirects are disabled, and cross-origin requests through the override client are rejected.
+
 **Caddy Application Settings (`~/.config/caddy/Caddyfile`)**
 
 ```
