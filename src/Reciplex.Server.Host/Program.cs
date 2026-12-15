@@ -123,6 +123,7 @@ public class Program
         UseProxySupport(app);
         app.UseAuthorization();
         app.UseRateLimiter();
+        app.MapProtectedResourceMetadata();
         app.MapGroup("/api/v1").MapControllers();
         app.MapStaticAssets();
         app.MapFallbackToFile("index.html");

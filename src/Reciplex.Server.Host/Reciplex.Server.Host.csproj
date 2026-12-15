@@ -7,10 +7,14 @@
     <UserSecretsId>8460ebc1-c464-44fe-a5b3-d113bc530372</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Tests.Reciplex.Server.Host" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Reciplex.Server.SearchExporter/Reciplex.Server.SearchExporter.csproj" />
     <ProjectReference Include="..\Reciplex.Server.Database\Reciplex.Server.Database.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

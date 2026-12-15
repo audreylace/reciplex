@@ -1,9 +1,12 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
 using Reciplex.Server.Host.Metrics;
 using Reciplex.Server.Host.Options;
 
@@ -15,9 +18,14 @@ namespace Reciplex.Server.Host.AccessControl;
 public static class AccessControlWebApplicationExtensions
 {
     /// <summary>
-    /// The named back channel client for OIDC
+    /// The named back channel client for identity provider metadata and token requests
     /// </summary>
-    private const string OpenIdConnectClient = "OidcHttpBackchannel";
+    internal const string BackchannelClientName = "IdentityProviderBackchannel";
+
+    /// <summary>
+    /// The policy scheme that selects cookie or JWT bearer authentication
+    /// </summary>
+    internal const string PolicyScheme = "ReciplexPolicy";
 
     /// <summary>
     /// Adds and Configures OIDC for the application
@@ -28,74 +36,49 @@ public static class AccessControlWebApplicationExtensions
         this WebApplicationBuilder applicationBuilder
     )
     {
-        // add OIDC settings
-        ReciplexOpenIdConnectOptions? connectOptions = applicationBuilder
-            .Configuration.GetSection(ReciplexOpenIdConnectOptions.SectionPath)
-            .Get<ReciplexOpenIdConnectOptions>();
+        IConfigurationSection oidcSection = applicationBuilder.Configuration.GetSection(
+            ReciplexOpenIdConnectOptions.SectionPath
+        );
+        IConfigurationSection jwtSection = applicationBuilder.Configuration.GetSection(
+            ReciplexJwtOptions.SectionPath
+        );
+        applicationBuilder.Services.AddSingleton<
+            IValidateOptions<ReciplexOpenIdConnectOptions>,
+            ReciplexOpenIdConnectOptionsValidator
+        >();
+        applicationBuilder
+            .Services.AddOptions<ReciplexOpenIdConnectOptions>()
+            .Bind(oidcSection)
+            .ValidateOnStart();
+        applicationBuilder.Services.AddSingleton<
+            IValidateOptions<ReciplexJwtOptions>,
+            ReciplexJwtOptionsValidator
+        >();
+        applicationBuilder
+            .Services.AddOptions<ReciplexJwtOptions>()
+            .Bind(jwtSection)
+            .ValidateOnStart();
 
-        if (connectOptions?.Enable != true)
+        if (!oidcSection.GetValue<bool>(nameof(ReciplexOpenIdConnectOptions.Enable)))
         {
             return applicationBuilder;
         }
 
-        if (string.IsNullOrWhiteSpace(connectOptions.Authority))
-        {
-            throw new InvalidOperationException(
-                "Open ID Connect authentication is enabled by a URI to the authority is missing."
-            );
-        }
-
-        ReciplexOpenIdConnectSecretsOptions? secretsOptions =
-            applicationBuilder
-                .Configuration.GetSection(ReciplexOpenIdConnectSecretsOptions.SectionPath)
-                .Get<ReciplexOpenIdConnectSecretsOptions>()
-            ?? throw new InvalidOperationException("Secrets for OpenIdConnect must be provided");
-
-        applicationBuilder.Services.Configure<ReciplexOpenIdConnectOptions>(
-            applicationBuilder.Configuration.GetSection(ReciplexOpenIdConnectOptions.SectionPath)
-        );
         applicationBuilder.Services.Configure<ReciplexOpenIdConnectSecretsOptions>(
             applicationBuilder.Configuration.GetSection(
                 ReciplexOpenIdConnectSecretsOptions.SectionPath
             )
         );
 
-        applicationBuilder
-            .Services.AddHttpClient(OpenIdConnectClient)
-            .ConfigurePrimaryHttpMessageHandler(() =>
-            {
-                var handler = new HttpClientHandler();
-
-                if (connectOptions.InsecureAcceptAnyServerCertificate)
-                {
-                    handler.ServerCertificateCustomValidationCallback =
-                        HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;
-                }
-
-                // If you use a DelegatingHandler for route overriding, wrap it here:
-                if (!string.IsNullOrWhiteSpace(connectOptions.BackChannelHostOverride))
-                {
-                    return new OidcOverrideBackChannelRoutingHandler(connectOptions, handler);
-                }
-
-                return handler;
-            })
-            .ConfigureAdditionalHttpMessageHandlers(
-                (handlers, serviceProvider) =>
-                {
-                    handlers.Add(new HttpMetricsClientEnricherHandler("OpenIdConnect"));
-                }
-            );
+        AddBackchannelHttpClient(applicationBuilder);
 
         // add OIDC
-        applicationBuilder
+        AuthenticationBuilder authenticationBuilder = applicationBuilder
             .Services.AddAuthentication(options =>
             {
-                // stores auth data in cookie
-                options.DefaultScheme = CookieAuthenticationDefaults.AuthenticationScheme;
-
-                // default schema maps to 401
-                options.DefaultChallengeScheme = DefaultChallengeHandler.Schema;
+                options.DefaultScheme = PolicyScheme;
+                options.DefaultChallengeScheme = PolicyScheme;
+                options.DefaultForbidScheme = PolicyScheme;
             })
             .AddScheme<AuthenticationSchemeOptions, DefaultChallengeHandler>(
                 DefaultChallengeHandler.Schema,
@@ -126,22 +109,207 @@ public static class AccessControlWebApplicationExtensions
             })
             .AddOpenIdConnect();
 
-        ConfigureOpenIdConnectOptions(applicationBuilder, connectOptions, secretsOptions);
+        authenticationBuilder.AddPolicyScheme(
+            PolicyScheme,
+            PolicyScheme,
+            options =>
+            {
+                options.ForwardDefaultSelector = SelectAuthenticationScheme;
+            }
+        );
+        authenticationBuilder.AddJwtBearer();
+        ConfigureJwtBearerOptions(applicationBuilder);
+
+        ConfigureOpenIdConnectOptions(applicationBuilder);
 
         return applicationBuilder;
+    }
+
+    /// <summary>
+    /// Selects JWT bearer authentication for bearer requests and cookie authentication otherwise
+    /// </summary>
+    /// <param name="context">the request context</param>
+    /// <returns>the authentication scheme name</returns>
+    internal static string SelectAuthenticationScheme(HttpContext context)
+    {
+        if (!HasBearerAuthorizationHeader(context.Request))
+        {
+            return CookieAuthenticationDefaults.AuthenticationScheme;
+        }
+
+        bool jwtEnabled = context
+            .RequestServices.GetRequiredService<IOptions<ReciplexJwtOptions>>()
+            .Value.Enable;
+        return jwtEnabled ? JwtBearerDefaults.AuthenticationScheme : DefaultChallengeHandler.Schema;
+    }
+
+    private static bool HasBearerAuthorizationHeader(HttpRequest request)
+    {
+        string authorization = request.Headers.Authorization.ToString().TrimStart();
+        return authorization.StartsWith("Bearer", StringComparison.OrdinalIgnoreCase)
+            && (authorization.Length == 6 || char.IsWhiteSpace(authorization[6]));
+    }
+
+    /// <summary>
+    /// Adds the named back channel HTTP client shared by identity provider authentication schemes
+    /// </summary>
+    /// <param name="applicationBuilder">the app to configure</param>
+    internal static void AddBackchannelHttpClient(WebApplicationBuilder applicationBuilder)
+    {
+        applicationBuilder
+            .Services.AddHttpClient(BackchannelClientName)
+            .ConfigurePrimaryHttpMessageHandler(CreateBackchannelPrimaryHandler)
+            .ConfigureAdditionalHttpMessageHandlers(
+                (handlers, serviceProvider) =>
+                {
+                    handlers.Add(new HttpMetricsClientEnricherHandler("OpenIdConnect"));
+                }
+            );
+    }
+
+    /// <summary>
+    /// Creates the primary HTTP handler used by the identity provider backchannel client
+    /// </summary>
+    /// <param name="serviceProvider">the service provider used to resolve validated options</param>
+    /// <returns>the primary HTTP handler</returns>
+    internal static HttpMessageHandler CreateBackchannelPrimaryHandler(
+        IServiceProvider serviceProvider
+    )
+    {
+        ReciplexOpenIdConnectOptions options = serviceProvider
+            .GetRequiredService<IOptions<ReciplexOpenIdConnectOptions>>()
+            .Value;
+        var handler = new HttpClientHandler { AllowAutoRedirect = false };
+
+        if (options.InsecureAcceptAnyServerCertificate)
+        {
+            handler.ServerCertificateCustomValidationCallback =
+                HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;
+        }
+
+        if (string.IsNullOrWhiteSpace(options.BackChannelHostOverride))
+        {
+            return handler;
+        }
+
+        return new OidcOverrideBackChannelRoutingHandler(
+            new Uri(options.Authority, UriKind.Absolute),
+            new Uri(options.BackChannelHostOverride, UriKind.Absolute),
+            handler
+        );
+    }
+
+    /// <summary>
+    /// Configures <see cref="JwtBearerOptions" />
+    /// </summary>
+    /// <param name="applicationBuilder">the app builder</param>
+    private static void ConfigureJwtBearerOptions(WebApplicationBuilder applicationBuilder)
+    {
+        applicationBuilder
+            .Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure<
+                IHttpClientFactory,
+                IOptions<ReciplexOpenIdConnectOptions>,
+                IOptions<ReciplexJwtOptions>,
+                IOptions<RoutingOptions>
+            >(
+                (options, httpFactory, rOidcOptions, rJwtOptions, routingOptions) =>
+                {
+                    ReciplexOpenIdConnectOptions connectOptions = rOidcOptions.Value;
+                    ReciplexJwtOptions jwtOptions = rJwtOptions.Value;
+                    string? resourceMetadataUrl =
+                        ProtectedResourceMetadataEndpoint.BuildMetadataUrl(
+                            routingOptions.Value.Domain
+                        );
+
+                    options.Authority = connectOptions.Authority;
+                    options.RequireHttpsMetadata = !connectOptions.InsecureDisableHttps;
+                    options.Audience = jwtOptions.Audience;
+                    options.MapInboundClaims = false;
+                    options.IncludeErrorDetails = true;
+                    options.SaveToken = false;
+                    options.Backchannel = httpFactory.CreateClient(BackchannelClientName);
+                    options.TokenValidationParameters = new TokenValidationParameters
+                    {
+                        ValidateIssuer = true,
+                        ValidIssuer = connectOptions.Authority,
+                        ValidateAudience = true,
+                        ValidAudience = jwtOptions.Audience,
+                        ValidateLifetime = true,
+                        RequireExpirationTime = true,
+                        ClockSkew = TimeSpan.FromSeconds(jwtOptions.ClockSkewSeconds),
+                        RequireSignedTokens = true,
+                        ValidateIssuerSigningKey = true,
+                        ValidAlgorithms = jwtOptions.AllowedAlgorithms,
+                        NameClaimType = JwtRegisteredClaimNames.Name,
+                        AuthenticationType = JwtBearerDefaults.AuthenticationScheme,
+                    };
+                    options.Events = new JwtBearerEvents
+                    {
+                        OnTokenValidated = context =>
+                        {
+                            NormalizeScopeClaims(context.Principal);
+
+                            return Task.CompletedTask;
+                        },
+                        OnChallenge = context =>
+                        {
+                            if (resourceMetadataUrl is not null)
+                            {
+                                context.Response.OnStarting(() =>
+                                {
+                                    AppendResourceMetadata(context.Response, resourceMetadataUrl);
+                                    return Task.CompletedTask;
+                                });
+                            }
+
+                            return Task.CompletedTask;
+                        },
+                        OnForbidden = context =>
+                        {
+                            List<string> parameters = ["error=\"insufficient_scope\""];
+                            string[]? requiredScopes =
+                                context.HttpContext.RequiredScopesForChallenge();
+                            if (requiredScopes is { Length: > 0 })
+                            {
+                                parameters.Add($"scope=\"{string.Join(' ', requiredScopes)}\"");
+                            }
+                            if (resourceMetadataUrl is not null)
+                            {
+                                parameters.Add($"resource_metadata=\"{resourceMetadataUrl}\"");
+                            }
+
+                            context.Response.Headers.WWWAuthenticate =
+                                $"Bearer {string.Join(", ", parameters)}";
+                            return Task.CompletedTask;
+                        },
+                    };
+                }
+            );
+    }
+
+    private static void AppendResourceMetadata(HttpResponse response, string resourceMetadataUrl)
+    {
+        string existing = response.Headers.WWWAuthenticate.ToString();
+        if (string.IsNullOrWhiteSpace(existing))
+        {
+            response.Headers.WWWAuthenticate =
+                $"Bearer resource_metadata=\"{resourceMetadataUrl}\"";
+            return;
+        }
+
+        if (!existing.Contains("resource_metadata=", StringComparison.Ordinal))
+        {
+            response.Headers.WWWAuthenticate =
+                $"{existing}, resource_metadata=\"{resourceMetadataUrl}\"";
+        }
     }
 
     /// <summary>
     /// Configures <see cref="OpenIdConnectOptions" />
     /// </summary>
     /// <param name="applicationBuilder">the app builder</param>
-    /// <param name="connectOptions">the oidc connect options</param>
-    /// <param name="secretsOptions">the oidc secrets</param>
-    private static void ConfigureOpenIdConnectOptions(
-        WebApplicationBuilder applicationBuilder,
-        ReciplexOpenIdConnectOptions connectOptions,
-        ReciplexOpenIdConnectSecretsOptions secretsOptions
-    )
+    private static void ConfigureOpenIdConnectOptions(WebApplicationBuilder applicationBuilder)
     {
         applicationBuilder
             .Services.AddOptions<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme)
@@ -152,12 +320,24 @@ public static class AccessControlWebApplicationExtensions
             >(
                 (options, httpFactory, rOptions, rSecrets) =>
                 {
+                    ReciplexOpenIdConnectOptions connectOptions = rOptions.Value;
+                    ReciplexOpenIdConnectSecretsOptions secretsOptions = rSecrets.Value;
+
                     options.Authority = connectOptions.Authority;
                     options.ClientId = secretsOptions.ClientId;
                     options.ClientSecret = secretsOptions.ClientSecret;
 
                     options.SignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
                     options.ResponseType = OpenIdConnectResponseType.Code;
+
+                    options.Scope.Clear();
+                    options.Scope.Add("openid");
+                    options.Scope.Add("profile");
+                    options.Scope.Add("email");
+                    foreach (string scope in Scopes.BrowserSession)
+                    {
+                        options.Scope.Add(scope);
+                    }
 
                     options.ClaimActions.Remove("iss"); // keep iss
                     options.GetClaimsFromUserInfoEndpoint = true;
@@ -172,7 +352,7 @@ public static class AccessControlWebApplicationExtensions
                     options.UseTokenLifetime = false;
                     options.SaveTokens = false;
 
-                    options.Backchannel = httpFactory.CreateClient(OpenIdConnectClient);
+                    options.Backchannel = httpFactory.CreateClient(BackchannelClientName);
                     options.Events.OnTicketReceived = context =>
                     {
                         context.Properties ??= new();
@@ -185,13 +365,83 @@ public static class AccessControlWebApplicationExtensions
                     options.Events.OnTokenValidated = (
                         context =>
                         {
-                            // you can --
-                            // - add custom claims via this hook
-                            // - merge old identity with new incoming one to allow account linking
+                            AddScopeClaims(context.Principal, context.TokenEndpointResponse?.Scope);
+
                             return Task.CompletedTask;
                         }
                     );
                 }
             );
+    }
+
+    /// <summary>
+    /// Adds granted scopes from the token response as scope claims on the principal
+    /// </summary>
+    /// <param name="principal">the principal receiving the claims</param>
+    /// <param name="grantedScopes">the space-delimited scopes granted in the token response</param>
+    internal static void AddScopeClaims(ClaimsPrincipal? principal, string? grantedScopes)
+    {
+        if (principal?.Identity is not ClaimsIdentity identity)
+        {
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(grantedScopes))
+        {
+            foreach (
+                string scope in grantedScopes.Split(
+                    ' ',
+                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+                )
+            )
+            {
+                if (!identity.HasClaim(Scopes.ClaimType, scope))
+                {
+                    identity.AddClaim(new Claim(Scopes.ClaimType, scope));
+                }
+            }
+        }
+
+        NormalizeScopeClaims(principal);
+    }
+
+    /// <summary>
+    /// Replaces space-delimited or repeated scope claims with one claim per distinct scope
+    /// </summary>
+    /// <param name="principal">the principal whose scope claims are normalized</param>
+    internal static void NormalizeScopeClaims(ClaimsPrincipal? principal)
+    {
+        if (principal?.Identity is not ClaimsIdentity identity)
+        {
+            return;
+        }
+
+        List<Claim> existingClaims = [.. identity.FindAll(Scopes.ClaimType)];
+        if (existingClaims.Count == 0)
+        {
+            return;
+        }
+
+        List<string> scopes =
+        [
+            .. existingClaims
+                .SelectMany(claim =>
+                    claim.Value.Split(
+                        ' ',
+                        StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+                    )
+                )
+                .Distinct(StringComparer.Ordinal),
+        ];
+
+        foreach (Claim claim in existingClaims)
+        {
+            identity.RemoveClaim(claim);
+        }
+
+        foreach (string scope in scopes)
+        {
+            identity.AddClaim(new Claim(Scopes.ClaimType, scope));
+        }
     }
 }
