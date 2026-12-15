@@ -11,6 +11,8 @@ namespace Reciplex.Server.Host.AccessControl;
 /// </summary>
 static class HttpContextExtensions
 {
+    internal const string RequiredScopesItemKey = "Reciplex.RequiredScopes";
+
     /// <summary>
     /// Gets the user's OIDC credentials or null if there are none
     /// </summary>
@@ -80,9 +82,27 @@ static class HttpContextExtensions
             .Select(claim => claim.Value)
             .ToHashSet(StringComparer.Ordinal);
 
-        return requiredScopes.All(grantedScopes.Contains)
-            ? RequestAccessResult.Allowed
-            : RequestAccessResult.MissingScope;
+        if (requiredScopes.All(grantedScopes.Contains))
+        {
+            return RequestAccessResult.Allowed;
+        }
+
+        context.Items[RequiredScopesItemKey] = requiredScopes
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        return RequestAccessResult.MissingScope;
+    }
+
+    /// <summary>
+    /// Gets the scopes required by the failed scope check for this request
+    /// </summary>
+    /// <param name="context">the current request context</param>
+    /// <returns>the required scopes, if a scope check failed</returns>
+    internal static string[]? RequiredScopesForChallenge(this HttpContext context)
+    {
+        return context.Items.TryGetValue(RequiredScopesItemKey, out object? value)
+            ? value as string[]
+            : null;
     }
 
     /// <summary>

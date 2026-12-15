@@ -90,7 +90,7 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
     /// <param name="cancellationToken">token that cancels when the user closes the connection</param>
     /// <returns>Task resolving to the response to send back</returns>
     [HttpDelete("{recipeKey}")]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
         Results<Ok, NoContent, NotFound, PreconditionFailedHttpResult, ForbidHttpResult>
     > DeleteRecipeById(
@@ -168,7 +168,7 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
     /// <param name="cancellationToken">token that cancels when the user closes the connection</param>
     /// <returns>Task resolving to the response to send back</returns>
     [HttpPut("{recipeKey}")]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
         Results<
             NoContent,
@@ -261,7 +261,7 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
     /// <param name="cancellationToken">token that cancels when the user closes the connection</param>
     /// <returns>Task resolving to the response to send back</returns>
     [HttpPost]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
         Results<NotFound, BadRequest, Created<RecipeJsonResponse>, ForbidHttpResult>
     > CreateRecipe(

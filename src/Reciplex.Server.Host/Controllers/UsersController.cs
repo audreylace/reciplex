@@ -99,7 +99,7 @@ public class UsersController(
     /// <returns>controller response</returns>
     /// <exception cref="NotImplementedException">thrown when the user service returns a result that this controller does not know how to handle</exception>
     [HttpPost]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
         Results<Created<UserJsonResponse>, BadRequest, ForbidHttpResult>
     > HttpPostUser([FromBody] UserJsonRequest userJsonBody, CancellationToken ct)
@@ -142,7 +142,7 @@ public class UsersController(
     /// <returns>controller response</returns>
     /// <exception cref="NotImplementedException">thrown when a response is returned by the user repository that this controller does not know how to handle</exception>
     [HttpPut("{userKey}")]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
         Results<
             Ok<UserJsonResponse>,
@@ -208,7 +208,7 @@ public class UsersController(
     /// <returns>controller response</returns>
     /// <exception cref="NotImplementedException">thrown when the user service returns a result that this controller does not know how to handle</exception>
     [HttpDelete("{userKey}")]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
         Results<Ok, NotFound, ForbidHttpResult, PreconditionFailedHttpResult>
     > HttpDeleteUser(

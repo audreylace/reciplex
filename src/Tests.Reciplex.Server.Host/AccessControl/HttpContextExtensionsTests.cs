@@ -44,6 +44,9 @@ public sealed class HttpContextExtensionsTests
         );
 
         Assert.Equal(RequestAccessResult.MissingScope, result);
+        string[]? requiredScopes = context.RequiredScopesForChallenge();
+        Assert.NotNull(requiredScopes);
+        Assert.Equal([Scopes.BooksRead, Scopes.BooksWrite], requiredScopes);
     }
 
     [Fact]

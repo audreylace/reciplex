@@ -101,7 +101,7 @@ public class RecipeBooksController(
     /// <param name="cancellationToken">token that cancels when the connection is closed</param>
     /// <returns>Task that resolves to the http response</returns>
     [HttpPut("{bookKey}")]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
         Results<
             BadRequest,
@@ -188,7 +188,7 @@ public class RecipeBooksController(
     /// <param name="cancellationToken">token that cancels when the connection is closed</param>
     /// <returns>Task that resolves to the http response</returns>
     [HttpDelete("{bookKey}")]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
         Results<Ok, PreconditionFailedHttpResult, NotFound, ForbidHttpResult>
     > DeleteRecipeBookById(
@@ -259,7 +259,7 @@ public class RecipeBooksController(
     /// <param name="cancellationToken">token that cancels when the connection is closed</param>
     /// <returns>Task that resolves to the http response</returns>
     [HttpPost]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
         Results<ForbidHttpResult, Created<RecipeBookJsonResponse>, BadRequest>
     > CreateBook(
@@ -426,7 +426,7 @@ public class RecipeBooksController(
     /// <param name="cancellationToken">cancels the request</param>
     /// <returns>http result</returns>
     [HttpPost("{bookKey}/shared-access/-/share-key")]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
         Results<
             BadRequest,
@@ -627,7 +627,7 @@ public class RecipeBooksController(
     /// <param name="cancellationToken">cancels the request</param>
     /// <returns>http result</returns>
     [HttpPatch("{bookKey}/shared-access")]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
         Results<NotFound, ForbidHttpResult, NoContent, Conflict, BadRequest, ValidationProblem>
     > PatchSharedAccess(
@@ -751,7 +751,7 @@ public class RecipeBooksController(
     /// <param name="cancellationToken">cancels the request</param>
     /// <returns>http result</returns>
     [HttpPost("{bookKey}/shared-access/{userKey}")]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
         Results<
             NotFound,
@@ -834,7 +834,7 @@ public class RecipeBooksController(
     /// <param name="cancellationToken">cancels the request</param>
     /// <returns>http result</returns>
     [HttpDelete("{bookKey}/shared-access/{userKey}")]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
         Results<NotFound, Ok, BadRequest, Conflict, ForbidHttpResult>
     > DeleteSelfServiceSharedAccess(
