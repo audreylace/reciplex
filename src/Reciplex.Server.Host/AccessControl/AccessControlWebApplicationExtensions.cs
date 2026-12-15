@@ -15,9 +15,9 @@ namespace Reciplex.Server.Host.AccessControl;
 public static class AccessControlWebApplicationExtensions
 {
     /// <summary>
-    /// The named back channel client for OIDC
+    /// The named back channel client for identity provider metadata and token requests
     /// </summary>
-    private const string OpenIdConnectClient = "OidcHttpBackchannel";
+    internal const string BackchannelClientName = "IdentityProviderBackchannel";
 
     /// <summary>
     /// Adds and Configures OIDC for the application
@@ -28,64 +28,30 @@ public static class AccessControlWebApplicationExtensions
         this WebApplicationBuilder applicationBuilder
     )
     {
-        // add OIDC settings
-        ReciplexOpenIdConnectOptions? connectOptions = applicationBuilder
-            .Configuration.GetSection(ReciplexOpenIdConnectOptions.SectionPath)
-            .Get<ReciplexOpenIdConnectOptions>();
+        IConfigurationSection oidcSection = applicationBuilder.Configuration.GetSection(
+            ReciplexOpenIdConnectOptions.SectionPath
+        );
+        applicationBuilder.Services.AddSingleton<
+            IValidateOptions<ReciplexOpenIdConnectOptions>,
+            ReciplexOpenIdConnectOptionsValidator
+        >();
+        applicationBuilder
+            .Services.AddOptions<ReciplexOpenIdConnectOptions>()
+            .Bind(oidcSection)
+            .ValidateOnStart();
 
-        if (connectOptions?.Enable != true)
+        if (!oidcSection.GetValue<bool>(nameof(ReciplexOpenIdConnectOptions.Enable)))
         {
             return applicationBuilder;
         }
 
-        if (string.IsNullOrWhiteSpace(connectOptions.Authority))
-        {
-            throw new InvalidOperationException(
-                "Open ID Connect authentication is enabled by a URI to the authority is missing."
-            );
-        }
-
-        ReciplexOpenIdConnectSecretsOptions? secretsOptions =
-            applicationBuilder
-                .Configuration.GetSection(ReciplexOpenIdConnectSecretsOptions.SectionPath)
-                .Get<ReciplexOpenIdConnectSecretsOptions>()
-            ?? throw new InvalidOperationException("Secrets for OpenIdConnect must be provided");
-
-        applicationBuilder.Services.Configure<ReciplexOpenIdConnectOptions>(
-            applicationBuilder.Configuration.GetSection(ReciplexOpenIdConnectOptions.SectionPath)
-        );
         applicationBuilder.Services.Configure<ReciplexOpenIdConnectSecretsOptions>(
             applicationBuilder.Configuration.GetSection(
                 ReciplexOpenIdConnectSecretsOptions.SectionPath
             )
         );
 
-        applicationBuilder
-            .Services.AddHttpClient(OpenIdConnectClient)
-            .ConfigurePrimaryHttpMessageHandler(() =>
-            {
-                var handler = new HttpClientHandler();
-
-                if (connectOptions.InsecureAcceptAnyServerCertificate)
-                {
-                    handler.ServerCertificateCustomValidationCallback =
-                        HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;
-                }
-
-                // If you use a DelegatingHandler for route overriding, wrap it here:
-                if (!string.IsNullOrWhiteSpace(connectOptions.BackChannelHostOverride))
-                {
-                    return new OidcOverrideBackChannelRoutingHandler(connectOptions, handler);
-                }
-
-                return handler;
-            })
-            .ConfigureAdditionalHttpMessageHandlers(
-                (handlers, serviceProvider) =>
-                {
-                    handlers.Add(new HttpMetricsClientEnricherHandler("OpenIdConnect"));
-                }
-            );
+        AddBackchannelHttpClient(applicationBuilder);
 
         // add OIDC
         applicationBuilder
@@ -126,22 +92,65 @@ public static class AccessControlWebApplicationExtensions
             })
             .AddOpenIdConnect();
 
-        ConfigureOpenIdConnectOptions(applicationBuilder, connectOptions, secretsOptions);
+        ConfigureOpenIdConnectOptions(applicationBuilder);
 
         return applicationBuilder;
+    }
+
+    /// <summary>
+    /// Adds the named back channel HTTP client shared by identity provider authentication schemes
+    /// </summary>
+    /// <param name="applicationBuilder">the app to configure</param>
+    internal static void AddBackchannelHttpClient(WebApplicationBuilder applicationBuilder)
+    {
+        applicationBuilder
+            .Services.AddHttpClient(BackchannelClientName)
+            .ConfigurePrimaryHttpMessageHandler(CreateBackchannelPrimaryHandler)
+            .ConfigureAdditionalHttpMessageHandlers(
+                (handlers, serviceProvider) =>
+                {
+                    handlers.Add(new HttpMetricsClientEnricherHandler("OpenIdConnect"));
+                }
+            );
+    }
+
+    /// <summary>
+    /// Creates the primary HTTP handler used by the identity provider backchannel client
+    /// </summary>
+    /// <param name="serviceProvider">the service provider used to resolve validated options</param>
+    /// <returns>the primary HTTP handler</returns>
+    internal static HttpMessageHandler CreateBackchannelPrimaryHandler(
+        IServiceProvider serviceProvider
+    )
+    {
+        ReciplexOpenIdConnectOptions options = serviceProvider
+            .GetRequiredService<IOptions<ReciplexOpenIdConnectOptions>>()
+            .Value;
+        var handler = new HttpClientHandler { AllowAutoRedirect = false };
+
+        if (options.InsecureAcceptAnyServerCertificate)
+        {
+            handler.ServerCertificateCustomValidationCallback =
+                HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;
+        }
+
+        if (string.IsNullOrWhiteSpace(options.BackChannelHostOverride))
+        {
+            return handler;
+        }
+
+        return new OidcOverrideBackChannelRoutingHandler(
+            new Uri(options.Authority, UriKind.Absolute),
+            new Uri(options.BackChannelHostOverride, UriKind.Absolute),
+            handler
+        );
     }
 
     /// <summary>
     /// Configures <see cref="OpenIdConnectOptions" />
     /// </summary>
     /// <param name="applicationBuilder">the app builder</param>
-    /// <param name="connectOptions">the oidc connect options</param>
-    /// <param name="secretsOptions">the oidc secrets</param>
-    private static void ConfigureOpenIdConnectOptions(
-        WebApplicationBuilder applicationBuilder,
-        ReciplexOpenIdConnectOptions connectOptions,
-        ReciplexOpenIdConnectSecretsOptions secretsOptions
-    )
+    private static void ConfigureOpenIdConnectOptions(WebApplicationBuilder applicationBuilder)
     {
         applicationBuilder
             .Services.AddOptions<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme)
@@ -152,6 +161,9 @@ public static class AccessControlWebApplicationExtensions
             >(
                 (options, httpFactory, rOptions, rSecrets) =>
                 {
+                    ReciplexOpenIdConnectOptions connectOptions = rOptions.Value;
+                    ReciplexOpenIdConnectSecretsOptions secretsOptions = rSecrets.Value;
+
                     options.Authority = connectOptions.Authority;
                     options.ClientId = secretsOptions.ClientId;
                     options.ClientSecret = secretsOptions.ClientSecret;
@@ -172,7 +184,7 @@ public static class AccessControlWebApplicationExtensions
                     options.UseTokenLifetime = false;
                     options.SaveTokens = false;
 
-                    options.Backchannel = httpFactory.CreateClient(OpenIdConnectClient);
+                    options.Backchannel = httpFactory.CreateClient(BackchannelClientName);
                     options.Events.OnTicketReceived = context =>
                     {
                         context.Properties ??= new();

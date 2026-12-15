@@ -18,13 +18,13 @@ public class ReciplexOpenIdConnectOptions
     public bool Enable { get; set; }
 
     /// <summary>
-    /// The OIDC authority
+    /// The OIDC authority. Must be an absolute HTTP or HTTPS URI without userinfo, query, or fragment.
     /// </summary>
     [Required]
     public string Authority { get; set; } = "";
 
     /// <summary>
-    /// Disables HTTPs for communication with the OIDC server.
+    /// Disables HTTPs for communication with the OIDC server. Required for an HTTP <see cref="Authority"/> and for an HTTP <see cref="BackChannelHostOverride"/> when <see cref="Authority"/> is HTTPS.
     /// </summary>
     public bool InsecureDisableHttps { get; set; }
 
@@ -34,7 +34,7 @@ public class ReciplexOpenIdConnectOptions
     public bool InsecureAcceptAnyServerCertificate { get; set; }
 
     /// <summary>
-    /// Maps requests for <see cref="Authority"/> to this server
+    /// Maps same-origin requests for <see cref="Authority"/> to this server origin. Must be an absolute HTTP or HTTPS origin without userinfo, query, fragment, or path.
     /// </summary>
     public string BackChannelHostOverride { get; set; } = "";
 }

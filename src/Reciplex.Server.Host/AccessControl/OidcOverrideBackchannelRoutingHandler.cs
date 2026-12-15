@@ -1,14 +1,14 @@
-using Reciplex.Server.Host.Options;
-
 namespace Reciplex.Server.Host.AccessControl;
 
 /// <summary>
 /// Mutates outbound requests to OIDC server targeting a different server
 /// </summary>
-/// <param name="openIdConnectConfiguration">oidc server configuration</param>
+/// <param name="authority">the configured OIDC authority origin</param>
+/// <param name="backChannelOverride">the internal backchannel override origin</param>
 /// <param name="innerHandler">the inner http handler to wrap</param>
 public class OidcOverrideBackChannelRoutingHandler(
-    ReciplexOpenIdConnectOptions openIdConnectConfiguration,
+    Uri authority,
+    Uri backChannelOverride,
     HttpMessageHandler innerHandler
 ) : DelegatingHandler(innerHandler)
 {
@@ -18,19 +18,38 @@ public class OidcOverrideBackChannelRoutingHandler(
         CancellationToken cancellationToken
     )
     {
-        if (request.RequestUri != null)
+        Uri? requestUri = request.RequestUri;
+        if (
+            requestUri is null
+            || !requestUri.IsAbsoluteUri
+            || !string.Equals(
+                requestUri.Scheme,
+                authority.Scheme,
+                StringComparison.OrdinalIgnoreCase
+            )
+            || !string.Equals(
+                requestUri.IdnHost,
+                authority.IdnHost,
+                StringComparison.OrdinalIgnoreCase
+            )
+            || requestUri.Port != authority.Port
+        )
         {
-            Uri uri = new(openIdConnectConfiguration.BackChannelHostOverride);
-            var builder = new UriBuilder(request.RequestUri)
-            {
-                Scheme = uri.Scheme,
-                Host = uri.Host,
-                Port = uri.Port,
-            };
-            string originalHost = request.RequestUri.Authority;
-            request.RequestUri = builder.Uri;
-            request.Headers.Host = originalHost;
+            throw new InvalidOperationException(
+                "Backchannel request origin does not match the configured OIDC authority."
+            );
         }
+
+        var builder = new UriBuilder(requestUri)
+        {
+            Scheme = backChannelOverride.Scheme,
+            Host = backChannelOverride.Host,
+            Port = backChannelOverride.Port,
+        };
+        request.RequestUri = builder.Uri;
+        request.Headers.Host = authority.IsDefaultPort
+            ? authority.Host
+            : $"{authority.Host}:{authority.Port}";
 
         return base.SendAsync(request, cancellationToken);
     }

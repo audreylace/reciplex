@@ -1,0 +1,163 @@
+using Microsoft.Extensions.Options;
+using Reciplex.Server.Host.Options;
+
+namespace Tests.Reciplex.Server.Host.Options;
+
+public sealed class ReciplexOpenIdConnectOptionsValidatorTests
+{
+    private readonly ReciplexOpenIdConnectOptionsValidator _validator = new();
+
+    [Fact]
+    public void Validate_AcceptsHttpsAuthorityAndOverride()
+    {
+        ReciplexOpenIdConnectOptions options = CreateOptions();
+        options.BackChannelHostOverride = "https://pocketid.internal:8443/";
+
+        ValidateOptionsResult result = Validate(options);
+
+        Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public void Validate_AcceptsHttpsToHttpDowngradeWhenExplicitlyEnabled()
+    {
+        ReciplexOpenIdConnectOptions options = CreateOptions();
+
+        ValidateOptionsResult result = Validate(options);
+
+        Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public void Validate_RejectsHttpsToHttpDowngradeWithoutOptIn()
+    {
+        ReciplexOpenIdConnectOptions options = CreateOptions();
+        options.InsecureDisableHttps = false;
+
+        ValidateOptionsResult result = Validate(options);
+
+        Assert.True(result.Failed);
+    }
+
+    [Fact]
+    public void Validate_RejectsHttpAuthorityWithoutOptIn()
+    {
+        ReciplexOpenIdConnectOptions options = CreateOptions();
+        options.Authority = "http://idp.example.com";
+        options.BackChannelHostOverride = "";
+        options.InsecureDisableHttps = false;
+
+        ValidateOptionsResult result = Validate(options);
+
+        Assert.True(result.Failed);
+    }
+
+    [Fact]
+    public void Validate_AcceptsHttpAuthorityWithOptIn()
+    {
+        ReciplexOpenIdConnectOptions options = new()
+        {
+            Enable = true,
+            Authority = "http://localhost:1411/",
+            InsecureDisableHttps = true,
+        };
+
+        ValidateOptionsResult result = Validate(options);
+
+        Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public void Validate_AllowsAuthorityPath()
+    {
+        ReciplexOpenIdConnectOptions options = CreateOptions();
+        options.Authority = "https://idp.example.com/tenant";
+
+        ValidateOptionsResult result = Validate(options);
+
+        Assert.True(result.Succeeded);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("idp.example.com")]
+    [InlineData("ftp://idp.example.com")]
+    [InlineData("https://user:pass@idp.example.com")]
+    [InlineData("https://idp.example.com?query=1")]
+    [InlineData("https://idp.example.com#fragment")]
+    [InlineData("https://*.example.com")]
+    [InlineData(" https://idp.example.com")]
+    public void Validate_RejectsInvalidAuthority(string authority)
+    {
+        ReciplexOpenIdConnectOptions options = CreateOptions();
+        options.Authority = authority;
+
+        ValidateOptionsResult result = Validate(options);
+
+        Assert.True(result.Failed);
+    }
+
+    [Theory]
+    [InlineData("pocketid:1411")]
+    [InlineData("ftp://pocketid:1411")]
+    [InlineData("http://user:pass@pocketid:1411")]
+    [InlineData("http://pocketid:1411/prefix")]
+    [InlineData("http://pocketid:1411/?query=1")]
+    [InlineData("http://pocketid:1411#fragment")]
+    [InlineData("http://*.internal:1411")]
+    [InlineData(" http://pocketid:1411")]
+    public void Validate_RejectsInvalidOverride(string backChannelHostOverride)
+    {
+        ReciplexOpenIdConnectOptions options = CreateOptions();
+        options.BackChannelHostOverride = backChannelHostOverride;
+
+        ValidateOptionsResult result = Validate(options);
+
+        Assert.True(result.Failed);
+    }
+
+    [Fact]
+    public void Validate_DoesNotRelaxDowngradeForCertificateBypass()
+    {
+        ReciplexOpenIdConnectOptions options = CreateOptions();
+        options.InsecureDisableHttps = false;
+        options.InsecureAcceptAnyServerCertificate = true;
+
+        ValidateOptionsResult result = Validate(options);
+
+        Assert.True(result.Failed);
+    }
+
+    [Fact]
+    public void Validate_SkipsValidationWhenDisabled()
+    {
+        ReciplexOpenIdConnectOptions options = new()
+        {
+            Enable = false,
+            Authority = "not a uri",
+            BackChannelHostOverride = "http://pocketid:1411/prefix",
+            InsecureDisableHttps = false,
+        };
+
+        ValidateOptionsResult result = Validate(options);
+
+        Assert.True(result.Succeeded);
+    }
+
+    private ValidateOptionsResult Validate(ReciplexOpenIdConnectOptions options)
+    {
+        return _validator.Validate(Microsoft.Extensions.Options.Options.DefaultName, options);
+    }
+
+    private static ReciplexOpenIdConnectOptions CreateOptions()
+    {
+        return new ReciplexOpenIdConnectOptions
+        {
+            Enable = true,
+            Authority = "https://idp.example.com",
+            BackChannelHostOverride = "http://pocketid:1411",
+            InsecureDisableHttps = true,
+        };
+    }
+}
