@@ -1,4 +1,5 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using Reciplex.Server.Database.Results;
 using Reciplex.Server.Database.UsersDomain;
 
@@ -19,27 +20,14 @@ static class HttpContextExtensions
         this HttpContext context
     )
     {
-        var user = context.User;
-        if (user is null)
+        ClaimsIdentity? identity = context.OpenIdConnectIdentity();
+        if (identity is null)
         {
             return null;
         }
 
-        (string? authority, string? subject) = user
-            .Identities.Select(
-                (identity) =>
-                {
-                    string? issuer = identity.FindFirst(JwtRegisteredClaimNames.Iss)?.Value;
-                    string? subject = identity.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
-
-                    return (issuer, subject);
-                }
-            )
-            .FirstOrDefault(
-                (arg) =>
-                    !string.IsNullOrWhiteSpace(arg.issuer)
-                    && !string.IsNullOrWhiteSpace(arg.subject)
-            );
+        string? authority = identity.FindFirst(JwtRegisteredClaimNames.Iss)?.Value;
+        string? subject = identity.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
 
         if (string.IsNullOrWhiteSpace(authority) || string.IsNullOrWhiteSpace(subject))
         {
@@ -66,13 +54,94 @@ static class HttpContextExtensions
     }
 
     /// <summary>
-    /// Checks if the request credentials grants access to <paramref name="userKey"/>
+    /// Checks if the authenticated request principal has all <paramref name="requiredScopes"/>
+    /// </summary>
+    /// <param name="context">the current request context</param>
+    /// <param name="requiredScopes">the scopes required by the operation</param>
+    /// <returns>the result of the scope check</returns>
+    public static RequestAccessResult RequestHasRequiredScopes(
+        this HttpContext context,
+        params string[] requiredScopes
+    )
+    {
+        if (requiredScopes.Length == 0 || requiredScopes.Any(string.IsNullOrWhiteSpace))
+        {
+            return RequestAccessResult.MissingScope;
+        }
+
+        ClaimsIdentity? identity = context.OpenIdConnectIdentity();
+        if (identity is null)
+        {
+            return RequestAccessResult.Denied;
+        }
+
+        HashSet<string> grantedScopes = identity
+            .FindAll(Scopes.ClaimType)
+            .Select(claim => claim.Value)
+            .ToHashSet(StringComparer.Ordinal);
+
+        return requiredScopes.All(grantedScopes.Contains)
+            ? RequestAccessResult.Allowed
+            : RequestAccessResult.MissingScope;
+    }
+
+    /// <summary>
+    /// Checks if the request credentials grant <paramref name="requiredScope"/> and access to <paramref name="userId"/>
+    /// </summary>
+    /// <param name="context">the current request context</param>
+    /// <param name="userId">the requested user id</param>
+    /// <param name="requiredScope">the scope required by the operation</param>
+    /// <param name="ct">cancellation token</param>
+    /// <returns>result of the check</returns>
+    public static async Task<RequestAccessResult> RequestHasAccessToUserKey(
+        this HttpContext context,
+        long userId,
+        string requiredScope,
+        CancellationToken ct
+    )
+    {
+        RequestAccessResult scopeResult = context.RequestHasRequiredScopes(requiredScope);
+        if (scopeResult != RequestAccessResult.Allowed)
+        {
+            return scopeResult;
+        }
+
+        return await context.CheckUserAccessAsync(userId, ct)
+            ? RequestAccessResult.Allowed
+            : RequestAccessResult.Denied;
+    }
+
+    /// <summary>
+    /// Checks if the request credentials grant access to <paramref name="userId"/>
     /// </summary>
     /// <param name="context">the current request context</param>
     /// <param name="userId">the requested user id</param>
     /// <param name="ct">cancellation token</param>
     /// <returns>result of the check</returns>
     public static async Task<bool> RequestHasAccessToUserKey(
+        this HttpContext context,
+        long userId,
+        CancellationToken ct
+    )
+    {
+        return await context.CheckUserAccessAsync(userId, ct);
+    }
+
+    private static ClaimsIdentity? OpenIdConnectIdentity(this HttpContext context)
+    {
+        var user = context.User;
+        if (user is null)
+        {
+            return null;
+        }
+
+        return user.Identities.FirstOrDefault(identity =>
+            !string.IsNullOrWhiteSpace(identity.FindFirst(JwtRegisteredClaimNames.Iss)?.Value)
+            && !string.IsNullOrWhiteSpace(identity.FindFirst(JwtRegisteredClaimNames.Sub)?.Value)
+        );
+    }
+
+    private static async Task<bool> CheckUserAccessAsync(
         this HttpContext context,
         long userId,
         CancellationToken ct
