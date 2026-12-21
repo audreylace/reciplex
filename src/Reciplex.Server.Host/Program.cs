@@ -16,6 +16,7 @@ using Reciplex.Server.Database.SearchIndexTrackingDomain;
 using Reciplex.Server.Host.AccessControl;
 using Reciplex.Server.Host.Metrics;
 using Reciplex.Server.Host.Options;
+using Reciplex.Server.Mcp.Controllers;
 using Reciplex.Server.Meilisearch;
 using Reciplex.Server.SearchExporter;
 using Reciplex.Server.SearchExporter.Options;
@@ -55,7 +56,7 @@ public class Program
 
         builder.Services.AddHealthChecks().AddDbContextCheck<ApplicationDbContext>();
 
-        builder.Services.AddControllersWithViews();
+        builder.Services.AddControllersWithViews().AddApplicationPart(typeof(McpController).Assembly);
 
         builder.Services.AddSingleton<IClock>(SystemClock.Instance);
 
