@@ -73,16 +73,10 @@ public static class HttpContextExtensions
             return RequestAccessResult.MissingScope;
         }
 
-        ClaimsIdentity? identity = context.OpenIdConnectIdentity();
-        if (identity is null)
+        if (!ScopeClaims.TryGetGrantedScopes(context.User, out HashSet<string> grantedScopes))
         {
             return RequestAccessResult.Denied;
         }
-
-        HashSet<string> grantedScopes = identity
-            .FindAll(Scopes.ClaimType)
-            .Select(claim => claim.Value)
-            .ToHashSet(StringComparer.Ordinal);
 
         if (requiredScopes.All(grantedScopes.Contains))
         {
@@ -135,16 +129,7 @@ public static class HttpContextExtensions
 
     private static ClaimsIdentity? OpenIdConnectIdentity(this HttpContext context)
     {
-        var user = context.User;
-        if (user is null)
-        {
-            return null;
-        }
-
-        return user.Identities.FirstOrDefault(identity =>
-            !string.IsNullOrWhiteSpace(identity.FindFirst(JwtRegisteredClaimNames.Iss)?.Value)
-            && !string.IsNullOrWhiteSpace(identity.FindFirst(JwtRegisteredClaimNames.Sub)?.Value)
-        );
+        return ScopeClaims.FindOpenIdConnectIdentity(context.User);
     }
 
     private static async Task<bool> CheckUserAccessAsync(

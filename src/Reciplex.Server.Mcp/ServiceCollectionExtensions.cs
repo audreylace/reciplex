@@ -1,5 +1,8 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
-using Reciplex.Server.Mcp.Handlers;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+using Reciplex.Server.Mcp.Authorization;
 
 namespace Reciplex.Server.Mcp;
 
@@ -9,15 +12,36 @@ namespace Reciplex.Server.Mcp;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers the MCP JSON-RPC command handlers.
+    /// Registers the stateless Reciplex MCP server and its tool authorization support.
     /// </summary>
-    /// <param name="services">the service collection to add handlers to</param>
-    /// <returns><paramref name="services"/> with the command handlers registered</returns>
-    public static IServiceCollection AddMcpCommandHandlers(this IServiceCollection services)
+    /// <param name="services">the service collection to add the MCP server to</param>
+    /// <returns>the MCP server builder for registering tools</returns>
+    public static IMcpServerBuilder AddReciplexMcp(this IServiceCollection services)
     {
-        services.AddScoped<IMcpCommandHandler, ServerDiscoverHandler>();
-        services.AddScoped<IMcpCommandHandler, ToolsListHandler>();
-        services.AddScoped<IMcpCommandHandler, ToolsCallHandler>();
-        return services;
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddAuthorization();
+        services.AddSingleton<IAuthorizationHandler, McpScopeAuthorizationHandler>();
+
+        return services
+            .AddMcpServer(options =>
+            {
+                options.ServerInfo = new Implementation
+                {
+                    Name = "Reciplex",
+                    Version =
+                        typeof(ServiceCollectionExtensions).Assembly.GetName().Version?.ToString()
+                        ?? "0.0.0",
+                };
+                options.Capabilities = new ServerCapabilities
+                {
+                    Tools = new ToolsCapability { ListChanged = false },
+                };
+            })
+            .WithHttpTransport(options =>
+            {
+                options.Stateless = true;
+            })
+            .AddAuthorizationFilters();
     }
 }

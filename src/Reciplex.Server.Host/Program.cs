@@ -20,7 +20,6 @@ using Reciplex.Server.Database.SearchIndexDomain;
 using Reciplex.Server.Database.SearchIndexTrackingDomain;
 using Reciplex.Server.Host.Options;
 using Reciplex.Server.Mcp;
-using Reciplex.Server.Mcp.Controllers;
 using Reciplex.Server.Meilisearch;
 using Reciplex.Server.SearchExporter;
 using Reciplex.Server.SearchExporter.Options;
@@ -60,10 +59,8 @@ public class Program
 
         builder.Services.AddHealthChecks().AddDbContextCheck<ApplicationDbContext>();
 
-        builder
-            .Services.AddControllersWithViews()
-            .AddApplicationPart(typeof(McpController).Assembly);
-        builder.Services.AddMcpCommandHandlers();
+        builder.Services.AddControllersWithViews();
+        builder.Services.AddReciplexMcp();
 
         builder.Services.AddSingleton<IClock>(SystemClock.Instance);
 
@@ -133,6 +130,7 @@ public class Program
         app.UseRateLimiter();
         app.MapProtectedResourceMetadata();
         app.MapGroup("/api/v1").MapControllers();
+        app.MapReciplexMcp();
         app.MapStaticAssets();
         app.MapFallbackToFile("index.html");
 
