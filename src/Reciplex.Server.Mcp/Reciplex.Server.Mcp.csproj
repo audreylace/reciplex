@@ -8,8 +8,4 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
-
-  <ItemGroup>
-    <InternalsVisibleTo Include="Tests.Reciplex.Server.Mcp" />
-  </ItemGroup>
 </Project>
