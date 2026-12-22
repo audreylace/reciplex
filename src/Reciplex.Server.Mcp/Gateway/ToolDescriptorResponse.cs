@@ -7,19 +7,47 @@ namespace Reciplex.Server.Mcp.Gateway;
 /// <summary>
 /// Full workflow tool descriptor returned by <c>get_tool</c>.
 /// </summary>
-/// <param name="name">the tool name</param>
-/// <param name="category">the catalog category</param>
-/// <param name="title">the SDK tool title</param>
-/// <param name="description">the SDK tool description</param>
-/// <param name="inputSchema">the SDK input schema</param>
-/// <param name="outputSchema">the SDK output schema</param>
-/// <param name="annotations">the SDK tool annotations</param>
-public sealed record ToolDescriptorResponse(
-    [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("category")] string Category,
-    [property: JsonPropertyName("title")] string? Title,
-    [property: JsonPropertyName("description")] string? Description,
-    [property: JsonPropertyName("inputSchema")] JsonElement InputSchema,
-    [property: JsonPropertyName("outputSchema")] JsonElement? OutputSchema,
-    [property: JsonPropertyName("annotations")] ToolAnnotations? Annotations
-);
+public sealed class ToolDescriptorResponse
+{
+    /// <summary>
+    /// the tool name
+    /// </summary>
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+
+    /// <summary>
+    /// the catalog category
+    /// </summary>
+    [JsonPropertyName("category")]
+    public required string Category { get; init; }
+
+    /// <summary>
+    /// the SDK tool title
+    /// </summary>
+    [JsonPropertyName("title")]
+    public string? Title { get; init; }
+
+    /// <summary>
+    /// the SDK tool description
+    /// </summary>
+    [JsonPropertyName("description")]
+    public string? Description { get; init; }
+
+    /// <summary>
+    /// the SDK input schema
+    /// </summary>
+    [JsonPropertyName("inputSchema")]
+    public required JsonElement InputSchema { get; init; }
+
+    /// <summary>
+    /// the SDK output schema
+    /// </summary>
+    [JsonPropertyName("outputSchema")]
+    public JsonElement? OutputSchema { get; init; }
+
+    /// <summary>
+    /// the SDK tool annotations
+    /// </summary>
+    [JsonPropertyName("annotations")]
+    public ToolAnnotations? Annotations { get; init; }
+}

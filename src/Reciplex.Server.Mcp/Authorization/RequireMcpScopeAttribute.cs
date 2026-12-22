@@ -24,6 +24,11 @@ public sealed class RequireMcpScopeAttribute(params string[] scopes)
     public IEnumerable<IAuthorizationRequirement> GetRequirements() =>
         Scopes.Select(static scope => new McpScopeRequirement(scope));
 
+    /// <summary>
+    /// Validates and normalizes the scope names supplied to the attribute.
+    /// </summary>
+    /// <param name="scopes">the scopes supplied to the attribute</param>
+    /// <returns>the distinct, non-empty scopes</returns>
     private static string[] ValidateScopes(string[] scopes)
     {
         if (scopes.Length == 0 || scopes.Any(string.IsNullOrWhiteSpace))

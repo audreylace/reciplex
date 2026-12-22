@@ -33,7 +33,7 @@ internal sealed class ScopedTestTools
 {
     [McpServerTool(Name = "scoped_echo", UseStructuredContent = true)]
     [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolMetadata(Category = McpToolCategories.Books, Summary = "Echo a scoped value.")]
+    [McpToolCategory(Category = McpToolCategories.Books)]
     [Description("Echo a scoped value.")]
     public static string Echo([Description("The value to echo.")] string value) => value;
 }
@@ -43,37 +43,37 @@ internal sealed class PagingTestTools
 {
     [McpServerTool(Name = "p_alpha", UseStructuredContent = true)]
     [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolMetadata(Category = McpToolCategories.Books, Summary = "Alpha paging tool.")]
+    [McpToolCategory(Category = McpToolCategories.Books)]
     [Description("Alpha paging tool.")]
     public static EchoResult PAlpha() => new("alpha");
 
     [McpServerTool(Name = "p_beta", UseStructuredContent = true)]
     [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolMetadata(Category = McpToolCategories.Books, Summary = "Beta paging tool.")]
+    [McpToolCategory(Category = McpToolCategories.Books)]
     [Description("Beta paging tool.")]
     public static EchoResult PBeta() => new("beta");
 
     [McpServerTool(Name = "p_delta", UseStructuredContent = true)]
     [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolMetadata(Category = McpToolCategories.Recipes, Summary = "Delta paging tool.")]
+    [McpToolCategory(Category = McpToolCategories.Recipes)]
     [Description("Delta paging tool.")]
     public static EchoResult PDelta() => new("delta");
 
     [McpServerTool(Name = "p_epsilon", UseStructuredContent = true)]
     [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolMetadata(Category = McpToolCategories.Discovery, Summary = "Epsilon paging tool.")]
+    [McpToolCategory(Category = McpToolCategories.Discovery)]
     [Description("Epsilon paging tool.")]
     public static EchoResult PEpsilon() => new("epsilon");
 
     [McpServerTool(Name = "p_gamma", UseStructuredContent = true)]
     [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolMetadata(Category = McpToolCategories.Recipes, Summary = "Gamma paging tool.")]
+    [McpToolCategory(Category = McpToolCategories.Recipes)]
     [Description("Gamma paging tool.")]
     public static EchoResult PGamma() => new("gamma");
 
     [McpServerTool(Name = "p_zeta", UseStructuredContent = true)]
     [RequireMcpScope(Scopes.ShareRequestsRead)]
-    [McpToolMetadata(Category = McpToolCategories.Sharing, Summary = "Zeta paging tool.")]
+    [McpToolCategory(Category = McpToolCategories.Sharing)]
     [Description("Zeta paging tool.")]
     public static EchoResult PZeta() => new("zeta");
 }
@@ -83,31 +83,31 @@ internal sealed class ScopeTestTools
 {
     [McpServerTool(Name = "book_read", UseStructuredContent = true)]
     [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolMetadata(Category = McpToolCategories.Books, Summary = "Read books.")]
+    [McpToolCategory(Category = McpToolCategories.Books)]
     [Description("Read books.")]
     public static ScopeResult BookRead() => new("read");
 
     [McpServerTool(Name = "book_write", UseStructuredContent = true)]
     [RequireMcpScope(Scopes.BooksWrite)]
-    [McpToolMetadata(Category = McpToolCategories.Books, Summary = "Write books.")]
+    [McpToolCategory(Category = McpToolCategories.Books)]
     [Description("Write books.")]
     public static ScopeResult BookWrite() => new("write");
 
     [McpServerTool(Name = "book_dual", UseStructuredContent = true)]
     [RequireMcpScope(Scopes.BooksRead, Scopes.BooksWrite)]
-    [McpToolMetadata(Category = McpToolCategories.Books, Summary = "Read and write books.")]
+    [McpToolCategory(Category = McpToolCategories.Books)]
     [Description("Read and write books.")]
     public static ScopeResult BookDual() => new("dual");
 
     [McpServerTool(Name = "book_read_secret", UseStructuredContent = true)]
     [RequireMcpScope(Scopes.BooksWrite)]
-    [McpToolMetadata(Category = McpToolCategories.Books, Summary = "Secret book tool.")]
+    [McpToolCategory(Category = McpToolCategories.Books)]
     [Description("Secret book tool.")]
     public static ScopeResult BookReadSecret() => new("secret");
 
     [McpServerTool(Name = "share_read", UseStructuredContent = true)]
     [RequireMcpScope(Scopes.ShareRequestsRead)]
-    [McpToolMetadata(Category = McpToolCategories.Sharing, Summary = "Read sharing.")]
+    [McpToolCategory(Category = McpToolCategories.Sharing)]
     [Description("Read sharing.")]
     public static ScopeResult ShareRead() => new("share");
 }
@@ -117,7 +117,7 @@ internal sealed class GatewayBehaviorTestTools
 {
     [McpServerTool(Name = "validate_target", UseStructuredContent = true)]
     [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolMetadata(Category = McpToolCategories.Books, Summary = "Validated target.")]
+    [McpToolCategory(Category = McpToolCategories.Books)]
     [Description("Validated target.")]
     public static ValidateResult ValidateTarget(
         [Description("Required value.")] string value,
@@ -126,13 +126,13 @@ internal sealed class GatewayBehaviorTestTools
 
     [McpServerTool(Name = "dto_target", UseStructuredContent = true)]
     [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolMetadata(Category = McpToolCategories.Books, Summary = "DTO target.")]
+    [McpToolCategory(Category = McpToolCategories.Books)]
     [Description("DTO target.")]
     public static EchoResult DtoTarget(TargetDto input) => new(input.Value);
 
     [McpServerTool(Name = "passthrough_target", UseStructuredContent = true)]
     [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolMetadata(Category = McpToolCategories.Books, Summary = "Pass-through target.")]
+    [McpToolCategory(Category = McpToolCategories.Books)]
     [Description("Pass-through target.")]
     public static CallToolResult PassthroughTarget(
         [Description("Mode.")] string mode,
@@ -167,7 +167,7 @@ internal sealed class GatewayBehaviorTestTools
 
     [McpServerTool(Name = "error_target", UseStructuredContent = true)]
     [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolMetadata(Category = McpToolCategories.Books, Summary = "Error target.")]
+    [McpToolCategory(Category = McpToolCategories.Books)]
     [Description("Error target.")]
     public static string ErrorTarget() =>
         throw new McpToolException(
@@ -178,14 +178,14 @@ internal sealed class GatewayBehaviorTestTools
 
     [McpServerTool(Name = "unexpected_target", UseStructuredContent = true)]
     [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolMetadata(Category = McpToolCategories.Books, Summary = "Unexpected error target.")]
+    [McpToolCategory(Category = McpToolCategories.Books)]
     [Description("Unexpected error target.")]
     public static string UnexpectedTarget() =>
         throw new InvalidOperationException("secret internal detail");
 
     [McpServerTool(Name = "cancel_target", UseStructuredContent = true)]
     [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolMetadata(Category = McpToolCategories.Books, Summary = "Cancellation target.")]
+    [McpToolCategory(Category = McpToolCategories.Books)]
     [Description("Cancellation target.")]
     public static async Task<string> CancelTarget(CancellationToken cancellationToken)
     {
@@ -195,7 +195,7 @@ internal sealed class GatewayBehaviorTestTools
 
     [McpServerTool(Name = "context_target", UseStructuredContent = true)]
     [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolMetadata(Category = McpToolCategories.Books, Summary = "Context target.")]
+    [McpToolCategory(Category = McpToolCategories.Books)]
     [Description("Context target.")]
     public static ContextResult ContextTarget(
         RequestContext<CallToolRequestParams> context,
@@ -226,6 +226,7 @@ internal sealed class MissingMetadataTools
 {
     [McpServerTool(Name = "no_metadata")]
     [RequireMcpScope(Scopes.BooksRead)]
+    [Description("Tools without metadata.")]
     public static string NoMetadata() => "x";
 }
 
@@ -233,7 +234,8 @@ internal sealed class MissingMetadataTools
 internal sealed class MissingScopeTools
 {
     [McpServerTool(Name = "no_scope")]
-    [McpToolMetadata(Category = McpToolCategories.Books, Summary = "Missing scope.")]
+    [McpToolCategory(Category = McpToolCategories.Books)]
+    [Description("Missing scope.")]
     public static string NoScope() => "x";
 }
 
@@ -242,21 +244,24 @@ internal sealed class DuplicateToolNamesTools
 {
     [McpServerTool(Name = "duplicate_tool")]
     [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolMetadata(Category = McpToolCategories.Books, Summary = "Duplicate one.")]
+    [McpToolCategory(Category = McpToolCategories.Books)]
+    [Description("Duplicate one.")]
     public static string First() => "one";
 
     [McpServerTool(Name = "duplicate_tool")]
     [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolMetadata(Category = McpToolCategories.Books, Summary = "Duplicate two.")]
+    [McpToolCategory(Category = McpToolCategories.Books)]
+    [Description("Duplicate two.")]
     public static string Second() => "two";
 }
 
 [McpServerToolType]
 internal sealed class GatewayCollisionTools
 {
-    [McpServerTool(Name = McpGatewayTools.ListToolsName)]
+    [McpServerTool(Name = ListToolsTool.ToolName)]
     [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolMetadata(Category = McpToolCategories.Books, Summary = "Collision.")]
+    [McpToolCategory(Category = McpToolCategories.Books)]
+    [Description("Collision.")]
     public static string ListTools() => "x";
 }
 
@@ -265,6 +270,7 @@ internal sealed class UnknownCategoryTools
 {
     [McpServerTool(Name = "unknown_category")]
     [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolMetadata(Category = "not-a-category", Summary = "Unknown category.")]
+    [McpToolCategory(Category = "not-a-category")]
+    [Description("Unknown category.")]
     public static string UnknownCategory() => "x";
 }

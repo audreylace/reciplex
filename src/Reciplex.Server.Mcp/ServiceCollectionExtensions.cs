@@ -32,7 +32,6 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IAuthorizationHandler, McpScopeAuthorizationHandler>();
         services.AddSingleton<McpToolCatalog>();
         services.AddScoped<McpToolResultMapper>();
-        services.AddHostedService<McpCatalogStartupValidator>();
 
         JsonSerializerOptions gatewaySerializerOptions = new(McpJsonUtilities.DefaultOptions)
         {
@@ -59,7 +58,9 @@ public static class ServiceCollectionExtensions
                 options.Stateless = true;
                 options.ConfigureSessionOptions = ConfigureSessionOptions;
             })
-            .WithTools<McpGatewayTools>(gatewaySerializerOptions)
+            .WithTools<ListToolsTool>(gatewaySerializerOptions)
+            .WithTools<GetToolTool>(gatewaySerializerOptions)
+            .WithTools<InvokeToolTool>(gatewaySerializerOptions)
             .AddAuthorizationFilters()
             .WithRequestFilters(filters =>
             {
@@ -67,6 +68,13 @@ public static class ServiceCollectionExtensions
             });
     }
 
+    /// <summary>
+    /// Configures the MCP session tool collection from the gateway tools.
+    /// </summary>
+    /// <param name="httpContext">the current HTTP context</param>
+    /// <param name="options">the MCP server options to configure</param>
+    /// <param name="cancellationToken">the cancellation token</param>
+    /// <returns>a completed task</returns>
     private static Task ConfigureSessionOptions(
         HttpContext httpContext,
         McpServerOptions options,
@@ -75,11 +83,7 @@ public static class ServiceCollectionExtensions
     {
         cancellationToken.ThrowIfCancellationRequested();
         McpToolCatalog catalog = httpContext.RequestServices.GetRequiredService<McpToolCatalog>();
-        McpServerPrimitiveCollection<McpServerTool> toolCollection = new();
-        foreach (McpServerTool tool in catalog.GatewayTools)
-        {
-            toolCollection.Add(tool);
-        }
+        McpServerPrimitiveCollection<McpServerTool> toolCollection = [.. catalog.GatewayTools];
 
         options.ToolCollection = toolCollection;
         return Task.CompletedTask;

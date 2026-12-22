@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -9,6 +10,9 @@ namespace Reciplex.Server.Mcp;
 /// <summary>
 /// Maps the Reciplex MCP endpoint and applies endpoint-level HTTP policy.
 /// </summary>
+/// <summary>
+/// Extensions for mapping the Reciplex MCP endpoint and its HTTP policy.
+/// </summary>
 public static class McpEndpointExtensions
 {
     /// <summary>
@@ -17,7 +21,7 @@ public static class McpEndpointExtensions
     public const string Path = "/api/v1/mcp";
 
     /// <summary>
-    /// Maps the authenticated stateless MCP endpoint with same-origin validation.
+    /// Maps the JWT-authenticated stateless MCP endpoint with same-origin validation.
     /// </summary>
     /// <param name="app">the application to map the endpoint on</param>
     /// <returns>the endpoint convention builder</returns>
@@ -40,9 +44,19 @@ public static class McpEndpointExtensions
                 )
         );
 
-        return app.MapMcp(Path).RequireAuthorization();
+        return app.MapMcp(Path)
+            .RequireAuthorization(policy =>
+            {
+                policy.AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme);
+                policy.RequireAuthenticatedUser();
+            });
     }
 
+    /// <summary>
+    /// Determines whether the request has no origin or a same-origin origin header.
+    /// </summary>
+    /// <param name="request">the incoming HTTP request</param>
+    /// <returns><c>true</c> when the request origin is allowed; otherwise <c>false</c></returns>
     private static bool HasAllowedOrigin(HttpRequest request)
     {
         if (
@@ -56,6 +70,12 @@ public static class McpEndpointExtensions
         return origins.Count == 1 && HasMatchingOrigin(request, origins[0]);
     }
 
+    /// <summary>
+    /// Determines whether an origin header value matches the request host and scheme.
+    /// </summary>
+    /// <param name="request">the incoming HTTP request</param>
+    /// <param name="origin">the origin header value</param>
+    /// <returns><c>true</c> when the origin matches; otherwise <c>false</c></returns>
     private static bool HasMatchingOrigin(HttpRequest request, string? origin)
     {
         if (

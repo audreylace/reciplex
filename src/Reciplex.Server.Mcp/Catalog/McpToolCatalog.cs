@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using ModelContextProtocol.Server;
 using Reciplex.Server.Mcp.Errors;
@@ -12,7 +13,21 @@ namespace Reciplex.Server.Mcp.Catalog;
 public sealed class McpToolCatalog
 {
     private readonly IAuthorizationService _authorizationService;
+
+    /// <summary>
+    /// The authorization policy provider used to combine policy data.
+    /// </summary>
     private readonly IAuthorizationPolicyProvider _policyProvider;
+
+    /// <summary>
+    /// All workflow catalog entries in deterministic name order.
+    /// </summary>
+    public IReadOnlyList<McpToolEntry> Entries { get; private init; }
+
+    /// <summary>
+    /// Gateway SDK tools exposed at the top level in gateway exposure.
+    /// </summary>
+    public IReadOnlyList<McpServerTool> GatewayTools { get; private init; }
 
     /// <summary>
     /// Builds and validates the catalog from all SDK-registered tools.
@@ -30,10 +45,11 @@ public sealed class McpToolCatalog
         _authorizationService = authorizationService;
         _policyProvider = policyProvider;
 
-        HashSet<string> names = new(StringComparer.Ordinal);
-        HashSet<string> gatewayNames = new(StringComparer.Ordinal);
+        HashSet<string> names = [with(StringComparer.Ordinal)];
+        HashSet<string> gatewayNames = [with(StringComparer.Ordinal)];
         List<McpToolEntry> entries = [];
         List<McpServerTool> gatewayTools = [];
+
         foreach (McpServerTool tool in registeredTools)
         {
             if (tool is null)
@@ -67,7 +83,11 @@ public sealed class McpToolCatalog
                 continue;
             }
 
-            entries.Add(CreateEntry(tool));
+            new McpToolValidator().ValidateAndThrow(tool);
+            McpToolCategoryAttribute metadata = tool
+                .Metadata.OfType<McpToolCategoryAttribute>()
+                .Single();
+            entries.Add(new McpToolEntry(tool, metadata));
         }
 
         Entries = [.. entries.OrderBy(static entry => entry.Name, StringComparer.Ordinal)];
@@ -76,16 +96,6 @@ public sealed class McpToolCatalog
             .. gatewayTools.OrderBy(static tool => tool.ProtocolTool.Name, StringComparer.Ordinal),
         ];
     }
-
-    /// <summary>
-    /// All workflow catalog entries in deterministic name order.
-    /// </summary>
-    public IReadOnlyList<McpToolEntry> Entries { get; private init; }
-
-    /// <summary>
-    /// Gateway SDK tools exposed at the top level in gateway exposure.
-    /// </summary>
-    public IReadOnlyList<McpServerTool> GatewayTools { get; private init; }
 
     /// <summary>
     /// Resolves a workflow catalog entry by exact name.
@@ -108,13 +118,11 @@ public sealed class McpToolCatalog
     /// <param name="user">the current caller</param>
     /// <param name="category">optional category filter</param>
     /// <param name="resource">the authorization resource</param>
-    /// <param name="cancellationToken">the cancellation token</param>
     /// <returns>the permitted tools</returns>
     public async ValueTask<IReadOnlyList<McpToolEntry>> GetVisibleToolsAsync(
         ClaimsPrincipal? user,
         string? category,
-        object? resource,
-        CancellationToken cancellationToken = default
+        object? resource
     )
     {
         List<McpToolEntry> visible = [];
@@ -128,7 +136,7 @@ public sealed class McpToolCatalog
                 continue;
             }
 
-            if (await IsAuthorizedAsync(user, entry.Tool.Metadata, resource, cancellationToken))
+            if (await IsAuthorizedAsync(user, entry.Tool.Metadata, resource))
             {
                 visible.Add(entry);
             }
@@ -143,18 +151,16 @@ public sealed class McpToolCatalog
     /// <param name="user">the current caller</param>
     /// <param name="name">the requested tool name</param>
     /// <param name="resource">the authorization resource</param>
-    /// <param name="cancellationToken">the cancellation token</param>
     /// <returns>the permitted tool entry</returns>
     public async ValueTask<McpToolEntry> RequireVisibleAsync(
         ClaimsPrincipal? user,
         string name,
-        object? resource,
-        CancellationToken cancellationToken = default
+        object? resource
     )
     {
         if (
             TryGetEntry(name, out McpToolEntry entry)
-            && await IsAuthorizedAsync(user, entry.Tool.Metadata, resource, cancellationToken)
+            && await IsAuthorizedAsync(user, entry.Tool.Metadata, resource)
         )
         {
             return entry;
@@ -163,18 +169,22 @@ public sealed class McpToolCatalog
         throw McpToolException.UnknownTool(name);
     }
 
+    /// <summary>
+    /// Determines whether the caller is authorized to see a tool with the given metadata.
+    /// </summary>
+    /// <param name="user">the current caller</param>
+    /// <param name="metadata">the tool metadata attributes</param>
+    /// <param name="resource">the authorization resource</param>
+    /// <returns><c>true</c> when authorized; otherwise <c>false</c></returns>
     private async ValueTask<bool> IsAuthorizedAsync(
         ClaimsPrincipal? user,
         IReadOnlyList<object> metadata,
-        object? resource,
-        CancellationToken cancellationToken
+        object? resource
     )
     {
-        cancellationToken.ThrowIfCancellationRequested();
-
         if (
             metadata.Any(static item => item is IAllowAnonymous)
-            || !HasAuthorizationRequirements(metadata)
+            || !McpToolValidator.HasAuthorizationRequirements(metadata)
         )
         {
             return true;
@@ -195,6 +205,11 @@ public sealed class McpToolCatalog
         return result.Succeeded;
     }
 
+    /// <summary>
+    /// Combines authorization policy data and requirement data from tool metadata.
+    /// </summary>
+    /// <param name="metadata">the tool metadata attributes</param>
+    /// <returns>the combined policy, or <c>null</c> when none is required</returns>
     private async ValueTask<AuthorizationPolicy?> CombinePolicyAsync(IReadOnlyList<object> metadata)
     {
         AuthorizationPolicy? policy = await AuthorizationPolicy.CombineAsync(
@@ -226,49 +241,4 @@ public sealed class McpToolCatalog
         AuthorizationPolicy combined = builder.Build();
         return policy is null ? combined : AuthorizationPolicy.Combine(policy, combined);
     }
-
-    private static McpToolEntry CreateEntry(McpServerTool tool)
-    {
-        string name = tool.ProtocolTool.Name;
-        List<McpToolMetadataAttribute> metadata = tool
-            .Metadata.OfType<McpToolMetadataAttribute>()
-            .ToList();
-        if (metadata.Count != 1)
-        {
-            throw new InvalidOperationException(
-                $"MCP workflow tool '{name}' must declare exactly one [McpToolMetadata] attribute."
-            );
-        }
-
-        McpToolMetadataAttribute toolMetadata = metadata[0];
-        if (!McpToolCategories.IsKnown(toolMetadata.Category))
-        {
-            throw new InvalidOperationException(
-                $"MCP workflow tool '{name}' has unknown category '{toolMetadata.Category}'."
-            );
-        }
-
-        if (string.IsNullOrWhiteSpace(toolMetadata.Summary))
-        {
-            throw new InvalidOperationException(
-                $"MCP workflow tool '{name}' must declare a non-empty metadata summary."
-            );
-        }
-
-        if (!HasAuthorizationRequirements(tool.Metadata))
-        {
-            throw new InvalidOperationException(
-                $"MCP workflow tool '{name}' must declare authorization requirements (for example [RequireMcpScope])."
-            );
-        }
-
-        return new McpToolEntry(tool, toolMetadata);
-    }
-
-    private static bool HasAuthorizationRequirements(IReadOnlyList<object> metadata) =>
-        metadata.Any(static item => item is IAuthorizeData or AuthorizationPolicy)
-        || metadata
-            .OfType<IAuthorizationRequirementData>()
-            .SelectMany(static data => data.GetRequirements())
-            .Any();
 }

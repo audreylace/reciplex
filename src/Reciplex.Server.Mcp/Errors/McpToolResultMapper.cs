@@ -10,6 +10,7 @@ namespace Reciplex.Server.Mcp.Errors;
 /// <summary>
 /// Maps tool failures to SDK tool results.
 /// </summary>
+/// <param name="logger">the logger used for unexpected failures</param>
 public sealed class McpToolResultMapper(ILogger<McpToolResultMapper> logger)
 {
     /// <summary>
@@ -60,6 +61,11 @@ public sealed class McpToolResultMapper(ILogger<McpToolResultMapper> logger)
         }
     }
 
+    /// <summary>
+    /// Builds an error tool result from a tool exception.
+    /// </summary>
+    /// <param name="exception">the tool exception to map</param>
+    /// <returns>the error tool result</returns>
     private static CallToolResult ErrorResult(McpToolException exception)
     {
         JsonObject error = new() { ["code"] = exception.Code, ["message"] = exception.Message };
@@ -79,6 +85,11 @@ public sealed class McpToolResultMapper(ILogger<McpToolResultMapper> logger)
         };
     }
 
+    /// <summary>
+    /// Determines whether an argument exception represents an argument binding failure.
+    /// </summary>
+    /// <param name="exception">the argument exception to inspect</param>
+    /// <returns><c>true</c> when it is a binding failure; otherwise <c>false</c></returns>
     private static bool IsBindingFailure(ArgumentException exception) =>
         exception.ParamName is "arguments" or "arguments.Services";
 }

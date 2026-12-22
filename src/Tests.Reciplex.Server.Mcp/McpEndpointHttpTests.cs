@@ -44,9 +44,9 @@ public sealed class McpEndpointHttpTests
             .ToArray();
         Assert.Equal(
             [
-                McpGatewayTools.GetToolName,
-                McpGatewayTools.InvokeToolName,
-                McpGatewayTools.ListToolsName,
+                GetToolTool.ToolName,
+                InvokeToolTool.ToolName,
+                ListToolsTool.ToolName,
             ],
             names
         );
@@ -78,6 +78,19 @@ public sealed class McpEndpointHttpTests
         await using McpTestHost host = await McpTestHost.StartAsync();
         using HttpRequestMessage request = CreateRequest(RequestBody("tools/list"), "tools/list");
         request.Headers.Authorization = null;
+
+        HttpResponseMessage response = await host.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Post_CookieAuthenticationOnly_ReturnsUnauthorized()
+    {
+        await using McpTestHost host = await McpTestHost.StartAsync();
+        using HttpRequestMessage request = CreateRequest(RequestBody("tools/list"), "tools/list");
+        request.Headers.Authorization = null;
+        request.Headers.TryAddWithoutValidation("Cookie", "test-session=1");
 
         HttpResponseMessage response = await host.Client.SendAsync(request);
 
@@ -215,9 +228,9 @@ public sealed class McpEndpointHttpTests
         IList<McpClientTool> tools = await client.Client.ListToolsAsync();
         Assert.Equal(
             [
-                McpGatewayTools.GetToolName,
-                McpGatewayTools.InvokeToolName,
-                McpGatewayTools.ListToolsName,
+                GetToolTool.ToolName,
+                InvokeToolTool.ToolName,
+                ListToolsTool.ToolName,
             ],
             tools.Select(tool => tool.Name).ToArray()
         );

@@ -24,28 +24,28 @@ public sealed class McpGatewayTests
 
         Assert.Equal(
             [
-                McpGatewayTools.GetToolName,
-                McpGatewayTools.InvokeToolName,
-                McpGatewayTools.ListToolsName,
+                GetToolTool.ToolName,
+                InvokeToolTool.ToolName,
+                ListToolsTool.ToolName,
             ],
             tools.Select(tool => tool.Name).ToArray()
         );
         AssertGatewayAnnotations(
-            tools.Single(tool => tool.Name == McpGatewayTools.ListToolsName),
+            tools.Single(tool => tool.Name == ListToolsTool.ToolName),
             readOnly: true,
             destructive: false,
             idempotent: true,
             openWorld: false
         );
         AssertGatewayAnnotations(
-            tools.Single(tool => tool.Name == McpGatewayTools.GetToolName),
+            tools.Single(tool => tool.Name == GetToolTool.ToolName),
             readOnly: true,
             destructive: false,
             idempotent: true,
             openWorld: false
         );
         AssertGatewayAnnotations(
-            tools.Single(tool => tool.Name == McpGatewayTools.InvokeToolName),
+            tools.Single(tool => tool.Name == InvokeToolTool.ToolName),
             readOnly: false,
             destructive: true,
             idempotent: false,
@@ -62,7 +62,7 @@ public sealed class McpGatewayTests
         );
         await using McpTestClient client = await host.ConnectAsync();
 
-        CallToolResult result = await CallGatewayAsync(client, McpGatewayTools.ListToolsName);
+        CallToolResult result = await CallGatewayAsync(client, ListToolsTool.ToolName);
 
         Assert.NotEqual(true, result.IsError);
         JsonElement structured = GetStructured(result);
@@ -96,14 +96,14 @@ public sealed class McpGatewayTests
 
         CallToolResult recipesResult = await CallGatewayAsync(
             client,
-            McpGatewayTools.ListToolsName,
+            ListToolsTool.ToolName,
             new Dictionary<string, object?> { ["category"] = McpToolCategories.Recipes }
         );
         Assert.Equal(["p_delta", "p_gamma"], ItemNames(GetStructured(recipesResult)));
 
         CallToolResult emptyCategoryResult = await CallGatewayAsync(
             client,
-            McpGatewayTools.ListToolsName,
+            ListToolsTool.ToolName,
             new Dictionary<string, object?> { ["category"] = McpToolCategories.Accounts }
         );
         JsonElement emptyCategory = GetStructured(emptyCategoryResult);
@@ -112,14 +112,14 @@ public sealed class McpGatewayTests
 
         CallToolResult invalidCategory = await CallGatewayAsync(
             client,
-            McpGatewayTools.ListToolsName,
+            ListToolsTool.ToolName,
             new Dictionary<string, object?> { ["category"] = "not-a-category" }
         );
         AssertError(invalidCategory, McpToolException.ValidationErrorCode);
 
         CallToolResult pageOne = await CallGatewayAsync(
             client,
-            McpGatewayTools.ListToolsName,
+            ListToolsTool.ToolName,
             new Dictionary<string, object?> { ["limit"] = 2 }
         );
         JsonElement pageOneStructured = GetStructured(pageOne);
@@ -129,7 +129,7 @@ public sealed class McpGatewayTests
 
         CallToolResult pageTwo = await CallGatewayAsync(
             client,
-            McpGatewayTools.ListToolsName,
+            ListToolsTool.ToolName,
             new Dictionary<string, object?> { ["limit"] = 2, ["cursor"] = cursor1 }
         );
         JsonElement pageTwoStructured = GetStructured(pageTwo);
@@ -139,7 +139,7 @@ public sealed class McpGatewayTests
 
         CallToolResult pageThree = await CallGatewayAsync(
             client,
-            McpGatewayTools.ListToolsName,
+            ListToolsTool.ToolName,
             new Dictionary<string, object?> { ["limit"] = 2, ["cursor"] = cursor2 }
         );
         JsonElement pageThreeStructured = GetStructured(pageThree);
@@ -148,14 +148,14 @@ public sealed class McpGatewayTests
 
         CallToolResult changedLimit = await CallGatewayAsync(
             client,
-            McpGatewayTools.ListToolsName,
+            ListToolsTool.ToolName,
             new Dictionary<string, object?> { ["limit"] = 3, ["cursor"] = cursor1 }
         );
         Assert.Equal(["p_delta", "p_epsilon", "p_gamma"], ItemNames(GetStructured(changedLimit)));
 
         CallToolResult changedCategory = await CallGatewayAsync(
             client,
-            McpGatewayTools.ListToolsName,
+            ListToolsTool.ToolName,
             new Dictionary<string, object?>
             {
                 ["category"] = McpToolCategories.Recipes,
@@ -166,35 +166,35 @@ public sealed class McpGatewayTests
 
         CallToolResult missingBoundary = await CallGatewayAsync(
             client,
-            McpGatewayTools.ListToolsName,
+            ListToolsTool.ToolName,
             new Dictionary<string, object?> { ["limit"] = 2, ["cursor"] = "p_beta_removed" }
         );
         Assert.Equal(["p_delta", "p_epsilon"], ItemNames(GetStructured(missingBoundary)));
 
         CallToolResult emptyCursor = await CallGatewayAsync(
             client,
-            McpGatewayTools.ListToolsName,
+            ListToolsTool.ToolName,
             new Dictionary<string, object?> { ["cursor"] = " " }
         );
         AssertError(emptyCursor, McpToolException.ValidationErrorCode);
 
         CallToolResult zeroLimit = await CallGatewayAsync(
             client,
-            McpGatewayTools.ListToolsName,
+            ListToolsTool.ToolName,
             new Dictionary<string, object?> { ["limit"] = 0 }
         );
         AssertError(zeroLimit, McpToolException.ValidationErrorCode);
 
         CallToolResult overLimit = await CallGatewayAsync(
             client,
-            McpGatewayTools.ListToolsName,
+            ListToolsTool.ToolName,
             new Dictionary<string, object?> { ["limit"] = 51 }
         );
         AssertError(overLimit, McpToolException.ValidationErrorCode);
 
         CallToolResult badLimitType = await CallGatewayAsync(
             client,
-            McpGatewayTools.ListToolsName,
+            ListToolsTool.ToolName,
             new Dictionary<string, object?> { ["limit"] = "many" }
         );
         AssertError(badLimitType, McpToolException.ValidationErrorCode);
@@ -209,12 +209,12 @@ public sealed class McpGatewayTests
         );
         await using McpTestClient readClient = await readHost.ConnectAsync();
 
-        CallToolResult readList = await CallGatewayAsync(readClient, McpGatewayTools.ListToolsName);
+        CallToolResult readList = await CallGatewayAsync(readClient, ListToolsTool.ToolName);
         Assert.Equal(["book_read"], ItemNames(GetStructured(readList)));
 
         CallToolResult readSuccess = await CallGatewayAsync(
             readClient,
-            McpGatewayTools.InvokeToolName,
+            InvokeToolTool.ToolName,
             new Dictionary<string, object?>
             {
                 ["name"] = "book_read",
@@ -226,7 +226,7 @@ public sealed class McpGatewayTests
 
         CallToolResult hiddenGet = await CallGatewayAsync(
             readClient,
-            McpGatewayTools.GetToolName,
+            GetToolTool.ToolName,
             new Dictionary<string, object?> { ["name"] = "book_read_secret" }
         );
         AssertError(hiddenGet, McpToolException.UnknownToolCode);
@@ -236,7 +236,7 @@ public sealed class McpGatewayTests
 
         CallToolResult hiddenInvoke = await CallGatewayAsync(
             readClient,
-            McpGatewayTools.InvokeToolName,
+            InvokeToolTool.ToolName,
             new Dictionary<string, object?>
             {
                 ["name"] = "book_read_secret",
@@ -247,7 +247,7 @@ public sealed class McpGatewayTests
 
         CallToolResult missingGet = await CallGatewayAsync(
             readClient,
-            McpGatewayTools.GetToolName,
+            GetToolTool.ToolName,
             new Dictionary<string, object?> { ["name"] = "book_read_secre" }
         );
         AssertError(missingGet, McpToolException.UnknownToolCode);
@@ -255,7 +255,7 @@ public sealed class McpGatewayTests
 
         CallToolResult missingInvoke = await CallGatewayAsync(
             readClient,
-            McpGatewayTools.InvokeToolName,
+            InvokeToolTool.ToolName,
             new Dictionary<string, object?>
             {
                 ["name"] = "book_read_secre",
@@ -272,7 +272,7 @@ public sealed class McpGatewayTests
 
         CallToolResult writeList = await CallGatewayAsync(
             writeClient,
-            McpGatewayTools.ListToolsName
+            ListToolsTool.ToolName
         );
         Assert.Equal(
             ["book_dual", "book_read", "book_read_secret", "book_write"],
@@ -281,7 +281,7 @@ public sealed class McpGatewayTests
 
         CallToolResult writeSuccess = await CallGatewayAsync(
             writeClient,
-            McpGatewayTools.InvokeToolName,
+            InvokeToolTool.ToolName,
             new Dictionary<string, object?>
             {
                 ["name"] = "book_write",
@@ -293,7 +293,7 @@ public sealed class McpGatewayTests
 
         CallToolResult dualSuccess = await CallGatewayAsync(
             writeClient,
-            McpGatewayTools.InvokeToolName,
+            InvokeToolTool.ToolName,
             new Dictionary<string, object?>
             {
                 ["name"] = "book_dual",
@@ -317,7 +317,7 @@ public sealed class McpGatewayTests
 
         CallToolResult result = await CallGatewayAsync(
             client,
-            McpGatewayTools.GetToolName,
+            GetToolTool.ToolName,
             new Dictionary<string, object?> { ["name"] = "error_target" }
         );
 
@@ -352,9 +352,9 @@ public sealed class McpGatewayTests
         string[] gatewayNames = [.. catalog.GatewayTools.Select(tool => tool.ProtocolTool.Name)];
         Assert.Equal(
             [
-                McpGatewayTools.GetToolName,
-                McpGatewayTools.InvokeToolName,
-                McpGatewayTools.ListToolsName,
+                GetToolTool.ToolName,
+                InvokeToolTool.ToolName,
+                ListToolsTool.ToolName,
             ],
             gatewayNames
         );
@@ -365,23 +365,23 @@ public sealed class McpGatewayTests
 
         CallToolResult getResult = await CallGatewayAsync(
             client,
-            McpGatewayTools.GetToolName,
-            new Dictionary<string, object?> { ["name"] = McpGatewayTools.ListToolsName }
+            GetToolTool.ToolName,
+            new Dictionary<string, object?> { ["name"] = ListToolsTool.ToolName }
         );
         AssertError(getResult, McpToolException.UnknownToolCode);
 
         CallToolResult invokeResult = await CallGatewayAsync(
             client,
-            McpGatewayTools.InvokeToolName,
+            InvokeToolTool.ToolName,
             new Dictionary<string, object?>
             {
-                ["name"] = McpGatewayTools.ListToolsName,
+                ["name"] = ListToolsTool.ToolName,
                 ["arguments"] = new Dictionary<string, object?>(),
             }
         );
         AssertError(invokeResult, McpToolException.UnknownToolCode);
 
-        CallToolResult listResult = await CallGatewayAsync(client, McpGatewayTools.ListToolsName);
+        CallToolResult listResult = await CallGatewayAsync(client, ListToolsTool.ToolName);
         Assert.DoesNotContain(ItemNames(GetStructured(listResult)), gatewayNames.Contains);
     }
 
@@ -493,7 +493,7 @@ public sealed class McpGatewayTests
 
         CallToolResult outerUnknownArgument = await CallGatewayAsync(
             client,
-            McpGatewayTools.InvokeToolName,
+            InvokeToolTool.ToolName,
             new Dictionary<string, object?>
             {
                 ["name"] = "validate_target",
@@ -567,13 +567,15 @@ public sealed class McpGatewayTests
     [InlineData(typeof(DuplicateToolNamesTools), "Duplicate")]
     [InlineData(typeof(GatewayCollisionTools), "collides")]
     [InlineData(typeof(UnknownCategoryTools), "category")]
-    public async Task StartupValidation_RejectsInvalidRegisteredTools(
+    public async Task CatalogValidation_RejectsInvalidRegisteredTools(
         Type toolType,
         string expectedMessageFragment
     )
     {
-        Exception exception = await Assert.ThrowsAnyAsync<Exception>(() =>
-            StartHostWithToolTypeAsync(toolType)
+        await using McpTestHost host = await StartHostWithToolTypeAsync(toolType);
+
+        Exception exception = Assert.ThrowsAny<Exception>(() =>
+            host.Services.GetRequiredService<McpToolCatalog>()
         );
 
         Assert.Contains(
@@ -637,7 +639,7 @@ public sealed class McpGatewayTests
     ) =>
         CallGatewayAsync(
             client,
-            McpGatewayTools.InvokeToolName,
+            InvokeToolTool.ToolName,
             new Dictionary<string, object?>
             {
                 ["name"] = targetName,

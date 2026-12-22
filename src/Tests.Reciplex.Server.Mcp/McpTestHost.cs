@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -69,7 +70,8 @@ internal sealed class McpTestClient : IAsyncDisposable
 
 internal sealed class McpTestHost : IAsyncDisposable
 {
-    private const string AuthenticationScheme = "Test";
+    private const string CookieAuthenticationScheme = "Cookies";
+    private const string PolicyScheme = "ReciplexPolicy";
     private readonly WebApplication _app;
 
     private McpTestHost(WebApplication app, HttpClient client)
@@ -96,13 +98,39 @@ internal sealed class McpTestHost : IAsyncDisposable
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton<McpTestMarkerService>();
         builder
-            .Services.AddAuthentication(AuthenticationScheme)
+            .Services.AddAuthentication(options =>
+            {
+                options.DefaultScheme = PolicyScheme;
+                options.DefaultChallengeScheme = PolicyScheme;
+                options.DefaultForbidScheme = PolicyScheme;
+            })
             .AddScheme<TestAuthenticationOptions, TestAuthenticationHandler>(
-                AuthenticationScheme,
+                JwtBearerDefaults.AuthenticationScheme,
                 options =>
                 {
+                    options.AuthenticationSource = TestAuthenticationSource.Bearer;
                     options.Scopes = scopes ?? [];
                     options.Subject = subject;
+                }
+            )
+            .AddScheme<TestAuthenticationOptions, TestAuthenticationHandler>(
+                CookieAuthenticationScheme,
+                options =>
+                {
+                    options.AuthenticationSource = TestAuthenticationSource.Cookie;
+                    options.Scopes = scopes ?? [];
+                    options.Subject = subject;
+                }
+            )
+            .AddPolicyScheme(
+                PolicyScheme,
+                PolicyScheme,
+                options =>
+                {
+                    options.ForwardDefaultSelector = context =>
+                        context.Request.Headers.ContainsKey("Authorization")
+                            ? JwtBearerDefaults.AuthenticationScheme
+                            : CookieAuthenticationScheme;
                 }
             );
         IMcpServerBuilder mcp = builder.Services.AddReciplexMcp();
@@ -140,8 +168,16 @@ internal sealed class McpTestHost : IAsyncDisposable
         await _app.DisposeAsync();
     }
 
+    private enum TestAuthenticationSource
+    {
+        Bearer,
+        Cookie,
+    }
+
     private sealed class TestAuthenticationOptions : AuthenticationSchemeOptions
     {
+        public TestAuthenticationSource AuthenticationSource { get; set; }
+
         public string[] Scopes { get; set; } = [];
 
         public string Subject { get; set; } = "test-subject";
@@ -155,7 +191,17 @@ internal sealed class McpTestHost : IAsyncDisposable
     {
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
-            if (!Request.Headers.ContainsKey("Authorization"))
+            bool hasCredentials = Options.AuthenticationSource switch
+            {
+                TestAuthenticationSource.Bearer => Request
+                    .Headers.Authorization.ToString()
+                    .StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase),
+                TestAuthenticationSource.Cookie => Request
+                    .Headers.Cookie.ToString()
+                    .Contains("test-session=", StringComparison.Ordinal),
+                _ => false,
+            };
+            if (!hasCredentials)
             {
                 return Task.FromResult(AuthenticateResult.NoResult());
             }

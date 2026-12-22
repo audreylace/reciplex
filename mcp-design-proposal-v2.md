@@ -69,7 +69,7 @@ time; `2.5.0` was current when this plan was written and supports `net11.0`):
 | Tool registration, input/output schema generation, argument binding, JSON conversion | SDK |
 | `content` text block + `structuredContent` generation, `CallToolResult` / `IsError` | SDK |
 | DI scopes, `ClaimsPrincipal` injection, request cancellation | SDK |
-| Tool metadata: category, summary, keywords | Reciplex `[McpToolMetadata]` |
+| Tool metadata: category | Reciplex `[McpToolCategory]` |
 | Declarative per-tool scope authorization (`[RequireMcpScope]`) | Reciplex attribute + ASP.NET Core authorization filters |
 | Progressive disclosure / gateway exposure | Reciplex filter + gateway tools |
 | Visibility filtering and out-of-scope = unknown semantics | Reciplex `McpToolCatalogAccess` |
@@ -228,10 +228,7 @@ public sealed class BookTools(IRecipeBooksService books)
         OpenWorld = false,
         UseStructuredContent = true)]
     [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolMetadata(
-        Category = McpToolCategories.Books,
-        Summary = "Read a recipe book's details, permissions, sharing state, and version.",
-        Keywords = ["book", "details", "permissions"])]
+    [McpToolCategory(Category = McpToolCategories.Books)]
     [Description("Read a recipe book's details, permissions, sharing state, and version.")]
     public async Task<BookResponse> GetBook(
         [Description("Opaque book key.")] GetBookInput input,
@@ -264,8 +261,8 @@ Rules:
   normalized scope claims using the same claim-extraction helper as
   `HttpContextExtensions` in `Reciplex.Server.AccessControl`. No hand-written scope check
   in tools and no named-policy boilerplate per tool.
-- `[McpToolMetadata]` (or an equally small startup metadata registry) supplies only the
-  business fields the SDK does not model: category, summary, keywords. Startup validation
+- `[McpToolCategory]` (or an equally small startup metadata registry) supplies only the
+  business field the SDK does not model: category. Startup validation
   checks unique valid tool names, known categories/scopes (including scopes found in
   `[RequireMcpScope]` metadata), every workflow tool has a scope attribute, no gateway
   name collisions, and that every registered workflow tool has metadata.
@@ -364,12 +361,12 @@ The SDK owns tool listing/calling; our hooks decide **which SDK tools are expose
 ### Catalog
 
 `WorkflowToolCatalog` is built at startup from the SDK-created `McpServerTool` instances
-(same instances passed to `.WithTools(...)`) plus their `[McpToolMetadata]` and
+(same instances passed to `.WithTools(...)`) plus their `[McpToolCategory]` and
 `[RequireMcpScope]` metadata. It stores:
 
 - `McpServerTool` (whose `ProtocolTool` already contains SDK-generated `name`, `title`,
   `description`, `inputSchema`, `outputSchema`, `annotations`)
-- category, summary, keywords
+- category
 - the tool's `IAuthorizationRequirement` list extracted from `[RequireMcpScope]`
 
 The catalog is immutable and is the source for both discovery responses and invocation
@@ -521,7 +518,7 @@ custom protocol code to work around an SDK gap without re-evaluating the gap.
 
 ### Phase 2 — Catalog, gateway tools, exposure, security
 
-- Define `[McpToolMetadata]` + `[RequireMcpScope]` + startup validation.
+- Define `[McpToolCategory]` + `[RequireMcpScope]` + startup validation.
 - Implement `WorkflowToolCatalog`, `McpToolCatalogAccess` (using
   `IAuthorizationService` over the attribute requirements), `McpToolExecutionGuard`.
 - Register workflow tools as SDK tools (start with a small set), implement the four

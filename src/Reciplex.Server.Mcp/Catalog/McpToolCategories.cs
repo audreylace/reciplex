@@ -5,10 +5,29 @@ namespace Reciplex.Server.Mcp.Catalog;
 /// </summary>
 public static class McpToolCategories
 {
+    /// <summary>
+    /// The known category name for account tools.
+    /// </summary>
     public const string Accounts = "accounts";
+
+    /// <summary>
+    /// The known category name for book tools.
+    /// </summary>
     public const string Books = "books";
+
+    /// <summary>
+    /// The known category name for recipe tools.
+    /// </summary>
     public const string Recipes = "recipes";
+
+    /// <summary>
+    /// The known category name for discovery tools.
+    /// </summary>
     public const string Discovery = "discovery";
+
+    /// <summary>
+    /// The known category name for sharing tools.
+    /// </summary>
     public const string Sharing = "sharing";
 
     /// <summary>

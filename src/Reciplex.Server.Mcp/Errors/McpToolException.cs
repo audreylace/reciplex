@@ -5,15 +5,35 @@ namespace Reciplex.Server.Mcp.Errors;
 /// <summary>
 /// Represents a tool failure that should be returned as an error tool result.
 /// </summary>
+/// <param name="code">the stable error code</param>
+/// <param name="message">the human-readable error message</param>
+/// <param name="details">optional structured error details</param>
 public sealed class McpToolException(string code, string message, JsonObject? details = null)
     : Exception(message)
 {
+    /// <summary>
+    /// The error code for validation failures.
+    /// </summary>
     public const string ValidationErrorCode = "validation_error";
+
+    /// <summary>
+    /// The error code for unknown-tool failures.
+    /// </summary>
     public const string UnknownToolCode = "unknown_tool";
+
+    /// <summary>
+    /// The error code for internal failures.
+    /// </summary>
     public const string InternalErrorCode = "internal_error";
 
+    /// <summary>
+    /// The stable error code.
+    /// </summary>
     public string Code { get; } = code;
 
+    /// <summary>
+    /// Optional structured error details.
+    /// </summary>
     public JsonObject? Details { get; } = details;
 
     /// <summary>

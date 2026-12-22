@@ -8,7 +8,7 @@ namespace Reciplex.Server.Mcp.Catalog;
 /// </summary>
 /// <param name="Tool">the SDK tool instance</param>
 /// <param name="Metadata">the Reciplex catalog metadata</param>
-public sealed record McpToolEntry(McpServerTool Tool, McpToolMetadataAttribute Metadata)
+public sealed record McpToolEntry(McpServerTool Tool, McpToolCategoryAttribute Metadata)
 {
     /// <summary>
     /// The SDK protocol descriptor.

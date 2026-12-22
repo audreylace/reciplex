@@ -94,7 +94,8 @@ PocketID: run `testing/pocketid/register-app.sh` (creates the client and user), 
 
 - Match the surrounding file: comment density, XML docs, naming, blank lines, and error handling. Don't add comments that restate the code; a file with no inline comments should stay that way.
 - Keep diffs minimal. Don't reformat, reorder, or refactor unrelated code.
-- Prefer patterns already present in the file or feature (e.g. `ExecuteUpdateAsync`, `Environment.Exit(-1)`, `sealed record class`) over new abstractions, helpers, or interface members.
+- Prefer patterns already present in the file or feature (e.g. `ExecuteUpdateAsync`, `Environment.Exit(-1)`, classes with `init` properties) over new abstractions, helpers, or interface members.
+- Don't abuse records: use classes with `required`/`init` properties for DTOs, JSON/API responses, and entities. Reserve records for small immutable value objects or discriminated result types where value semantics are actually wanted.
 - Don't add defensive branches for states the app can't reach; follow how neighbors resolve services and handle errors.
 - Check formatting/build, then summarize in a few lines — no walkthrough of every edit.
 

@@ -5,11 +5,18 @@ namespace Reciplex.Server.Mcp.Gateway;
 /// <summary>
 /// Paginated list of workflow tool summaries.
 /// </summary>
-/// <param name="items">the page items</param>
-/// <param name="nextCursor">the next page cursor, omitted on the last page</param>
-public sealed record ToolListPage(
-    [property: JsonPropertyName("items")] IReadOnlyList<ToolSummary> Items,
-    [property: JsonPropertyName("nextCursor")]
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        string? NextCursor
-);
+public sealed class ToolListPage
+{
+    /// <summary>
+    /// the page items
+    /// </summary>
+    [JsonPropertyName("items")]
+    public required IReadOnlyList<ToolSummary> Items { get; init; }
+
+    /// <summary>
+    /// the next page cursor, omitted on the last page
+    /// </summary>
+    [JsonPropertyName("nextCursor")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NextCursor { get; init; }
+}
