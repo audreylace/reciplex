@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace Reciplex.Server.Host.Models;
+namespace Reciplex.Server.AccessControl.Metadata;
 
 /// <summary>
 /// OAuth 2.0 protected resource metadata response

@@ -1,4 +1,4 @@
-namespace Reciplex.Server.Host.AccessControl;
+namespace Reciplex.Server.AccessControl.Authentication;
 
 /// <summary>
 /// Mutates outbound requests to OIDC server targeting a different server

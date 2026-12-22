@@ -1,6 +1,6 @@
 using System.Net.Http.Metrics;
 
-namespace Reciplex.Server.Host.Metrics;
+namespace Reciplex.Server.Abstractions.Metrics;
 
 /// <summary>
 /// Labels http client with `reciplex_http.client_name` set to <paramref name="clientName"/>

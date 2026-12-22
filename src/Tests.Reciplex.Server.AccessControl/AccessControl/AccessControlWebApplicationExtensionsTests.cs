@@ -9,10 +9,11 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using Reciplex.Server.Host.AccessControl;
-using Reciplex.Server.Host.Options;
+using Reciplex.Server.AccessControl;
+using Reciplex.Server.AccessControl.Authentication;
+using Reciplex.Server.AccessControl.Options;
 
-namespace Tests.Reciplex.Server.Host.AccessControl;
+namespace Tests.Reciplex.Server.AccessControl.AccessControl;
 
 public sealed class AccessControlWebApplicationExtensionsTests
 {

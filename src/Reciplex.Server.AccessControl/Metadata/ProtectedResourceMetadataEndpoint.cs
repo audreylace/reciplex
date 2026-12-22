@@ -1,13 +1,14 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
-using Reciplex.Server.Host.Models;
-using Reciplex.Server.Host.Options;
+using Reciplex.Server.AccessControl.Options;
 
-namespace Reciplex.Server.Host.AccessControl;
+namespace Reciplex.Server.AccessControl.Metadata;
 
 /// <summary>
 /// Maps the OAuth 2.0 protected resource metadata endpoint.
 /// </summary>
-internal static class ProtectedResourceMetadataEndpoint
+public static class ProtectedResourceMetadataEndpoint
 {
     internal const string Path = "/.well-known/oauth-protected-resource";
 

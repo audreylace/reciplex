@@ -1,8 +1,9 @@
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace Reciplex.Server.Host.AccessControl;
+namespace Reciplex.Server.AccessControl.Authentication;
 
 /// <summary>
 /// Challenge handler for any routes requiring authentication. Returns 401 error.

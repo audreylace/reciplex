@@ -1,9 +1,9 @@
-namespace Reciplex.Server.Host.AccessControl;
+namespace Reciplex.Server.AccessControl.Authorization;
 
 /// <summary>
 /// Result of checking a request's authentication, scopes, and account access.
 /// </summary>
-internal enum RequestAccessResult
+public enum RequestAccessResult
 {
     /// <summary>
     /// The request is authenticated, has all required scopes, and may access the target.

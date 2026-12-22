@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Mvc.Filters;
 
-namespace Reciplex.Server.Host.AccessControl;
+namespace Reciplex.Server.AccessControl.Antiforgery;
 
 /// <summary>
 /// Validates anti-forgery tokens for cookie-authenticated requests while allowing

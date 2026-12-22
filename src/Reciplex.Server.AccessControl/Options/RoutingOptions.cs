@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace Reciplex.Server.Host.Options;
+namespace Reciplex.Server.AccessControl.Options;
 
 /// <summary>
 /// Settings for routing

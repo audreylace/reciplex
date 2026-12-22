@@ -3,11 +3,12 @@ using System.Security.Claims;
 using FakeItEasy;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Reciplex.Server.AccessControl;
+using Reciplex.Server.AccessControl.Authorization;
 using Reciplex.Server.Database.Results;
 using Reciplex.Server.Database.UsersDomain;
-using Reciplex.Server.Host.AccessControl;
 
-namespace Tests.Reciplex.Server.Host.AccessControl;
+namespace Tests.Reciplex.Server.AccessControl.AccessControl;
 
 public sealed class HttpContextExtensionsTests
 {

@@ -2,9 +2,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Reciplex.Server.Abstractions.StringIdProvider;
+using Reciplex.Server.AccessControl;
+using Reciplex.Server.AccessControl.Authorization;
 using Reciplex.Server.Database.Results;
 using Reciplex.Server.Database.SearchIndexDomain;
-using Reciplex.Server.Host.AccessControl;
 using Reciplex.Server.Host.Models;
 using Reciplex.Server.SearchExporter;
 

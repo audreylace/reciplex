@@ -1,4 +1,4 @@
-namespace Reciplex.Server.Host.Options;
+namespace Reciplex.Server.AccessControl.Options;
 
 /// <summary>
 /// JWT bearer authentication settings for the application

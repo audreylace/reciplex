@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Options;
 
-namespace Reciplex.Server.Host.Options;
+namespace Reciplex.Server.AccessControl.Options;
 
 /// <summary>
 /// Validates <see cref="ReciplexOpenIdConnectOptions"/> when OIDC is enabled.

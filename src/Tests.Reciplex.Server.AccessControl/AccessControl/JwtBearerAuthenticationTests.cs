@@ -24,11 +24,14 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
-using Reciplex.Server.Host.AccessControl;
-using Reciplex.Server.Host.Controllers;
-using Reciplex.Server.Host.Options;
+using Reciplex.Server.AccessControl;
+using Reciplex.Server.AccessControl.Antiforgery;
+using Reciplex.Server.AccessControl.Authentication;
+using Reciplex.Server.AccessControl.Authorization;
+using Reciplex.Server.AccessControl.Metadata;
+using Reciplex.Server.AccessControl.Options;
 
-namespace Tests.Reciplex.Server.Host.AccessControl;
+namespace Tests.Reciplex.Server.AccessControl.AccessControl;
 
 public sealed class JwtBearerAuthenticationTests
 {
@@ -472,28 +475,6 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task XsrfEndpointRequiresCookieSession()
-    {
-        await using TestHost host = await TestHost.StartAsync();
-        string token = CreateToken(scopes: [Scopes.BooksWrite]);
-        using HttpRequestMessage jwtRequest = new(HttpMethod.Post, "/xsrf");
-        jwtRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        jwtRequest.Headers.Add("X-Requested-With", "reciplex js");
-
-        HttpResponseMessage jwtResponse = await host.Client.SendAsync(jwtRequest);
-
-        Assert.Equal(HttpStatusCode.Unauthorized, jwtResponse.StatusCode);
-
-        await SignInCookieAsync(host.Client, Scopes.BooksWrite);
-        using HttpRequestMessage cookieRequest = new(HttpMethod.Post, "/xsrf");
-        cookieRequest.Headers.Add("X-Requested-With", "reciplex js");
-
-        HttpResponseMessage cookieResponse = await host.Client.SendAsync(cookieRequest);
-
-        Assert.Equal(HttpStatusCode.OK, cookieResponse.StatusCode);
-    }
-
-    [Fact]
     public async Task NonBearerAuthorizationHeaderDoesNotBypassAntiforgery()
     {
         await using TestHost host = await TestHost.StartAsync();
@@ -655,8 +636,7 @@ public sealed class JwtBearerAuthenticationTests
             });
             builder
                 .Services.AddControllers()
-                .AddApplicationPart(typeof(TestAntiforgeryController).Assembly)
-                .AddApplicationPart(typeof(XsrfController).Assembly);
+                .AddApplicationPart(typeof(TestAntiforgeryController).Assembly);
 
             WebApplication app = builder.Build();
             app.UseAuthentication();

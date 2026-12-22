@@ -1,9 +1,11 @@
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.Extensions.DependencyInjection;
 
-namespace Reciplex.Server.Host.AccessControl;
+namespace Reciplex.Server.AccessControl.Antiforgery;
 
 internal sealed class ValidateAntiforgeryTokenUnlessJwtFilter : IAsyncAuthorizationFilter
 {

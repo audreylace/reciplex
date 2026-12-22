@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace Reciplex.Server.Host.Options;
+namespace Reciplex.Server.AccessControl.Options;
 
 /// <summary>
 /// Secrets for communicating with the OIDC server. This should be stored in a secrets vault and passed to the application.

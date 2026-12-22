@@ -4,13 +4,19 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
-using Reciplex.Server.Host.Metrics;
-using Reciplex.Server.Host.Options;
+using Reciplex.Server.Abstractions.Metrics;
+using Reciplex.Server.AccessControl.Authorization;
+using Reciplex.Server.AccessControl.Metadata;
+using Reciplex.Server.AccessControl.Options;
 
-namespace Reciplex.Server.Host.AccessControl;
+namespace Reciplex.Server.AccessControl.Authentication;
 
 /// <summary>
 /// <see cref="WebApplication"/> extensions for configuring authentication and authorization services in the pipeline

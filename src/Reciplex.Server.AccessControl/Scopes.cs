@@ -1,4 +1,4 @@
-namespace Reciplex.Server.Host.AccessControl;
+namespace Reciplex.Server.AccessControl;
 
 /// <summary>
 /// Normalized OAuth scope names required by Reciplex.

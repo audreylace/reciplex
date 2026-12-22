@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Options;
-using Reciplex.Server.Host.Options;
+using Reciplex.Server.AccessControl.Options;
 
-namespace Tests.Reciplex.Server.Host.Options;
+namespace Tests.Reciplex.Server.AccessControl.Options;
 
 public sealed class ReciplexJwtOptionsValidatorTests
 {

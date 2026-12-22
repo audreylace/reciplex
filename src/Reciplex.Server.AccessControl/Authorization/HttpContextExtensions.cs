@@ -1,15 +1,17 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Reciplex.Server.Database.Results;
 using Reciplex.Server.Database.UsersDomain;
 
-namespace Reciplex.Server.Host.AccessControl;
+namespace Reciplex.Server.AccessControl.Authorization;
 
 /// <summary>
 /// Static extension methods on <see cref="HttpContext"/> for working with
 /// authentication and authorization.
 /// </summary>
-static class HttpContextExtensions
+public static class HttpContextExtensions
 {
     internal const string RequiredScopesItemKey = "Reciplex.RequiredScopes";
 
