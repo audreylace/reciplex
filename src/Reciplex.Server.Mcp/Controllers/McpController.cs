@@ -160,7 +160,11 @@ public class McpController(IEnumerable<IMcpCommandHandler> commandHandlers) : Co
                 );
             }
 
-            JsonRpcResponse response = await handler.HandleAsync(request, cancellationToken);
+            JsonRpcResponse response = await handler.HandleAsync(
+                request,
+                HttpContext,
+                cancellationToken
+            );
             return response switch
             {
                 JsonRpcResultResponse resultResponse => TypedResults.Json(resultResponse),

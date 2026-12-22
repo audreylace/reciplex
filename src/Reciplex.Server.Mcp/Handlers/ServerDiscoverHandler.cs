@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using Reciplex.Server.Mcp.Models;
 
 namespace Reciplex.Server.Mcp.Handlers;
@@ -13,6 +14,7 @@ public sealed class ServerDiscoverHandler : IMcpCommandHandler
     /// <inheritdoc />
     public Task<JsonRpcResponse> HandleAsync(
         JsonRpcRequest request,
+        HttpContext httpContext,
         CancellationToken cancellationToken
     )
     {

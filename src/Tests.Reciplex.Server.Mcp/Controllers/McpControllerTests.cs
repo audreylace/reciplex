@@ -256,7 +256,9 @@ public sealed class McpControllerTests
         IResult result = (await controller.Post(CancellationToken.None)).Result;
 
         AssertStatusCode(result, StatusCodes.Status202Accepted);
-        A.CallTo(() => handler.HandleAsync(A<JsonRpcRequest>._, A<CancellationToken>._))
+        A.CallTo(() =>
+                handler.HandleAsync(A<JsonRpcRequest>._, A<HttpContext>._, A<CancellationToken>._)
+            )
             .MustNotHaveHappened();
     }
 
@@ -306,12 +308,16 @@ public sealed class McpControllerTests
         IMcpCommandHandler handler = A.Fake<IMcpCommandHandler>();
         A.CallTo(() => handler.Method).Returns(McpMethods.ToolsList);
         JsonRpcRequest? capturedRequest = null;
+        HttpContext? capturedHttpContext = null;
         CancellationToken capturedToken = default;
-        A.CallTo(() => handler.HandleAsync(A<JsonRpcRequest>._, A<CancellationToken>._))
+        A.CallTo(() =>
+                handler.HandleAsync(A<JsonRpcRequest>._, A<HttpContext>._, A<CancellationToken>._)
+            )
             .ReturnsLazily(
-                (JsonRpcRequest request, CancellationToken token) =>
+                (JsonRpcRequest request, HttpContext httpContext, CancellationToken token) =>
                 {
                     capturedRequest = request;
+                    capturedHttpContext = httpContext;
                     capturedToken = token;
                     return Task.FromResult(expectedResponse);
                 }
@@ -339,11 +345,20 @@ public sealed class McpControllerTests
         Assert.Equal(ProtocolVersion, capturedRequest.ProtocolVersion);
         Assert.Equal("next-page", capturedRequest.Params!.Value.GetProperty("cursor").GetString());
         Assert.Equal(JsonValueKind.Object, capturedRequest.ClientCapabilities.ValueKind);
+        Assert.Same(controller.HttpContext, capturedHttpContext);
         Assert.Equal(cancellationTokenSource.Token, capturedToken);
 
-        A.CallTo(() => otherHandler.HandleAsync(A<JsonRpcRequest>._, A<CancellationToken>._))
+        A.CallTo(() =>
+                otherHandler.HandleAsync(
+                    A<JsonRpcRequest>._,
+                    A<HttpContext>._,
+                    A<CancellationToken>._
+                )
+            )
             .MustNotHaveHappened();
-        A.CallTo(() => handler.HandleAsync(A<JsonRpcRequest>._, A<CancellationToken>._))
+        A.CallTo(() =>
+                handler.HandleAsync(A<JsonRpcRequest>._, A<HttpContext>._, A<CancellationToken>._)
+            )
             .MustHaveHappenedOnceExactly();
     }
 
