@@ -3,24 +3,18 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using ModelContextProtocol;
 using ModelContextProtocol.Client;
-using ModelContextProtocol.Server;
+using ModelContextProtocol.Protocol;
 using Reciplex.Server.AccessControl;
 using Reciplex.Server.Mcp;
 using Reciplex.Server.Mcp.Authorization;
+using Reciplex.Server.Mcp.Gateway;
 
 namespace Tests.Reciplex.Server.Mcp;
 
@@ -32,9 +26,9 @@ public sealed class McpEndpointHttpTests
     private const string NameHeader = "Mcp-Name";
 
     [Fact]
-    public async Task Post_ToolsList_ReturnsEmptyToolList()
+    public async Task Post_ToolsList_ReturnsGatewayToolList()
     {
-        await using TestHost host = await TestHost.StartAsync();
+        await using McpTestHost host = await McpTestHost.StartAsync();
         using HttpRequestMessage request = CreateRequest(RequestBody("tools/list"), "tools/list");
 
         HttpResponseMessage response = await host.Client.SendAsync(request);
@@ -43,13 +37,25 @@ public sealed class McpEndpointHttpTests
         JsonElement json = await ReadJsonRpcAsync(response);
         Assert.Equal("2.0", json.GetProperty("jsonrpc").GetString());
         Assert.Equal(1, json.GetProperty("id").GetInt32());
-        Assert.Empty(json.GetProperty("result").GetProperty("tools").EnumerateArray());
+        string[] names = json.GetProperty("result")
+            .GetProperty("tools")
+            .EnumerateArray()
+            .Select(tool => tool.GetProperty("name").GetString()!)
+            .ToArray();
+        Assert.Equal(
+            [
+                McpGatewayTools.GetToolName,
+                McpGatewayTools.InvokeToolName,
+                McpGatewayTools.ListToolsName,
+            ],
+            names
+        );
     }
 
     [Fact]
     public async Task Post_ServerDiscover_ReturnsSupportedVersionAndToolsCapability()
     {
-        await using TestHost host = await TestHost.StartAsync();
+        await using McpTestHost host = await McpTestHost.StartAsync();
         using HttpRequestMessage request = CreateRequest(
             RequestBody("server/discover"),
             "server/discover"
@@ -69,7 +75,7 @@ public sealed class McpEndpointHttpTests
     [Fact]
     public async Task Post_WithoutAuthentication_ReturnsUnauthorized()
     {
-        await using TestHost host = await TestHost.StartAsync();
+        await using McpTestHost host = await McpTestHost.StartAsync();
         using HttpRequestMessage request = CreateRequest(RequestBody("tools/list"), "tools/list");
         request.Headers.Authorization = null;
 
@@ -81,7 +87,7 @@ public sealed class McpEndpointHttpTests
     [Fact]
     public async Task Post_NonJsonContentType_ReturnsUnsupportedMediaType()
     {
-        await using TestHost host = await TestHost.StartAsync();
+        await using McpTestHost host = await McpTestHost.StartAsync();
         using HttpRequestMessage request = CreateRequest(RequestBody("tools/list"), "tools/list");
         request.Content!.Headers.ContentType = new MediaTypeHeaderValue("text/plain");
 
@@ -93,7 +99,7 @@ public sealed class McpEndpointHttpTests
     [Fact]
     public async Task Post_NonJsonAcceptHeader_ReturnsNotAcceptable()
     {
-        await using TestHost host = await TestHost.StartAsync();
+        await using McpTestHost host = await McpTestHost.StartAsync();
         using HttpRequestMessage request = CreateRequest(RequestBody("tools/list"), "tools/list");
         request.Headers.Accept.Clear();
         request.Headers.Accept.ParseAdd("text/plain");
@@ -106,7 +112,7 @@ public sealed class McpEndpointHttpTests
     [Fact]
     public async Task Post_MismatchedOrigin_ReturnsForbidden()
     {
-        await using TestHost host = await TestHost.StartAsync();
+        await using McpTestHost host = await McpTestHost.StartAsync();
         using HttpRequestMessage request = CreateRequest(RequestBody("tools/list"), "tools/list");
         request.Headers.TryAddWithoutValidation("Origin", "https://evil.example");
 
@@ -118,7 +124,7 @@ public sealed class McpEndpointHttpTests
     [Fact]
     public async Task Post_MatchingOrigin_ReturnsJsonRpcResult()
     {
-        await using TestHost host = await TestHost.StartAsync();
+        await using McpTestHost host = await McpTestHost.StartAsync();
         using HttpRequestMessage request = CreateRequest(RequestBody("tools/list"), "tools/list");
         request.Headers.TryAddWithoutValidation(
             "Origin",
@@ -133,7 +139,7 @@ public sealed class McpEndpointHttpTests
     [Fact]
     public async Task Post_MismatchedMethodHeader_ReturnsHeaderMismatchError()
     {
-        await using TestHost host = await TestHost.StartAsync();
+        await using McpTestHost host = await McpTestHost.StartAsync();
         using HttpRequestMessage request = CreateRequest(
             RequestBody("tools/list"),
             "tools/list",
@@ -150,7 +156,7 @@ public sealed class McpEndpointHttpTests
     [Fact]
     public async Task Post_ToolsCallWithMatchingNameHeader_ReturnsUnknownToolError()
     {
-        await using TestHost host = await TestHost.StartAsync();
+        await using McpTestHost host = await McpTestHost.StartAsync();
         using HttpRequestMessage request = CreateRequest(
             RequestBody(
                 "tools/call",
@@ -171,7 +177,7 @@ public sealed class McpEndpointHttpTests
     [Fact]
     public async Task Post_InitializeMethod_ReturnsNotFound()
     {
-        await using TestHost host = await TestHost.StartAsync();
+        await using McpTestHost host = await McpTestHost.StartAsync();
         using HttpRequestMessage request = CreateRequest(RequestBody("initialize"), "initialize");
 
         HttpResponseMessage response = await host.Client.SendAsync(request);
@@ -184,7 +190,7 @@ public sealed class McpEndpointHttpTests
     [Fact]
     public async Task Post_CancelledNotification_ReturnsAccepted()
     {
-        await using TestHost host = await TestHost.StartAsync();
+        await using McpTestHost host = await McpTestHost.StartAsync();
         using HttpRequestMessage request = CreateRequest(
             RequestBody(
                 "notifications/cancelled",
@@ -201,35 +207,29 @@ public sealed class McpEndpointHttpTests
     }
 
     [Fact]
-    public async Task McpClient_CanDiscoverAndListTools()
+    public async Task McpClient_CanDiscoverAndListGatewayTools()
     {
-        await using TestHost host = await TestHost.StartAsync();
-        using HttpClient httpClient = new() { BaseAddress = host.Client.BaseAddress };
-        httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
-            "Bearer",
-            "test-token"
-        );
-        HttpClientTransport transport = new(
-            new HttpClientTransportOptions
-            {
-                Endpoint = new Uri(host.Client.BaseAddress!, McpEndpointExtensions.Path),
-                TransportMode = HttpTransportMode.StreamableHttp,
-                EnableStandaloneGetStream = false,
-            },
-            httpClient
-        );
+        await using McpTestHost host = await McpTestHost.StartAsync();
+        await using McpTestClient client = await host.ConnectAsync();
 
-        await using McpClient client = await McpClient.CreateAsync(transport);
-
-        IList<McpClientTool> tools = await client.ListToolsAsync();
-        Assert.Empty(tools);
-        Assert.NotNull(client.ServerCapabilities.Tools);
+        IList<McpClientTool> tools = await client.Client.ListToolsAsync();
+        Assert.Equal(
+            [
+                McpGatewayTools.GetToolName,
+                McpGatewayTools.InvokeToolName,
+                McpGatewayTools.ListToolsName,
+            ],
+            tools.Select(tool => tool.Name).ToArray()
+        );
+        Assert.NotNull(client.Client.ServerCapabilities.Tools);
     }
 
     [Fact]
-    public async Task ScopedTool_IsHiddenAndForbiddenWithoutScope()
+    public async Task HiddenWorkflowTool_IsNotTopLevelListedOrCallableWithoutScope()
     {
-        await using TestHost host = await TestHost.StartAsync(registerScopedTool: true);
+        await using McpTestHost host = await McpTestHost.StartAsync(configureMcp: mcp =>
+            mcp.WithTools<ScopedTestTools>()
+        );
 
         using HttpRequestMessage listRequest = CreateRequest(
             RequestBody("tools/list"),
@@ -238,7 +238,12 @@ public sealed class McpEndpointHttpTests
         HttpResponseMessage listResponse = await host.Client.SendAsync(listRequest);
 
         JsonElement listResult = (await ReadJsonRpcAsync(listResponse)).GetProperty("result");
-        Assert.Empty(listResult.GetProperty("tools").EnumerateArray());
+        string[] names = listResult
+            .GetProperty("tools")
+            .EnumerateArray()
+            .Select(tool => tool.GetProperty("name").GetString()!)
+            .ToArray();
+        Assert.DoesNotContain("scoped_echo", names);
 
         using HttpRequestMessage callRequest = CreateRequest(
             RequestBody(
@@ -255,50 +260,29 @@ public sealed class McpEndpointHttpTests
         HttpResponseMessage callResponse = await host.Client.SendAsync(callRequest);
 
         JsonElement callError = (await ReadJsonRpcAsync(callResponse)).GetProperty("error");
-        Assert.Equal((int)McpErrorCode.InvalidRequest, callError.GetProperty("code").GetInt32());
+        Assert.Equal((int)McpErrorCode.InvalidParams, callError.GetProperty("code").GetInt32());
+        Assert.Equal("Unknown tool: 'scoped_echo'", callError.GetProperty("message").GetString());
     }
 
     [Fact]
-    public async Task ScopedTool_IsListedAndCallableWithScope()
+    public async Task HiddenWorkflowTool_IsNotTopLevelCallableEvenWithScope()
     {
-        await using TestHost host = await TestHost.StartAsync(
-            registerScopedTool: true,
-            scopes: [Scopes.BooksRead]
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.BooksRead],
+            configureMcp: mcp => mcp.WithTools<ScopedTestTools>()
         );
+        await using McpTestClient client = await host.ConnectAsync();
 
-        using HttpRequestMessage listRequest = CreateRequest(
-            RequestBody("tools/list"),
-            "tools/list"
+        IList<McpClientTool> tools = await client.Client.ListToolsAsync();
+        Assert.DoesNotContain(tools, tool => tool.Name == "scoped_echo");
+
+        McpProtocolException exception = await Assert.ThrowsAsync<McpProtocolException>(async () =>
+            await client.Client.CallToolAsync(
+                "scoped_echo",
+                new Dictionary<string, object?> { ["value"] = "hello" }
+            )
         );
-        HttpResponseMessage listResponse = await host.Client.SendAsync(listRequest);
-
-        JsonElement listResult = (await ReadJsonRpcAsync(listResponse)).GetProperty("result");
-        JsonElement tool = Assert.Single(listResult.GetProperty("tools").EnumerateArray());
-        Assert.Equal("scoped_echo", tool.GetProperty("name").GetString());
-
-        using HttpRequestMessage callRequest = CreateRequest(
-            RequestBody(
-                "tools/call",
-                configureParams: parameters =>
-                {
-                    parameters["name"] = "scoped_echo";
-                    parameters["arguments"] = new JsonObject { ["value"] = "hello" };
-                }
-            ),
-            "tools/call",
-            nameHeader: "scoped_echo"
-        );
-        HttpResponseMessage callResponse = await host.Client.SendAsync(callRequest);
-
-        JsonElement callResult = (await ReadJsonRpcAsync(callResponse)).GetProperty("result");
-        Assert.False(callResult.TryGetProperty("isError", out _));
-        Assert.Equal(
-            "hello",
-            Assert
-                .Single(callResult.GetProperty("content").EnumerateArray())
-                .GetProperty("text")
-                .GetString()
-        );
+        Assert.Equal(McpErrorCode.InvalidParams, exception.ErrorCode);
     }
 
     [Fact]
@@ -418,99 +402,5 @@ public sealed class McpEndpointHttpTests
         }
 
         return JsonElement.Parse(body);
-    }
-
-    [McpServerToolType]
-    private sealed class ScopedTestTools
-    {
-        [McpServerTool(Name = "scoped_echo")]
-        [RequireMcpScope(Scopes.BooksRead)]
-        public static string Echo(string value) => value;
-    }
-
-    private sealed class TestHost : IAsyncDisposable
-    {
-        private const string AuthenticationScheme = "Test";
-        private readonly WebApplication _app;
-
-        private TestHost(WebApplication app, HttpClient client)
-        {
-            _app = app;
-            Client = client;
-        }
-
-        public HttpClient Client { get; }
-
-        public static async Task<TestHost> StartAsync(
-            bool registerScopedTool = false,
-            string[]? scopes = null
-        )
-        {
-            WebApplicationBuilder builder = WebApplication.CreateBuilder(
-                new WebApplicationOptions { EnvironmentName = Environments.Development }
-            );
-            builder.Logging.ClearProviders();
-            builder
-                .Services.AddAuthentication(AuthenticationScheme)
-                .AddScheme<TestAuthenticationOptions, TestAuthenticationHandler>(
-                    AuthenticationScheme,
-                    options => options.Scopes = scopes ?? []
-                );
-            IMcpServerBuilder mcp = builder.Services.AddReciplexMcp();
-            if (registerScopedTool)
-            {
-                mcp.WithTools<ScopedTestTools>();
-            }
-
-            WebApplication app = builder.Build();
-            app.UseAuthentication();
-            app.UseAuthorization();
-            app.MapReciplexMcp();
-            app.Urls.Add("http://127.0.0.1:0");
-
-            await app.StartAsync();
-
-            IServer server = app.Services.GetRequiredService<IServer>();
-            string address = server.Features.Get<IServerAddressesFeature>()!.Addresses.First();
-            HttpClient client = new() { BaseAddress = new Uri(address) };
-            return new TestHost(app, client);
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            Client.Dispose();
-            await _app.StopAsync();
-            await _app.DisposeAsync();
-        }
-    }
-
-    private sealed class TestAuthenticationOptions : AuthenticationSchemeOptions
-    {
-        public string[] Scopes { get; set; } = [];
-    }
-
-    private sealed class TestAuthenticationHandler(
-        IOptionsMonitor<TestAuthenticationOptions> options,
-        ILoggerFactory logger,
-        UrlEncoder encoder
-    ) : AuthenticationHandler<TestAuthenticationOptions>(options, logger, encoder)
-    {
-        protected override Task<AuthenticateResult> HandleAuthenticateAsync()
-        {
-            if (!Request.Headers.ContainsKey("Authorization"))
-            {
-                return Task.FromResult(AuthenticateResult.NoResult());
-            }
-
-            List<Claim> claims =
-            [
-                new(JwtRegisteredClaimNames.Iss, "https://issuer.test"),
-                new(JwtRegisteredClaimNames.Sub, "test-subject"),
-            ];
-            claims.AddRange(Options.Scopes.Select(scope => new Claim(Scopes.ClaimType, scope)));
-            ClaimsIdentity identity = new(claims, Scheme.Name);
-            AuthenticationTicket ticket = new(new ClaimsPrincipal(identity), Scheme.Name);
-            return Task.FromResult(AuthenticateResult.Success(ticket));
-        }
     }
 }

@@ -1,8 +1,16 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Reciplex.Server.Mcp.Authorization;
+using Reciplex.Server.Mcp.Catalog;
+using Reciplex.Server.Mcp.Errors;
+using Reciplex.Server.Mcp.Filters;
+using Reciplex.Server.Mcp.Gateway;
 
 namespace Reciplex.Server.Mcp;
 
@@ -22,6 +30,14 @@ public static class ServiceCollectionExtensions
 
         services.AddAuthorization();
         services.AddSingleton<IAuthorizationHandler, McpScopeAuthorizationHandler>();
+        services.AddSingleton<McpToolCatalog>();
+        services.AddScoped<McpToolResultMapper>();
+        services.AddHostedService<McpCatalogStartupValidator>();
+
+        JsonSerializerOptions gatewaySerializerOptions = new(McpJsonUtilities.DefaultOptions)
+        {
+            UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        };
 
         return services
             .AddMcpServer(options =>
@@ -41,7 +57,31 @@ public static class ServiceCollectionExtensions
             .WithHttpTransport(options =>
             {
                 options.Stateless = true;
+                options.ConfigureSessionOptions = ConfigureSessionOptions;
             })
-            .AddAuthorizationFilters();
+            .WithTools<McpGatewayTools>(gatewaySerializerOptions)
+            .AddAuthorizationFilters()
+            .WithRequestFilters(filters =>
+            {
+                filters.AddCallToolFilter(McpToolErrorFilter.MapToolErrors);
+            });
+    }
+
+    private static Task ConfigureSessionOptions(
+        HttpContext httpContext,
+        McpServerOptions options,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        McpToolCatalog catalog = httpContext.RequestServices.GetRequiredService<McpToolCatalog>();
+        McpServerPrimitiveCollection<McpServerTool> toolCollection = new();
+        foreach (McpServerTool tool in catalog.GatewayTools)
+        {
+            toolCollection.Add(tool);
+        }
+
+        options.ToolCollection = toolCollection;
+        return Task.CompletedTask;
     }
 }

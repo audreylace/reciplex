@@ -1,0 +1,180 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Net.Http.Headers;
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Server;
+using Reciplex.Server.AccessControl;
+using Reciplex.Server.Mcp;
+
+namespace Tests.Reciplex.Server.Mcp;
+
+internal sealed class McpTestMarkerService
+{
+    public string Value { get; } = "marker-service";
+}
+
+internal sealed class McpTestClient : IAsyncDisposable
+{
+    private readonly HttpClient _httpClient;
+
+    private McpTestClient(McpClient client, HttpClient httpClient)
+    {
+        Client = client;
+        _httpClient = httpClient;
+    }
+
+    public McpClient Client { get; }
+
+    public static async Task<McpTestClient> CreateAsync(Uri baseAddress, string? subject = null)
+    {
+        HttpClient httpClient = new() { BaseAddress = baseAddress };
+        httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            "test-token"
+        );
+        if (subject is not null)
+        {
+            httpClient.DefaultRequestHeaders.Add("X-Test-Subject", subject);
+        }
+
+        HttpClientTransport transport = new(
+            new HttpClientTransportOptions
+            {
+                Endpoint = new Uri(baseAddress, McpEndpointExtensions.Path),
+                TransportMode = HttpTransportMode.StreamableHttp,
+                EnableStandaloneGetStream = false,
+            },
+            httpClient
+        );
+        McpClient client = await McpClient.CreateAsync(transport);
+        return new McpTestClient(client, httpClient);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await Client.DisposeAsync();
+        _httpClient.Dispose();
+    }
+}
+
+internal sealed class McpTestHost : IAsyncDisposable
+{
+    private const string AuthenticationScheme = "Test";
+    private readonly WebApplication _app;
+
+    private McpTestHost(WebApplication app, HttpClient client)
+    {
+        _app = app;
+        Client = client;
+    }
+
+    public HttpClient Client { get; }
+
+    public IServiceProvider Services => _app.Services;
+
+    public Uri BaseAddress => Client.BaseAddress!;
+
+    public static async Task<McpTestHost> StartAsync(
+        string[]? scopes = null,
+        string subject = "test-subject",
+        Action<IMcpServerBuilder>? configureMcp = null
+    )
+    {
+        WebApplicationBuilder builder = WebApplication.CreateBuilder(
+            new WebApplicationOptions { EnvironmentName = Environments.Development }
+        );
+        builder.Logging.ClearProviders();
+        builder.Services.AddSingleton<McpTestMarkerService>();
+        builder
+            .Services.AddAuthentication(AuthenticationScheme)
+            .AddScheme<TestAuthenticationOptions, TestAuthenticationHandler>(
+                AuthenticationScheme,
+                options =>
+                {
+                    options.Scopes = scopes ?? [];
+                    options.Subject = subject;
+                }
+            );
+        IMcpServerBuilder mcp = builder.Services.AddReciplexMcp();
+        configureMcp?.Invoke(mcp);
+
+        WebApplication app = builder.Build();
+        try
+        {
+            app.UseAuthentication();
+            app.UseAuthorization();
+            app.MapReciplexMcp();
+            app.Urls.Add("http://127.0.0.1:0");
+
+            await app.StartAsync();
+
+            IServer server = app.Services.GetRequiredService<IServer>();
+            string address = server.Features.Get<IServerAddressesFeature>()!.Addresses.First();
+            HttpClient client = new() { BaseAddress = new Uri(address) };
+            return new McpTestHost(app, client);
+        }
+        catch
+        {
+            await app.DisposeAsync();
+            throw;
+        }
+    }
+
+    public Task<McpTestClient> ConnectAsync(string? subject = null) =>
+        McpTestClient.CreateAsync(BaseAddress, subject);
+
+    public async ValueTask DisposeAsync()
+    {
+        Client.Dispose();
+        await _app.StopAsync();
+        await _app.DisposeAsync();
+    }
+
+    private sealed class TestAuthenticationOptions : AuthenticationSchemeOptions
+    {
+        public string[] Scopes { get; set; } = [];
+
+        public string Subject { get; set; } = "test-subject";
+    }
+
+    private sealed class TestAuthenticationHandler(
+        IOptionsMonitor<TestAuthenticationOptions> options,
+        ILoggerFactory logger,
+        UrlEncoder encoder
+    ) : AuthenticationHandler<TestAuthenticationOptions>(options, logger, encoder)
+    {
+        protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+        {
+            if (!Request.Headers.ContainsKey("Authorization"))
+            {
+                return Task.FromResult(AuthenticateResult.NoResult());
+            }
+
+            string subject =
+                Request.Headers.TryGetValue("X-Test-Subject", out var subjectHeader)
+                && subjectHeader.Count > 0
+                && !string.IsNullOrWhiteSpace(subjectHeader[0])
+                    ? subjectHeader[0]!
+                    : Options.Subject;
+            List<Claim> claims =
+            [
+                new(JwtRegisteredClaimNames.Iss, "https://issuer.test"),
+                new(JwtRegisteredClaimNames.Sub, subject),
+            ];
+            claims.AddRange(Options.Scopes.Select(scope => new Claim(Scopes.ClaimType, scope)));
+            ClaimsIdentity identity = new(claims, Scheme.Name);
+            AuthenticationTicket ticket = new(new ClaimsPrincipal(identity), Scheme.Name);
+            return Task.FromResult(AuthenticateResult.Success(ticket));
+        }
+    }
+}
