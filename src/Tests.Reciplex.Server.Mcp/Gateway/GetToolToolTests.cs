@@ -156,7 +156,9 @@ public sealed class GetToolToolTests
     [Fact]
     public async Task GetToolAsync_DeleteAccountTool_ReturnsDestructiveDescriptor()
     {
-        await using McpTestHost host = await McpTestHost.StartAsync(scopes: [Scopes.UsersWrite]);
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite]
+        );
         await using McpTestClient client = await host.ConnectAsync();
 
         CallToolResult result = await CallGatewayAsync(

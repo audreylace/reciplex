@@ -141,6 +141,7 @@ Before starting Reciplex, configure PocketID with the Reciplex API resource and 
    | --- | --- |
    | `books:read` | Read books |
    | `books:write` | Write books |
+   | `book-access:manage` | Manage book access entries |
    | `share-requests:read` | Read share requests |
    | `share-requests:write` | Write share requests |
    | `users:read` | Read users |
@@ -152,10 +153,10 @@ Before starting Reciplex, configure PocketID with the Reciplex API resource and 
    - Logout callback URL: `https://reciplex-application-domain.example.com/api/v1/oidc/sign-out`.
    - Launch URL: `https://reciplex-application-domain.example.com`.
    - Access token lifetime: 15 minutes (the browser session lifetime is managed by Reciplex).
-   - Under API access, add `Reciplex` with **User delegated access** enabled and grant all six permissions.
+   - Under API access, add `Reciplex` with **User delegated access** enabled and grant all seven permissions.
      Leave client access (machine-to-machine) disabled.
 
-   Reciplex requests `openid profile email` plus all six scopes and sends the API resource identifier
+   Reciplex requests `openid profile email` plus all seven scopes and sends the API resource identifier
    during login. Put this client's ID and secret into `oidc-secrets.settings.json` below.
 
 3. Create the confidential API client named `Reciplex API` for delegated HTTP/MCP access:
@@ -164,7 +165,7 @@ Before starting Reciplex, configure PocketID with the Reciplex API resource and 
      authorization-code login instead.
    - Short access token lifetime: 15 minutes. Set the refresh token lifetime to the minimum (1 minute)
      and do not request `offline_access` so delegated clients do not receive refresh tokens.
-   - Under API access, add `Reciplex` with **User delegated access** enabled and grant all six permissions.
+   - Under API access, add `Reciplex` with **User delegated access** enabled and grant all seven permissions.
      Leave **Client access** disabled: Reciplex endpoints operate on the authenticated user's account and
      do not support client-credentials tokens without a user subject.
    - Distribute this client's ID and secret to HTTP/MCP clients separately. Reciplex only needs

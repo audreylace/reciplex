@@ -350,7 +350,29 @@ public sealed class ListToolsToolTests
     }
 
     [Fact]
-    public async Task ListToolsAsync_WithUsersWriteScope_ListsAccountMutationTools()
+    public async Task ListToolsAsync_WithUsersReadAndWriteScopes_ListsAccountTools()
+    {
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite]
+        );
+        await using McpTestClient client = await host.ConnectAsync();
+
+        CallToolResult result = await CallGatewayAsync(client, ListToolsTool.ToolName);
+
+        string[] accountNames = GetStructured(result)
+            .GetProperty("items")
+            .EnumerateArray()
+            .Where(item => item.GetProperty("category").GetString() == McpToolCategories.Accounts)
+            .Select(item => item.GetProperty("name").GetString()!)
+            .ToArray();
+        Assert.Equal(
+            ["create_account", "delete_account", ListMyAccountsTool.ToolName, "update_account"],
+            accountNames
+        );
+    }
+
+    [Fact]
+    public async Task ListToolsAsync_WithUsersWriteScopeOnly_ListsNoAccountTools()
     {
         await using McpTestHost host = await McpTestHost.StartAsync(scopes: [Scopes.UsersWrite]);
         await using McpTestClient client = await host.ConnectAsync();
@@ -363,7 +385,7 @@ public sealed class ListToolsToolTests
             .Where(item => item.GetProperty("category").GetString() == McpToolCategories.Accounts)
             .Select(item => item.GetProperty("name").GetString()!)
             .ToArray();
-        Assert.Equal(["create_account", "delete_account", "update_account"], accountNames);
+        Assert.Empty(accountNames);
     }
 
     private static void AssertGatewayAnnotations(

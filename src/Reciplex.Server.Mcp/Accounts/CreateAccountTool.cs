@@ -46,7 +46,7 @@ public sealed class CreateAccountTool(
         OpenWorld = false,
         UseStructuredContent = true
     )]
-    [RequireMcpScope(Scopes.UsersWrite)]
+    [RequireMcpScope(Scopes.UsersRead, Scopes.UsersWrite)]
     [McpToolCategory(Category = McpToolCategories.Accounts)]
     [Description("Create a new account for the authenticated identity.")]
     public async Task<AccountSummary> CreateAccountAsync(

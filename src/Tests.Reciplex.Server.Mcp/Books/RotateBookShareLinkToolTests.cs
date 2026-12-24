@@ -20,6 +20,25 @@ public sealed class RotateBookShareLinkToolTests
     private static readonly Instant LastModified = Instant.FromUnixTimeSeconds(1_700_000_100);
 
     [Fact]
+    public async Task RotateBookShareLinkAsync_WithBooksWriteButWithoutBooksReadScope_ReturnsUnknownTool()
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.BooksWrite],
+            usersService: usersService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeAccountToolAsync(
+            client,
+            RotateBookShareLinkTool.ToolName,
+            new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
+        );
+
+        AssertError(result, McpToolException.UnknownToolCode);
+    }
+
+    [Fact]
     public async Task RotateBookShareLinkAsync_ValidInput_RegeneratesShareLinkAndReturnsBook()
     {
         IUsersService usersService = CreateAliceUsersService();
@@ -38,7 +57,7 @@ public sealed class RotateBookShareLinkToolTests
             )?> getCaptured
         );
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -76,7 +95,7 @@ public sealed class RotateBookShareLinkToolTests
         IUsersService usersService = CreateAliceUsersService();
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -113,7 +132,7 @@ public sealed class RotateBookShareLinkToolTests
         IUsersService usersService = CreateAliceUsersService();
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -144,7 +163,7 @@ public sealed class RotateBookShareLinkToolTests
         IUsersService usersService = CreateAliceUsersService();
         IRecipeBooksService recipeBooksService = CreateShareKeyService(new NotFoundResult(), out _);
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -168,7 +187,7 @@ public sealed class RotateBookShareLinkToolTests
             out _
         );
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -192,7 +211,7 @@ public sealed class RotateBookShareLinkToolTests
             out _
         );
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -243,7 +262,7 @@ public sealed class RotateBookShareLinkToolTests
         A.CallTo(() => recipeBooksService.GetRecipeBookAsync(10, 1, A<CancellationToken>._))
             .Returns(Task.FromResult(currentResult));
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -267,7 +286,7 @@ public sealed class RotateBookShareLinkToolTests
         IUsersService usersService = CreateAliceUsersService();
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -325,7 +344,7 @@ public sealed class RotateBookShareLinkToolTests
             )?> getCaptured
         );
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -363,7 +382,7 @@ public sealed class RotateBookShareLinkToolTests
             .Returns(Task.FromResult(new List<UserDao>()));
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -406,7 +425,7 @@ public sealed class RotateBookShareLinkToolTests
     {
         IUsersService usersService = CreateAliceUsersService();
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");

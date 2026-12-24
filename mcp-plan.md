@@ -24,7 +24,7 @@ Implemented in `src/Reciplex.Server.Mcp`:
 | Metadata | `[McpToolCategory]` carries only the five known categories; `[McpGatewayTool]` separates gateway tools from workflow tools. Discovery summaries use the SDK `Description` with no custom summary/keywords metadata. |
 | Errors | `McpToolException` carries stable error codes/details; `McpToolResultMapper` maps failures to `CallToolResult` with `isError: true`, `structuredContent = { error: ... }`, and one compact JSON text block; `McpToolErrorFilter` applies it at the SDK call boundary. `McpProtocolException`/`InputRequiredException` and cancellation pass through. |
 | Gateway tools | `ListToolsTool`, `GetToolTool`, `InvokeToolTool` in `Gateway/`, with SDK-generated schemas, annotations, typed DTO responses, and shared `McpArgumentValidator` checks. `invoke_tool` resolves through the catalog so out-of-scope is indistinguishable from unknown, forwards the target result unchanged, and runs the target with the same user/services/request context. |
-| Workflow tools | One `[McpServerToolType]` class per tool in `Accounts/`: `ListMyAccountsTool` (`list_my_accounts`, `users:read`), `CreateAccountTool` (`create_account`), `UpdateAccountTool` (`update_account`), and `DeleteAccountTool` (`delete_account`). Account mutations reuse `CreateUserArgsValidator`/`UpdateUserArgsValidator` (made public where rules align) plus MCP FluentValidation validators for tool-only fields (`AccountVersionValidator`, display-name match), use `McpAccountResolver`, require `users:write` and observed versions; create/update return `AccountSummary` and delete returns plain success. `delete_account` requires the resolved account's current display name. |
+| Workflow tools | One `[McpServerToolType]` class per tool in `Accounts/`: `ListMyAccountsTool` (`list_my_accounts`, `users:read`), `CreateAccountTool` (`create_account`), `UpdateAccountTool` (`update_account`), and `DeleteAccountTool` (`delete_account`). Account mutations reuse `CreateUserArgsValidator`/`UpdateUserArgsValidator` (made public where rules align) plus MCP FluentValidation validators for tool-only fields (`AccountVersionValidator`, display-name match), use `McpAccountResolver`, require `users:read`, `users:write`, and observed versions; create/update return `AccountSummary` and delete returns plain success. `delete_account` requires the resolved account's current display name. |
 | Tests | `Tests.Reciplex.Server.Mcp`: HTTP/protocol behavior, auth/origin checks, scope authorization, catalog validation, gateway discovery, `list_tools` pagination, invocation pass-through, error mapping, cancellation, and `list_my_accounts`. |
 
 ### Core gaps to close next
@@ -317,9 +317,10 @@ return `unknown_tool` without revealing the name exists.
 | Scope | Tools |
 | --- | --- |
 | `users:read` | `list_my_accounts` |
-| `users:write` | `create_account`, `update_account`, `delete_account` |
+| `users:read` + `users:write` | `create_account`, `update_account`, `delete_account` |
 | `books:read` | `list_books`, `get_book`, `list_recipes`, `get_recipe`, `search_library` |
-| `books:write` | `create_book`, `update_book`, `delete_book`, `rotate_book_share_link`, `disable_book_share_link`, `create_recipe`, `update_recipe`, `delete_recipe`, `list_book_access`, `approve_book_access`, `deny_book_access`, `revoke_book_access` |
+| `books:read` + `books:write` | `create_book`, `update_book`, `delete_book`, `rotate_book_share_link`, `disable_book_share_link`, `create_recipe`, `update_recipe`, `delete_recipe` |
+| `books:read` + `book-access:manage` | `list_book_access`, `approve_book_access`, `deny_book_access`, `revoke_book_access` |
 | `share-requests:read` | `check_book_access` |
 | `share-requests:write` | `request_book_access`, `withdraw_book_access` |
 
@@ -634,29 +635,29 @@ Creation/mutation annotations and rules are as specified in §7.
 | Category | Tool | Scope | Primary domain call(s) |
 | --- | --- | --- | --- |
 | accounts | `list_my_accounts` | `users:read` | `IUsersService.GetUsersBySubjectAsync` |
-| accounts | `create_account` | `users:write` | `IUsersService.CreateUserAsync` |
-| accounts | `update_account` | `users:write` | `GetUserAsync` + `UpdateUserAsync` |
-| accounts | `delete_account` | `users:write` | `QueueUserDeleteAsync` |
+| accounts | `create_account` | `users:read` + `users:write` | `IUsersService.CreateUserAsync` |
+| accounts | `update_account` | `users:read` + `users:write` | `GetUserAsync` + `UpdateUserAsync` |
+| accounts | `delete_account` | `users:read` + `users:write` | `QueueUserDeleteAsync` |
 | books | `list_books` | `books:read` | `IRecipeBooksService.ListRecipeBooksAsync` |
 | books | `get_book` | `books:read` | `GetRecipeBookAsync` |
-| books | `create_book` | `books:write` | `CreateRecipeBookAsync` |
-| books | `update_book` | `books:write` | `GetRecipeBookAsync` + `UpdateRecipeBookAsync` |
-| books | `delete_book` | `books:write` | `QueueRecipeBookDeleteAsync` |
-| books | `rotate_book_share_link` | `books:write` | `UpdateShareKeyAsync(Regenerate)` |
-| books | `disable_book_share_link` | `books:write` | `UpdateShareKeyAsync(Clear)` |
+| books | `create_book` | `books:read` + `books:write` | `CreateRecipeBookAsync` |
+| books | `update_book` | `books:read` + `books:write` | `GetRecipeBookAsync` + `UpdateRecipeBookAsync` |
+| books | `delete_book` | `books:read` + `books:write` | `QueueRecipeBookDeleteAsync` |
+| books | `rotate_book_share_link` | `books:read` + `books:write` | `UpdateShareKeyAsync(Regenerate)` |
+| books | `disable_book_share_link` | `books:read` + `books:write` | `UpdateShareKeyAsync(Clear)` |
 | recipes | `list_recipes` | `books:read` | `ListRecipesAsync` |
 | recipes | `get_recipe` | `books:read` | `GetRecipeAsync` |
-| recipes | `create_recipe` | `books:write` | `CreateRecipeAsync` |
-| recipes | `update_recipe` | `books:write` | `GetRecipeAsync` + `UpdateRecipeAsync` |
-| recipes | `delete_recipe` | `books:write` | `QueueRecipeDeleteAsync` |
+| recipes | `create_recipe` | `books:read` + `books:write` | `CreateRecipeAsync` |
+| recipes | `update_recipe` | `books:read` + `books:write` | `GetRecipeAsync` + `UpdateRecipeAsync` |
+| recipes | `delete_recipe` | `books:read` + `books:write` | `QueueRecipeDeleteAsync` |
 | discovery | `search_library` | `books:read` | `ISearchIndexFacade.SearchAsync` |
 | sharing | `check_book_access` | `share-requests:read` | access status query + entry data |
 | sharing | `request_book_access` | `share-requests:write` | `RequestShareAccessAsync` + idempotent retry |
 | sharing | `withdraw_book_access` | `share-requests:write` | `WithdrawShareAccessAsync` + retry |
-| sharing | `list_book_access` | `books:write` | access-entry list/search |
-| sharing | `approve_book_access` | `books:write` | access-entry transition method |
-| sharing | `deny_book_access` | `books:write` | access-entry transition method |
-| sharing | `revoke_book_access` | `books:write` | access-entry transition method |
+| sharing | `list_book_access` | `books:read` + `book-access:manage` | access-entry list/search |
+| sharing | `approve_book_access` | `books:read` + `book-access:manage` | access-entry transition method |
+| sharing | `deny_book_access` | `books:read` + `book-access:manage` | access-entry transition method |
+| sharing | `revoke_book_access` | `books:read` + `book-access:manage` | access-entry transition method |
 
 ### Domain prerequisites
 

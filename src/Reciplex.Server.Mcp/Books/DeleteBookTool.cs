@@ -51,7 +51,7 @@ public sealed class DeleteBookTool(
         Idempotent = false,
         OpenWorld = false
     )]
-    [RequireMcpScope(Scopes.BooksWrite)]
+    [RequireMcpScope(Scopes.BooksRead, Scopes.BooksWrite)]
     [McpToolCategory(Category = McpToolCategories.Books)]
     [Description("Delete a recipe book and its recipes under the observed book version.")]
     public async Task DeleteBookAsync(

@@ -55,7 +55,7 @@ public sealed class RotateBookShareLinkTool(
         OpenWorld = false,
         UseStructuredContent = true
     )]
-    [RequireMcpScope(Scopes.BooksWrite)]
+    [RequireMcpScope(Scopes.BooksRead, Scopes.BooksWrite)]
     [McpToolCategory(Category = McpToolCategories.Books)]
     [Description(
         "Enable or rotate a recipe book's share link under its observed version; previous share links stop working."

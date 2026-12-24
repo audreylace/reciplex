@@ -22,6 +22,30 @@ public sealed class UpdateBookToolTests
     private static readonly Instant Updated = Instant.FromUnixTimeSeconds(1_700_000_130);
 
     [Fact]
+    public async Task UpdateBookAsync_WithBooksWriteButWithoutBooksReadScope_ReturnsUnknownTool()
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.BooksWrite],
+            usersService: usersService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeAccountToolAsync(
+            client,
+            UpdateBookTool.ToolName,
+            new Dictionary<string, object?>
+            {
+                ["bookKey"] = "key-10",
+                ["version"] = "v1",
+                ["name"] = "Renamed Book",
+            }
+        );
+
+        AssertError(result, McpToolException.UnknownToolCode);
+    }
+
+    [Fact]
     public async Task UpdateBookAsync_NameOnly_PreservesShortDescription()
     {
         IUsersService usersService = CreateAliceUsersService();
@@ -31,7 +55,7 @@ public sealed class UpdateBookToolTests
             out Func<(long BookId, long UserId, UpdateRecipeBookArgs Args)?> getCaptured
         );
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -93,7 +117,7 @@ public sealed class UpdateBookToolTests
             out Func<(long BookId, long UserId, UpdateRecipeBookArgs Args)?> getCaptured
         );
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -130,7 +154,7 @@ public sealed class UpdateBookToolTests
             out Func<(long BookId, long UserId, UpdateRecipeBookArgs Args)?> getCaptured
         );
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -168,7 +192,7 @@ public sealed class UpdateBookToolTests
             out Func<(long BookId, long UserId, UpdateRecipeBookArgs Args)?> getCaptured
         );
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -198,7 +222,7 @@ public sealed class UpdateBookToolTests
         IUsersService usersService = CreateAliceUsersService();
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -241,7 +265,7 @@ public sealed class UpdateBookToolTests
         IUsersService usersService = CreateAliceUsersService();
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -274,7 +298,7 @@ public sealed class UpdateBookToolTests
         IUsersService usersService = CreateAliceUsersService();
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -317,7 +341,7 @@ public sealed class UpdateBookToolTests
         RecipeBookDao book = CreateBook();
         IRecipeBooksService recipeBooksService = CreateValidatingRecipeBooksService(book, out _);
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -366,7 +390,7 @@ public sealed class UpdateBookToolTests
         A.CallTo(() => recipeBooksService.GetRecipeBookAsync(10, 1, A<CancellationToken>._))
             .Returns(Task.FromResult(missing));
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -404,7 +428,7 @@ public sealed class UpdateBookToolTests
         IUsersService usersService = CreateAliceUsersService();
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -455,7 +479,7 @@ public sealed class UpdateBookToolTests
             )
             .Returns(Task.FromResult(forbidden));
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -498,7 +522,7 @@ public sealed class UpdateBookToolTests
             )
             .Returns(Task.FromResult(missing));
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -525,7 +549,7 @@ public sealed class UpdateBookToolTests
         RecipeBookDao book = CreateBook(concurrencyTag: "v2");
         IRecipeBooksService recipeBooksService = CreateValidatingRecipeBooksService(book, out _);
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -582,7 +606,7 @@ public sealed class UpdateBookToolTests
             )
             .Returns(Task.FromResult(conflict));
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -640,7 +664,7 @@ public sealed class UpdateBookToolTests
             )
             .Returns(Task.FromResult(conflict));
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -667,7 +691,7 @@ public sealed class UpdateBookToolTests
         IUsersService usersService = CreateAliceUsersService();
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -717,7 +741,7 @@ public sealed class UpdateBookToolTests
             accountUserId: 2
         );
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -756,7 +780,7 @@ public sealed class UpdateBookToolTests
             .Returns(Task.FromResult(new List<UserDao>()));
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -799,7 +823,7 @@ public sealed class UpdateBookToolTests
             .Returns(Task.FromResult(forbidden));
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );

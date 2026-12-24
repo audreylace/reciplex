@@ -25,7 +25,7 @@ public sealed class DeleteBookToolTests
             out Func<(long BookId, long UserId, string Version)?> getCaptured
         );
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -52,7 +52,7 @@ public sealed class DeleteBookToolTests
         IUsersService usersService = CreateAliceUsersService();
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -88,7 +88,7 @@ public sealed class DeleteBookToolTests
         IUsersService usersService = CreateAliceUsersService();
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -121,7 +121,7 @@ public sealed class DeleteBookToolTests
             out _
         );
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -145,7 +145,7 @@ public sealed class DeleteBookToolTests
             out _
         );
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -176,7 +176,7 @@ public sealed class DeleteBookToolTests
             )
             .Returns(Task.FromResult(conflict));
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -235,7 +235,7 @@ public sealed class DeleteBookToolTests
         A.CallTo(() => recipeBooksService.GetRecipeBookAsync(10, 1, A<CancellationToken>._))
             .Returns(Task.FromResult(current));
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -276,7 +276,7 @@ public sealed class DeleteBookToolTests
         A.CallTo(() => recipeBooksService.GetRecipeBookAsync(10, 1, A<CancellationToken>._))
             .Returns(Task.FromResult(missing));
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -298,7 +298,7 @@ public sealed class DeleteBookToolTests
         IUsersService usersService = CreateAliceUsersService();
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -350,7 +350,7 @@ public sealed class DeleteBookToolTests
             out Func<(long BookId, long UserId, string Version)?> getCaptured
         );
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -387,7 +387,7 @@ public sealed class DeleteBookToolTests
             .Returns(Task.FromResult(new List<UserDao>()));
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -430,7 +430,7 @@ public sealed class DeleteBookToolTests
             .Returns(Task.FromResult(forbidden));
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService,
             recipeBooksService: recipeBooksService
         );
@@ -483,7 +483,7 @@ public sealed class DeleteBookToolTests
     {
         IUsersService usersService = CreateAliceUsersService();
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksWrite],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             usersService: usersService
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
@@ -504,6 +504,25 @@ public sealed class DeleteBookToolTests
         Assert.True(properties.TryGetProperty("bookKey", out _));
         Assert.True(properties.TryGetProperty("version", out _));
         Assert.True(properties.TryGetProperty("account", out _));
+    }
+
+    [Fact]
+    public async Task DeleteBookAsync_WithBooksWriteButWithoutBooksReadScope_ReturnsUnknownTool()
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.BooksWrite],
+            usersService: usersService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeAccountToolAsync(
+            client,
+            DeleteBookTool.ToolName,
+            new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
+        );
+
+        AssertError(result, McpToolException.UnknownToolCode);
     }
 
     private static IRecipeBooksService CreateDeleteRecipeBooksService(

@@ -20,7 +20,7 @@ public sealed class CreateAccountToolTests
             out Func<CreateUserArgs?> getCaptured
         );
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.UsersWrite],
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite],
             usersService: usersService
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
@@ -48,7 +48,7 @@ public sealed class CreateAccountToolTests
     {
         IUsersService usersService = CreateValidatingUsersService(out _);
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.UsersWrite],
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite],
             usersService: usersService
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
@@ -68,7 +68,7 @@ public sealed class CreateAccountToolTests
     {
         IUsersService usersService = CreateValidatingUsersService(out _);
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.UsersWrite],
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite],
             usersService: usersService
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
@@ -87,7 +87,7 @@ public sealed class CreateAccountToolTests
     {
         IUsersService usersService = CreateValidatingUsersService(out _);
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.UsersWrite],
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite],
             usersService: usersService
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
@@ -113,7 +113,7 @@ public sealed class CreateAccountToolTests
         A.CallTo(() => usersService.CreateUserAsync(A<CreateUserArgs>._, A<CancellationToken>._))
             .Returns(Task.FromResult(invalid));
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.UsersWrite],
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite],
             usersService: usersService
         );
         await using McpTestClient client = await host.ConnectAsync();
@@ -139,6 +139,25 @@ public sealed class CreateAccountToolTests
             usersService: usersService
         );
         await using McpTestClient client = await host.ConnectAsync();
+
+        CallToolResult result = await InvokeAccountToolAsync(
+            client,
+            CreateAccountTool.ToolName,
+            new Dictionary<string, object?> { ["displayName"] = "Alice" }
+        );
+
+        AssertError(result, McpToolException.UnknownToolCode);
+    }
+
+    [Fact]
+    public async Task CreateAccountAsync_WithUsersWriteButWithoutUsersReadScope_ReturnsUnknownTool()
+    {
+        IUsersService usersService = A.Fake<IUsersService>();
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.UsersWrite],
+            usersService: usersService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
         CallToolResult result = await InvokeAccountToolAsync(
             client,

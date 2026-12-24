@@ -47,7 +47,7 @@ public sealed class DeleteAccountTool(
         Idempotent = false,
         OpenWorld = false
     )]
-    [RequireMcpScope(Scopes.UsersWrite)]
+    [RequireMcpScope(Scopes.UsersRead, Scopes.UsersWrite)]
     [McpToolCategory(Category = McpToolCategories.Accounts)]
     [Description(
         "Queue a local account and its owned content for deletion; requires the account display name and observed version."

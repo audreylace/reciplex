@@ -58,7 +58,7 @@ public sealed class UpdateBookTool(
         OpenWorld = false,
         UseStructuredContent = true
     )]
-    [RequireMcpScope(Scopes.BooksWrite)]
+    [RequireMcpScope(Scopes.BooksRead, Scopes.BooksWrite)]
     [McpToolCategory(Category = McpToolCategories.Books)]
     [Description(
         "Update a recipe book's name or short description under its observed version, preserving omitted fields."

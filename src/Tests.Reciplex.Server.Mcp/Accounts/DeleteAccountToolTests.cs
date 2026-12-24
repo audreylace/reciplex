@@ -17,7 +17,7 @@ public sealed class DeleteAccountToolTests
     {
         IUsersService usersService = CreateAliceUsersService();
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.UsersWrite],
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite],
             usersService: usersService
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
@@ -36,7 +36,7 @@ public sealed class DeleteAccountToolTests
     {
         IUsersService usersService = CreateAliceUsersService();
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.UsersWrite],
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite],
             usersService: usersService
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
@@ -66,7 +66,7 @@ public sealed class DeleteAccountToolTests
             )
             .Returns(Task.FromResult(queued));
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.UsersWrite],
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite],
             usersService: usersService
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
@@ -105,7 +105,7 @@ public sealed class DeleteAccountToolTests
         A.CallTo(() => usersService.GetUserAsync(1, A<CancellationToken>._))
             .Returns(Task.FromResult(current));
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.UsersWrite],
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite],
             usersService: usersService
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
@@ -131,7 +131,7 @@ public sealed class DeleteAccountToolTests
             )
             .Returns(Task.FromResult(missing));
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.UsersWrite],
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite],
             usersService: usersService
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
@@ -143,5 +143,24 @@ public sealed class DeleteAccountToolTests
         );
 
         AssertError(result, McpToolException.NotFoundCode);
+    }
+
+    [Fact]
+    public async Task DeleteAccountAsync_WithUsersWriteButWithoutUsersReadScope_ReturnsUnknownTool()
+    {
+        IUsersService usersService = A.Fake<IUsersService>();
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.UsersWrite],
+            usersService: usersService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeAccountToolAsync(
+            client,
+            DeleteAccountTool.ToolName,
+            new Dictionary<string, object?> { ["version"] = "v1", ["displayName"] = "Alice" }
+        );
+
+        AssertError(result, McpToolException.UnknownToolCode);
     }
 }

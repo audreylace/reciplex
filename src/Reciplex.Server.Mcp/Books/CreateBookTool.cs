@@ -49,7 +49,7 @@ public sealed class CreateBookTool(
         OpenWorld = false,
         UseStructuredContent = true
     )]
-    [RequireMcpScope(Scopes.BooksWrite)]
+    [RequireMcpScope(Scopes.BooksRead, Scopes.BooksWrite)]
     [McpToolCategory(Category = McpToolCategories.Books)]
     [Description("Create a new recipe book owned by the resolved account.")]
     public async Task<Book> CreateBookAsync(

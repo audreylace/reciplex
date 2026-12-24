@@ -55,7 +55,7 @@ public sealed class DisableBookShareLinkTool(
         OpenWorld = false,
         UseStructuredContent = true
     )]
-    [RequireMcpScope(Scopes.BooksWrite)]
+    [RequireMcpScope(Scopes.BooksRead, Scopes.BooksWrite)]
     [McpToolCategory(Category = McpToolCategories.Books)]
     [Description(
         "Disable a recipe book's share link under its observed version; existing share links stop working."

@@ -52,7 +52,7 @@ public sealed class UpdateAccountTool(
         OpenWorld = false,
         UseStructuredContent = true
     )]
-    [RequireMcpScope(Scopes.UsersWrite)]
+    [RequireMcpScope(Scopes.UsersRead, Scopes.UsersWrite)]
     [McpToolCategory(Category = McpToolCategories.Accounts)]
     [Description("Update a local account's display name under its observed version.")]
     public async Task<AccountSummary> UpdateAccountAsync(

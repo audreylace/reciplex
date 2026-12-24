@@ -21,6 +21,11 @@ public static class Scopes
     public const string BooksWrite = "books:write";
 
     /// <summary>
+    /// Manage book access entries
+    /// </summary>
+    public const string BookAccessManage = "book-access:manage";
+
+    /// <summary>
     /// Read the user's own book access request status
     /// </summary>
     public const string ShareRequestsRead = "share-requests:read";
@@ -44,5 +49,13 @@ public static class Scopes
     /// Scopes granted to the browser cookie session
     /// </summary>
     public static IReadOnlyList<string> BrowserSession { get; } =
-    [BooksRead, BooksWrite, ShareRequestsRead, ShareRequestsWrite, UsersRead, UsersWrite];
+    [
+        BooksRead,
+        BooksWrite,
+        BookAccessManage,
+        ShareRequestsRead,
+        ShareRequestsWrite,
+        UsersRead,
+        UsersWrite,
+    ];
 }
