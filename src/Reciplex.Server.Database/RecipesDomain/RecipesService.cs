@@ -243,6 +243,7 @@ internal sealed class RecipesService(
                     Name = r.Name,
                     ShortDescription = r.ShortDescription,
                     BookId = r.RecipeBookFk,
+                    ConcurrencyTag = r.ConcurrencyTag,
                 })
                 .Take(args.ResultCount)
                 .ToListAsync(ct)
@@ -460,6 +461,7 @@ internal sealed class RecipesService(
                 Name = r.Name,
                 ShortDescription = r.ShortDescription,
                 BookId = r.RecipeBookFk,
+                ConcurrencyTag = r.ConcurrencyTag,
             })
             .FirstOrDefaultAsync(ct);
 

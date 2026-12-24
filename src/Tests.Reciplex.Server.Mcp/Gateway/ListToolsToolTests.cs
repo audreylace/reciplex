@@ -8,6 +8,7 @@ using Reciplex.Server.Mcp.Books;
 using Reciplex.Server.Mcp.Catalog;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Gateway;
+using Reciplex.Server.Mcp.Recipes;
 using static Tests.Reciplex.Server.Mcp.Gateway.McpGatewayTestHelper;
 
 namespace Tests.Reciplex.Server.Mcp.Gateway;
@@ -63,7 +64,9 @@ public sealed class ListToolsToolTests
         Assert.Equal(
             [
                 GetBookTool.ToolName,
+                GetRecipeTool.ToolName,
                 ListBooksTool.ToolName,
+                ListRecipesTool.ToolName,
                 "p_alpha",
                 "p_beta",
                 "p_delta",
@@ -98,7 +101,10 @@ public sealed class ListToolsToolTests
             new Dictionary<string, object?> { ["category"] = McpToolCategories.Recipes }
         );
 
-        Assert.Equal(["p_delta", "p_gamma"], ItemNames(GetStructured(result)));
+        Assert.Equal(
+            [GetRecipeTool.ToolName, ListRecipesTool.ToolName, "p_delta", "p_gamma"],
+            ItemNames(GetStructured(result))
+        );
     }
 
     [Fact]
@@ -146,8 +152,8 @@ public sealed class ListToolsToolTests
         );
 
         JsonElement structured = GetStructured(result);
-        Assert.Equal([GetBookTool.ToolName, ListBooksTool.ToolName], ItemNames(structured));
-        Assert.Equal(ListBooksTool.ToolName, structured.GetProperty("nextCursor").GetString());
+        Assert.Equal([GetBookTool.ToolName, GetRecipeTool.ToolName], ItemNames(structured));
+        Assert.Equal(GetRecipeTool.ToolName, structured.GetProperty("nextCursor").GetString());
     }
 
     [Fact]
@@ -264,7 +270,13 @@ public sealed class ListToolsToolTests
         CallToolResult result = await CallGatewayAsync(client, ListToolsTool.ToolName);
 
         Assert.Equal(
-            ["book_read", GetBookTool.ToolName, ListBooksTool.ToolName],
+            [
+                "book_read",
+                GetBookTool.ToolName,
+                GetRecipeTool.ToolName,
+                ListBooksTool.ToolName,
+                ListRecipesTool.ToolName,
+            ],
             ItemNames(GetStructured(result))
         );
     }
@@ -287,12 +299,17 @@ public sealed class ListToolsToolTests
                 "book_read_secret",
                 "book_write",
                 "create_book",
+                "create_recipe",
                 "delete_book",
+                "delete_recipe",
                 "disable_book_share_link",
                 GetBookTool.ToolName,
+                GetRecipeTool.ToolName,
                 ListBooksTool.ToolName,
+                ListRecipesTool.ToolName,
                 "rotate_book_share_link",
                 UpdateBookTool.ToolName,
+                "update_recipe",
             ],
             ItemNames(GetStructured(result))
         );

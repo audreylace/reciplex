@@ -13,6 +13,7 @@ using Reciplex.Server.Mcp.Catalog;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Filters;
 using Reciplex.Server.Mcp.Gateway;
+using Reciplex.Server.Mcp.Recipes;
 
 namespace Reciplex.Server.Mcp;
 
@@ -37,6 +38,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<McpPublicUrlBuilder>();
         services.AddSingleton<McpBookMapper>();
         services.AddSingleton<BookConflictMapper>();
+        services.AddSingleton<McpRecipeMapper>();
+        services.AddSingleton<RecipeConflictMapper>();
         services.AddScoped<McpToolResultMapper>();
 
         JsonSerializerOptions gatewaySerializerOptions = new(McpJsonUtilities.DefaultOptions)
@@ -78,6 +81,11 @@ public static class ServiceCollectionExtensions
             .WithTools<DeleteBookTool>(gatewaySerializerOptions)
             .WithTools<RotateBookShareLinkTool>(gatewaySerializerOptions)
             .WithTools<DisableBookShareLinkTool>(gatewaySerializerOptions)
+            .WithTools<ListRecipesTool>(gatewaySerializerOptions)
+            .WithTools<GetRecipeTool>(gatewaySerializerOptions)
+            .WithTools<CreateRecipeTool>(gatewaySerializerOptions)
+            .WithTools<UpdateRecipeTool>(gatewaySerializerOptions)
+            .WithTools<DeleteRecipeTool>(gatewaySerializerOptions)
             .AddAuthorizationFilters()
             .WithRequestFilters(filters =>
             {

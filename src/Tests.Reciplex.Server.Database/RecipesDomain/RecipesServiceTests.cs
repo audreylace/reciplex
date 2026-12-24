@@ -89,6 +89,41 @@ public sealed class RecipesServiceTests : IAsyncLifetime
         Assert.Equal("recipe-tag", updateConflict.CurrentConcurrencyTag);
     }
 
+    [Fact]
+    public async Task ListRecipesAsync_IncludesRecipeConcurrencyTag()
+    {
+        (long ownerId, _, _) = await SeedBookAndRecipeAsync();
+
+        var listResult = await _recipesService.ListRecipesAsync(
+            ownerId,
+            new ListRecipesArgs { ResultCount = 10, ResultOrder = RecordOrdering.ByIdIncreasing },
+            CancellationToken.None
+        );
+
+        SuccessResult<List<RecipeListEntryDao>> success = Assert.IsType<
+            SuccessResult<List<RecipeListEntryDao>>
+        >(listResult.Result);
+        RecipeListEntryDao entry = Assert.Single(success.Value);
+        Assert.Equal("recipe-tag", entry.ConcurrencyTag);
+    }
+
+    [Fact]
+    public async Task GetRecipeListEntryAsync_IncludesRecipeConcurrencyTag()
+    {
+        (long ownerId, _, long recipeId) = await SeedBookAndRecipeAsync();
+
+        var entryResult = await _recipesService.GetRecipeListEntryAsync(
+            recipeId,
+            ownerId,
+            CancellationToken.None
+        );
+
+        SuccessResult<RecipeListEntryDao> success = Assert.IsType<
+            SuccessResult<RecipeListEntryDao>
+        >(entryResult.Result);
+        Assert.Equal("recipe-tag", success.Value.ConcurrencyTag);
+    }
+
     private async Task<(long OwnerId, long BookId, long RecipeId)> SeedBookAndRecipeAsync()
     {
         await using ApplicationDbContext dbContext = await _dbFactory.CreateDbContextAsync();
