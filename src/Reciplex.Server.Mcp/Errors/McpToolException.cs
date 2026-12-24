@@ -22,6 +22,26 @@ public sealed class McpToolException(string code, string message, JsonObject? de
     public const string UnknownToolCode = "unknown_tool";
 
     /// <summary>
+    /// The error code for missing or inaccessible resources.
+    /// </summary>
+    public const string NotFoundCode = "not_found";
+
+    /// <summary>
+    /// The error code for stale versions.
+    /// </summary>
+    public const string VersionConflictCode = "version_conflict";
+
+    /// <summary>
+    /// The error code when account resolution requires an account.
+    /// </summary>
+    public const string AccountRequiredCode = "account_required";
+
+    /// <summary>
+    /// The error code when multiple accounts need explicit selection.
+    /// </summary>
+    public const string AccountAmbiguousCode = "account_ambiguous";
+
+    /// <summary>
     /// The error code for internal failures.
     /// </summary>
     public const string InternalErrorCode = "internal_error";
@@ -60,6 +80,74 @@ public sealed class McpToolException(string code, string message, JsonObject? de
     /// <returns>the tool exception</returns>
     public static McpToolException UnknownTool(string name) =>
         new(UnknownToolCode, $"Unknown tool '{name}'.");
+
+    /// <summary>
+    /// Creates a missing or inaccessible resource error.
+    /// </summary>
+    /// <param name="message">the error message</param>
+    /// <returns>the tool exception</returns>
+    public static McpToolException NotFound(string message) => new(NotFoundCode, message);
+
+    /// <summary>
+    /// Creates a stale-version error, including the current version when readable.
+    /// </summary>
+    /// <param name="resource">the resource kind</param>
+    /// <param name="key">the resource key</param>
+    /// <param name="currentVersion">the current version when the caller can read it</param>
+    /// <returns>the tool exception</returns>
+    public static McpToolException VersionConflict(
+        string resource,
+        string key,
+        string? currentVersion
+    )
+    {
+        JsonObject details = new() { ["resource"] = resource, ["key"] = key };
+        if (currentVersion is not null)
+        {
+            details["currentVersion"] = currentVersion;
+        }
+
+        return new(
+            VersionConflictCode,
+            "The resource was modified; refresh it and retry with the current version.",
+            details
+        );
+    }
+
+    /// <summary>
+    /// Creates an account-required error.
+    /// </summary>
+    /// <returns>the tool exception</returns>
+    public static McpToolException AccountRequired() =>
+        new(
+            AccountRequiredCode,
+            "An account is required; create an account or specify an account key.",
+            new JsonObject { ["suggestedTool"] = "create_account" }
+        );
+
+    /// <summary>
+    /// Creates an ambiguous-account error listing the caller's accounts.
+    /// </summary>
+    /// <param name="accounts">the caller's account summaries</param>
+    /// <returns>the tool exception</returns>
+    public static McpToolException AccountAmbiguous(
+        IEnumerable<(string AccountKey, string DisplayName)> accounts
+    )
+    {
+        JsonArray accountArray = [];
+        foreach ((string accountKey, string displayName) in accounts)
+        {
+            accountArray.Add(
+                new JsonObject { ["accountKey"] = accountKey, ["displayName"] = displayName }
+            );
+        }
+
+        return new(
+            AccountAmbiguousCode,
+            "Multiple accounts are available; specify an account key.",
+            new JsonObject { ["accounts"] = accountArray }
+        );
+    }
 
     /// <summary>
     /// Creates an internal error without exposing implementation details.

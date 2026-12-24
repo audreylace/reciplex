@@ -6,6 +6,7 @@ using NodaTime;
 using Reciplex.Server.Abstractions.ConcurrencyTagProvider;
 using Reciplex.Server.Database;
 using Reciplex.Server.Database.DbObjects;
+using Reciplex.Server.Database.Results;
 using Reciplex.Server.Database.UsersDomain;
 
 namespace Tests.Reciplex.Server.Database;
@@ -76,6 +77,73 @@ public sealed class UsersServiceTests : IAsyncLifetime
 
         Assert.Equal([10, 30, 40], users.Select(user => user.Id));
         Assert.Equal(["First", "Third", "Fourth"], users.Select(user => user.DisplayName));
+    }
+
+    [Fact]
+    public async Task CreateUserAsyncReturnsValidationErrors()
+    {
+        var result = await _usersService.CreateUserAsync(
+            new CreateUserArgs
+            {
+                DisplayName = " ",
+                Authority = "https://issuer.test",
+                Subject = "alice",
+            },
+            CancellationToken.None
+        );
+
+        ValidationFailureResult failure = Assert.IsType<ValidationFailureResult>(result.Result);
+        Assert.Contains("DisplayName", failure.Errors.Keys);
+    }
+
+    [Fact]
+    public async Task UpdateUserAsyncReturnsValidationErrors()
+    {
+        var result = await _usersService.UpdateUserAsync(
+            1,
+            "tag-1",
+            new UpdateUserArgs
+            {
+                DisplayName = new string('a', UserDbObject.DisplayNameMaxLength + 1),
+            },
+            CancellationToken.None
+        );
+
+        ValidationFailureResult failure = Assert.IsType<ValidationFailureResult>(result.Result);
+        Assert.Contains("DisplayName", failure.Errors.Keys);
+    }
+
+    [Fact]
+    public async Task StaleMutationsReturnCurrentConcurrencyTag()
+    {
+        await using (
+            ApplicationDbContext dbContext = await _serviceProvider
+                .GetRequiredService<IDbContextFactory<ApplicationDbContext>>()
+                .CreateDbContextAsync()
+        )
+        {
+            dbContext.Users.Add(
+                CreateUser(1, "Alice", "https://issuer.test", "alice", isDeleted: false)
+            );
+            await dbContext.SaveChangesAsync();
+        }
+
+        var deleteResult = await _usersService.QueueUserDeleteAsync(
+            1,
+            "stale-tag",
+            CancellationToken.None
+        );
+        ConflictResult deleteConflict = Assert.IsType<ConflictResult>(deleteResult.Result);
+        Assert.Equal("tag-1", deleteConflict.CurrentConcurrencyTag);
+
+        var updateResult = await _usersService.UpdateUserAsync(
+            1,
+            "stale-tag",
+            new UpdateUserArgs { DisplayName = "Updated" },
+            CancellationToken.None
+        );
+        ConflictResult updateConflict = Assert.IsType<ConflictResult>(updateResult.Result);
+        Assert.Equal("tag-1", updateConflict.CurrentConcurrencyTag);
     }
 
     private static UserDbObject CreateUser(

@@ -24,7 +24,7 @@ Implemented in `src/Reciplex.Server.Mcp`:
 | Metadata | `[McpToolCategory]` carries only the five known categories; `[McpGatewayTool]` separates gateway tools from workflow tools. Discovery summaries use the SDK `Description` with no custom summary/keywords metadata. |
 | Errors | `McpToolException` carries stable error codes/details; `McpToolResultMapper` maps failures to `CallToolResult` with `isError: true`, `structuredContent = { error: ... }`, and one compact JSON text block; `McpToolErrorFilter` applies it at the SDK call boundary. `McpProtocolException`/`InputRequiredException` and cancellation pass through. |
 | Gateway tools | `ListToolsTool`, `GetToolTool`, `InvokeToolTool` in `Gateway/`, with SDK-generated schemas, annotations, typed DTO responses, and shared `McpArgumentValidator` checks. `invoke_tool` resolves through the catalog so out-of-scope is indistinguishable from unknown, forwards the target result unchanged, and runs the target with the same user/services/request context. |
-| Workflow tools | `AccountTools` exposes `list_my_accounts` (`users:read`), returning all accounts for the authenticated `(iss, sub)` in creation order. |
+| Workflow tools | One `[McpServerToolType]` class per tool in `Accounts/`: `ListMyAccountsTool` (`list_my_accounts`, `users:read`), `CreateAccountTool` (`create_account`), `UpdateAccountTool` (`update_account`), and `DeleteAccountTool` (`delete_account`). Account mutations reuse `CreateUserArgsValidator`/`UpdateUserArgsValidator` (made public where rules align) plus MCP FluentValidation validators for tool-only fields (`AccountVersionValidator`, display-name match), use `McpAccountResolver`, require `users:write` and observed versions; create/update return `AccountSummary` and delete returns plain success. `delete_account` requires the resolved account's current display name. |
 | Tests | `Tests.Reciplex.Server.Mcp`: HTTP/protocol behavior, auth/origin checks, scope authorization, catalog validation, gateway discovery, `list_tools` pagination, invocation pass-through, error mapping, cancellation, and `list_my_accounts`. |
 
 ### Core gaps to close next
@@ -43,9 +43,11 @@ These are deliberate remaining gaps in the current core, not reasons to replace 
    maps `JsonException`/binding `ArgumentException` to `{ field: "arguments" }`. Direct
    binding still relies on the SDK; add stable issue details for domain validation and
    confirm unknown-field rejection through `[JsonUnmappedMemberHandling(Disallow)]`.
-5. **No workflow helpers yet.** Account resolution, partial-update/conflict helpers, share
-   URL builder, access-status mapping, and domain result mapping remain to be added with
-   the workflow tools that need them. OIDC identity extraction lives in
+5. **Some workflow helpers remain.** Account resolution (`McpAccountResolver`), account
+   conflict mapping (`AccountConflictMapper`, using `ConflictResult.CurrentConcurrencyTag`
+   before any fallback read), and error factories are implemented.
+   Partial-update, book/recipe, share URL, access-status, and search mapping helpers remain
+   to be added with the workflow tools that need them. OIDC identity extraction lives in
    `Reciplex.Server.AccessControl` as `ClaimsPrincipal` extension methods.
 6. **Host wiring has no enable gate.** `Reciplex.Server.Host` always calls
    `AddReciplexMcp()`/`MapReciplexMcp()`. Bind options and honor `Enabled` once options are
@@ -102,9 +104,12 @@ protocol handling, schemas, binding, and results.
 
 ### Tool authoring rules
 
-- One ordinary SDK tool class per category/domain (`[McpServerToolType]`), with ordinary
-  `[McpServerTool]` methods; annotations come from SDK `McpServerTool` properties
-  (`ReadOnly`, `Destructive`, `Idempotent`, `OpenWorld`, `Title`).
+- One tool per class: each `[McpServerToolType]` class contains a single ordinary
+  `[McpServerTool]` method and a single tool `ToolName`. Do not group multiple tools in one
+  class and do not use partial classes to split one tool. Follow the `Gateway` pattern
+  (`ListToolsTool`, `GetToolTool`, `InvokeToolTool`), one file/class per tool. Annotations
+  come from SDK `McpServerTool` properties (`ReadOnly`, `Destructive`, `Idempotent`,
+  `OpenWorld`, `Title`).
 - Every workflow tool declares `[McpToolCategory]`, `[RequireMcpScope(...)]`, and a
   non-empty `[Description]`. Discovery uses the SDK description and category; there is no
   custom summary/keywords metadata.
@@ -112,6 +117,17 @@ protocol handling, schemas, binding, and results.
   options) with `[Description]`/schema constraints and
   `[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]`. Use omission rather
   than null for optional fields.
+- Validate inputs with FluentValidation. Reuse existing domain argument validators when
+  their rules align with the tool contract (for example `CreateUserArgsValidator` and
+  `UpdateUserArgsValidator` for account display names, made public for MCP reuse); do not
+  duplicate those rules with manual `if` checks. Fields handled entirely by a domain
+  method can rely on that method's `ValidationFailureResult.Errors` and be mapped to
+  `validation_error` by the tool; other aligned fields may be validated before calling
+  the domain. For tool-only fields with no matching domain validator, use FluentValidation
+  in the MCP layer (for example `AccountVersionValidator` and delete display-name
+  matching). Any length constraint in MCP validation must reference shared constants in
+  the database domain object (such as `UserDbObject.DisplayNameMaxLength`) rather than
+  hardcoding values.
 - Outputs are typed DTO classes matching the shared shapes. With `UseStructuredContent =
   true`, the SDK emits `structuredContent` and the compact JSON text block.
 - Tool classes depend only on domain services and typed DTOs; database and HTTP plumbing
@@ -238,11 +254,12 @@ Every account-scoped workflow tool accepts optional `account: string`. It is in 
 - Creates are not idempotent and accept no idempotency key in v1; clients reconcile
   duplicates after ambiguous failures. `request_book_access` is the one idempotent mutating
   workflow.
-- Deletions are immediate-hide, asynchronous-purge. Delete tools return the shared
-  `DeletionQueuedResult` with `status: "deletion_queued"` and a warning that there is no
-  MCP undo.
+- Deletions are immediate-hide, asynchronous-purge. Delete tools return plain success;
+  their descriptions state that deletion is queued and the tool annotations remain
+  destructive.
 - Destructive tools rely on `destructiveHint`, observed versions, and client confirmation.
-  Only `delete_account` additionally requires literal `confirm: true` on the server.
+  Only `delete_account` additionally requires the resolved account's current display name
+  on the server.
 - Field strings are not nullable; omit to leave unchanged, or pass `""` where allowed.
 - Timestamps are ISO 8601 UTC strings. Keys and versions are opaque strings; cursors are
   opaque continuation values derived from natural keys/names.
@@ -263,7 +280,7 @@ Tool failures use a normal MCP tool result with `isError: true`:
 
 | Code | Meaning |
 | --- | --- |
-| `validation_error` | Invalid/missing fields, unknown input field, bad cursor, missing confirmation |
+| `validation_error` | Invalid/missing fields, unknown input field, bad cursor, mismatched account display name |
 | `not_found` | Missing or inaccessible resource/account/share target |
 | `forbidden` | Visible resource, insufficient book permission |
 | `insufficient_scope` | Caller lacks a required capability on an otherwise available call; hidden out-of-scope tools report `unknown_tool` instead |
@@ -330,7 +347,7 @@ return `unknown_tool` without revealing the name exists.
   its new version; access-entry mutations return the updated entry without concurrency
   state.
 - Clients are responsible for human confirmation of destructive operations using MCP
-  annotations; only account deletion enforces `confirm`.
+  annotations; only account deletion additionally enforces a matching display name.
 
 ---
 
@@ -479,14 +496,6 @@ type SearchResultItem =
       shortDescription: string;
     };
 
-interface DeletionQueuedResult {
-  status: "deletion_queued";
-  resource: "account" | "book" | "recipe";
-  resourceKey: string;
-  undoAvailable: false;
-  warning: string; // "Hidden immediately; purge runs asynchronously. There is no MCP undo."
-}
-
 interface ToolSummary {
   name: string;
   category: string;
@@ -577,8 +586,15 @@ tool metadata requirements/attributes. `McpToolErrorFilter` remains the error-ma
   Do not post-process or wrap SDK descriptors.
 - Unknown-field rejection: SDK/System.Text.Json binder + `[JsonUnmappedMemberHandling]`;
   shared `McpArgumentValidator.RejectUnknownArguments` handles workflow tool arguments.
-  Domain validation returns stable `validation_error` details; schema conformance tests
-  cover the rest.
+  `McpArgumentValidator.ThrowIfInvalid` maps FluentValidation failures to stable
+  `validation_error` details with camelCase field names. Reuse existing domain validators
+  where they align (`CreateUserArgsValidator`, `UpdateUserArgsValidator`); use MCP
+  FluentValidation validators for tool-only fields (account version, delete display-name match)
+  and reference database length constants (such as `UserDbObject.DisplayNameMaxLength`)
+  instead of duplicating bounds. `ValidationFailureResult` carries the validator's
+  `Errors` dictionary; MCP tools map those errors to stable camelCase
+  `validation_error` details instead of replacing them with generic messages. Schema
+  conformance tests cover the rest.
 - `outputSchema` is the SDK-generated success shape. Failures still use the `ErrorEnvelope`
   in `structuredContent` with `isError: true`; no advertised `anyOf` error branch.
 - `invoke_tool` returns the target `CallToolResult` unchanged (already implemented).
@@ -589,17 +605,20 @@ tool metadata requirements/attributes. `McpToolErrorFilter` remains the error-ma
 
 Add these in `Reciplex.Server.Mcp` as domain helpers:
 
-- `McpAccountResolver`: resolve optional `account` using `IStringIdProvider` and
-  `IUsersService.GetUsersBySubjectAsync`; enforce the account matrix; never trust a
-  client-supplied key without membership check. Use
+- `McpAccountResolver` (implemented in `Accounts/`): an explicit `account` is parsed with
+  `IStringIdProvider` and checked with `IUsersService.CheckAuthorizationAsync(authority,
+  subject, userId)`; invalid keys, `UserNotFoundResult`, and `ForbiddenResult` map to
+  `not_found` without revealing foreign accounts. When `account` is omitted, use
+  `IUsersService.GetUsersBySubjectAsync` to enforce the zero/one/multiple account matrix.
+  Never trust a client-supplied key without membership check. Uses
   `ClaimsPrincipal.RequireOpenIdConnectCredentials()` from
   `Reciplex.Server.AccessControl.Authorization` (shared extension; no MCP-specific
   identity type).
-- Partial-update merge helpers and conflict `currentVersion` read policy: after a domain
-  conflict, re-read only if the caller can read the resource; never include a foreign
-  resource's version.
-- Domain-result-to-error mapper and `McpToolException` factories for every stable code;
-  `DeletionQueuedResult` and shared warning text centralized.
+- Partial-update merge helpers and conflict `currentVersion` read policy: prefer
+  `ConflictResult.CurrentConcurrencyTag` when the domain operation already read it; otherwise
+  re-read only if the caller can read the resource, and never include a foreign resource's
+  version.
+- Domain-result-to-error mapper and `McpToolException` factories for every stable code.
 - `McpPublicUrlBuilder` + `PublicBaseUrl` startup validation.
 - Access-entry status mapping `(Reviewed, MayViewBook, MayEditBook)` →
   `pending | approved | denied` and `mayEdit` (only true for approved edit access).
@@ -756,15 +775,14 @@ annotations are `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint
 
 #### `delete_account`
 
-- **Description:** Queue a local account and its owned content for deletion; requires
-  explicit confirmation and version.
-- **Input:** `{ version: string, confirm: true }` plus account context; `confirm` must be
-  literal boolean `true`.
-- **Returns:** `DeletionQueuedResult` with `resource: "account"`, `resourceKey` = resolved
-  `accountKey`.
-- **Rules/errors:** missing/false `confirm` → `validation_error`; account hidden
-  immediately, owned books/recipes/access entries purged asynchronously; no MCP undo;
-  `not_found`, `version_conflict`, `validation_error`.
+- **Description:** Queue a local account and its owned content for deletion; requires the
+  account display name and observed version.
+- **Input:** `{ version: string, displayName: string (1–64 chars) }` plus account context;
+  `displayName` must exactly match the resolved account's current display name.
+- **Returns:** plain success.
+- **Rules/errors:** missing or mismatched `displayName` → `validation_error`; account
+  hidden immediately, owned books/recipes/access entries purged asynchronously; no MCP
+  undo; `not_found`, `version_conflict`, `validation_error`.
 - **Annotations:** `readOnlyHint: false`, `destructiveHint: true`, `idempotentHint: false`,
   `openWorldHint: false`.
 
@@ -806,7 +824,7 @@ annotations are `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint
 #### `delete_book`
 
 - **Input:** `{ bookKey: string, version: string }` plus account context.
-- **Returns:** `DeletionQueuedResult` with `resource: "book"`, `resourceKey` = `bookKey`.
+- **Returns:** plain success.
 - **Rules/errors:** requires `mayDelete`; book and recipes disappear from reads/lists/
   search immediately, purge asynchronously; share links/access entries stop working;
   no server-side `confirm`; `not_found`, `forbidden`, `version_conflict`.
@@ -871,8 +889,7 @@ annotations are `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint
 #### `delete_recipe`
 
 - **Input:** `{ recipeKey: string, version: string }` plus account context.
-- **Returns:** `DeletionQueuedResult` with `resource: "recipe"`, `resourceKey` =
-  `recipeKey`.
+- **Returns:** plain success.
 - **Rules/errors:** requires `mayEdit`; disappears from reads/lists/search immediately,
   purges asynchronously; no server-side `confirm`; `not_found`, `forbidden`,
   `version_conflict`.
@@ -1048,11 +1065,12 @@ Acceptance: status derivation; one-way `Reviewed`; owner rejection; denied-entry
 bounded retry with disappearing entry → `not_found`; no entry version in input/output;
 collaborator key mapping; status filtering and pagination.
 
-### Phase 5 — Account mutations and finish
+### Phase 5 — Finish
 
-Implement `create_account`, `update_account`, `delete_account` (`confirm: true`
-enforcement). Complete direct-exposure tests, annotation completeness, error-table tests,
-end-to-end workflow test, docs/workflow examples, and Host option validation.
+`create_account`, `update_account`, and `delete_account` (including display-name
+confirmation enforcement) are implemented. Complete direct-exposure tests, annotation
+completeness, error-table tests, end-to-end workflow test, docs/workflow examples, and
+Host option validation.
 
 Acceptance: all 24 catalog tools have valid descriptors/schemas/annotations and scopes;
 `invoke_tool` and direct invocation share authorization/validation/error behavior; full
@@ -1069,6 +1087,9 @@ create → update → conflict → search → share → approve → revoke workf
 - Every workflow tool has SDK-generated schema, SDK annotations, structured output,
   validated metadata (category and non-empty description), and exactly one declarative
   `[RequireMcpScope]` source for its accepted scopes.
+- One tool per `[McpServerToolType]` class (a single `[McpServerTool]` method and
+  `ToolName` per class, no grouped multi-tool classes or partial classes), following the
+  `Gateway/` pattern.
 - Tool classes depend only on domain services and typed DTOs; database and HTTP plumbing
   stay behind domain services.
 - List and call use the same permission authority (`McpToolCatalog`): table-driven parity

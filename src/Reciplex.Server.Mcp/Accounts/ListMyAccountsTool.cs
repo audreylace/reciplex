@@ -13,27 +13,30 @@ using Reciplex.Server.Mcp.Validation;
 namespace Reciplex.Server.Mcp.Accounts;
 
 /// <summary>
-/// Workflow tools for managing the caller's local accounts.
+/// Lists the caller's local accounts.
 /// </summary>
 /// <param name="usersService">the user domain service</param>
 /// <param name="stringIdProvider">maps user ids to opaque account keys</param>
 [McpServerToolType]
-public sealed class AccountTools(IUsersService usersService, IStringIdProvider stringIdProvider)
+public sealed class ListMyAccountsTool(
+    IUsersService usersService,
+    IStringIdProvider stringIdProvider
+)
 {
     /// <summary>
     /// The tool name for listing the caller's local accounts.
     /// </summary>
-    public const string ListMyAccountsToolName = "list_my_accounts";
+    public const string ToolName = "list_my_accounts";
 
     /// <summary>
     /// Lists local accounts belonging to the authenticated identity, with versions.
     /// </summary>
     /// <param name="context">the current request context</param>
     /// <param name="user">the authenticated caller</param>
-    /// <param name="cancellationToken">the cancellation token</param>
+    /// <param name="ct">the cancellation token</param>
     /// <returns>the account summaries</returns>
     [McpServerTool(
-        Name = ListMyAccountsToolName,
+        Name = ToolName,
         Title = "List my accounts",
         ReadOnly = true,
         Destructive = false,
@@ -49,24 +52,22 @@ public sealed class AccountTools(IUsersService usersService, IStringIdProvider s
     public async Task<IReadOnlyList<AccountSummary>> ListMyAccountsAsync(
         RequestContext<CallToolRequestParams> context,
         ClaimsPrincipal user,
-        CancellationToken cancellationToken = default
+        CancellationToken ct
     )
     {
         McpArgumentValidator.RejectUnknownArguments(context);
 
         (string authority, string subject) = user.RequireOpenIdConnectCredentials();
-        List<UserDao> users = await usersService.GetUsersBySubjectAsync(
-            authority,
-            subject,
-            cancellationToken
-        );
+
+        List<UserDao> users = await usersService.GetUsersBySubjectAsync(authority, subject, ct);
+
         return
         [
-            .. users.Select(userDao => new AccountSummary
+            .. users.Select(user => new AccountSummary()
             {
-                AccountKey = stringIdProvider.AsString(userDao.Id),
-                DisplayName = userDao.DisplayName,
-                Version = userDao.ConcurrencyTag,
+                AccountKey = stringIdProvider.AsString(user.Id),
+                DisplayName = user.DisplayName,
+                Version = user.ConcurrencyTag,
             }),
         ];
     }

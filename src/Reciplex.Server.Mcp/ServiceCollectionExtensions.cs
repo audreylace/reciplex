@@ -32,6 +32,8 @@ public static class ServiceCollectionExtensions
         services.AddAuthorization();
         services.AddSingleton<IAuthorizationHandler, McpScopeAuthorizationHandler>();
         services.AddSingleton<McpToolCatalog>();
+        services.AddSingleton<McpAccountResolver>();
+        services.AddSingleton<AccountConflictMapper>();
         services.AddScoped<McpToolResultMapper>();
 
         JsonSerializerOptions gatewaySerializerOptions = new(McpJsonUtilities.DefaultOptions)
@@ -62,7 +64,10 @@ public static class ServiceCollectionExtensions
             .WithTools<ListToolsTool>(gatewaySerializerOptions)
             .WithTools<GetToolTool>(gatewaySerializerOptions)
             .WithTools<InvokeToolTool>(gatewaySerializerOptions)
-            .WithTools<AccountTools>(gatewaySerializerOptions)
+            .WithTools<ListMyAccountsTool>(gatewaySerializerOptions)
+            .WithTools<CreateAccountTool>(gatewaySerializerOptions)
+            .WithTools<UpdateAccountTool>(gatewaySerializerOptions)
+            .WithTools<DeleteAccountTool>(gatewaySerializerOptions)
             .AddAuthorizationFilters()
             .WithRequestFilters(filters =>
             {

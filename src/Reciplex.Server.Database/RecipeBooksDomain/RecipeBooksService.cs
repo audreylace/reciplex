@@ -63,7 +63,7 @@ internal sealed class RecipeBooksService(
         ValidationResult validationResult = await validation.ValidateAsync(createArgs, ct);
         if (!validationResult.IsValid)
         {
-            return new ValidationFailureResult();
+            return new ValidationFailureResult(validationResult.ToDictionary());
         }
 
         long now = clock.NowUtcUnixSeconds();
@@ -111,7 +111,7 @@ internal sealed class RecipeBooksService(
         RecipeBookDbObject book = bookQuery.Book;
         if (book.ConcurrencyTag != ocTag)
         {
-            return new ConflictResult();
+            return new ConflictResult(book.ConcurrencyTag);
         }
 
         long now = clock.NowUtcUnixSeconds();
@@ -224,7 +224,10 @@ internal sealed class RecipeBooksService(
         {
             if (afterBookId < 0)
             {
-                return new ValidationFailureResult();
+                return MakeValidationError(
+                    "AfterBookKey",
+                    $"Value '{listArgs.AfterBookKey}' is not a valid recipe book id"
+                );
             }
             query = query.Where(r => r.Book.Id > afterBookId);
         }
@@ -233,7 +236,10 @@ internal sealed class RecipeBooksService(
         {
             if (beforeBookId < 0)
             {
-                return new ValidationFailureResult();
+                return MakeValidationError(
+                    "BeforeBookKey",
+                    $"Value '{listArgs.BeforeBookKey}' is not a valid recipe book id"
+                );
             }
             query = query.Where(r => r.Book.Id < beforeBookId);
         }
@@ -287,7 +293,7 @@ internal sealed class RecipeBooksService(
         ValidationResult validationResult = await validation.ValidateAsync(updateArgs, ct);
         if (!validationResult.IsValid)
         {
-            return new ValidationFailureResult();
+            return new ValidationFailureResult(validationResult.ToDictionary());
         }
 
         BookWithMaterializedPermissions? bookQuery =
@@ -305,7 +311,7 @@ internal sealed class RecipeBooksService(
         RecipeBookDbObject book = bookQuery.Book;
         if (book.ConcurrencyTag != updateArgs.ConcurrencyTag)
         {
-            return new ConflictResult();
+            return new ConflictResult(book.ConcurrencyTag);
         }
 
         MarkBookDirty(book);
@@ -369,7 +375,7 @@ internal sealed class RecipeBooksService(
         RecipeBookDbObject book = bookQuery.Book;
         if (book.ConcurrencyTag != ocTag)
         {
-            return new ConflictResult();
+            return new ConflictResult(book.ConcurrencyTag);
         }
 
         MarkBookDirty(book);
@@ -483,7 +489,7 @@ internal sealed class RecipeBooksService(
         {
             if (kv.Key == bookQuery.Book.OwnerFk)
             {
-                return new ValidationFailureResult();
+                return ShareValidationUserOwnsBook();
             }
 
             if (!await usersService.UserExistsNotDeleted(kv.Key, ct))
@@ -500,7 +506,10 @@ internal sealed class RecipeBooksService(
             // contracts.
             if (existingRow is null && kv.Value is not null)
             {
-                return new ValidationFailureResult();
+                return MakeValidationError(
+                    "userKey",
+                    $"user '{kv.Key}' does not have an access entry"
+                );
             }
             else if (existingRow is not null)
             {
@@ -566,7 +575,7 @@ internal sealed class RecipeBooksService(
 
         if (queryResult.PermissionFlags.OwnsBook)
         {
-            return new ValidationFailureResult();
+            return ShareValidationUserOwnsBook();
         }
 
         RecipeBookDbObject bookDbObject = queryResult.Book;
@@ -607,7 +616,10 @@ internal sealed class RecipeBooksService(
     {
         if (string.IsNullOrWhiteSpace(shareKey))
         {
-            return new ValidationFailureResult();
+            return MakeValidationError(
+                "shareKey",
+                "share key must not be null, empty, or whitespace"
+            );
         }
 
         await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
@@ -622,7 +634,7 @@ internal sealed class RecipeBooksService(
 
         if (queryResult.PermissionFlags.OwnsBook)
         {
-            return new ValidationFailureResult();
+            return ShareValidationUserOwnsBook();
         }
 
         if (queryResult.AccessEntry is not null)
@@ -696,7 +708,7 @@ internal sealed class RecipeBooksService(
 
         if (queryResult.PermissionFlags.OwnsBook)
         {
-            return new ValidationFailureResult();
+            return ShareValidationUserOwnsBook();
         }
 
         if (
@@ -732,6 +744,19 @@ internal sealed class RecipeBooksService(
     {
         book.LastModified = now ?? clock.NowUtcUnixSeconds();
         book.ConcurrencyTag = concurrencyTagProvider.NextTag();
+    }
+
+    private static ValidationFailureResult ShareValidationUserOwnsBook()
+    {
+        return MakeValidationError(
+            "userKey",
+            "Owning user may not request access to recipe book's they own."
+        );
+    }
+
+    private static ValidationFailureResult MakeValidationError(string key, string value)
+    {
+        return new ValidationFailureResult(new Dictionary<string, string[]> { { key, [value] } });
     }
 
     private static RecipeBookDao ToRecipeBookDao(
