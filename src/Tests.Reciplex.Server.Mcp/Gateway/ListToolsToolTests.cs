@@ -286,6 +286,7 @@ public sealed class ListToolsToolTests
                 "book_read",
                 "book_read_secret",
                 "book_write",
+                "create_book",
                 GetBookTool.ToolName,
                 ListBooksTool.ToolName,
             ],
