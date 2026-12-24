@@ -61,7 +61,15 @@ public sealed class ListToolsToolTests
         JsonElement structured = GetStructured(result);
         JsonElement items = structured.GetProperty("items");
         Assert.Equal(
-            [ListBooksTool.ToolName, "p_alpha", "p_beta", "p_delta", "p_epsilon", "p_gamma"],
+            [
+                GetBookTool.ToolName,
+                ListBooksTool.ToolName,
+                "p_alpha",
+                "p_beta",
+                "p_delta",
+                "p_epsilon",
+                "p_gamma",
+            ],
             items.EnumerateArray().Select(item => item.GetProperty("name").GetString()!).ToArray()
         );
         Assert.False(structured.TryGetProperty("nextCursor", out _));
@@ -138,8 +146,8 @@ public sealed class ListToolsToolTests
         );
 
         JsonElement structured = GetStructured(result);
-        Assert.Equal([ListBooksTool.ToolName, "p_alpha"], ItemNames(structured));
-        Assert.Equal("p_alpha", structured.GetProperty("nextCursor").GetString());
+        Assert.Equal([GetBookTool.ToolName, ListBooksTool.ToolName], ItemNames(structured));
+        Assert.Equal(ListBooksTool.ToolName, structured.GetProperty("nextCursor").GetString());
     }
 
     [Fact]
@@ -255,7 +263,10 @@ public sealed class ListToolsToolTests
 
         CallToolResult result = await CallGatewayAsync(client, ListToolsTool.ToolName);
 
-        Assert.Equal(["book_read", ListBooksTool.ToolName], ItemNames(GetStructured(result)));
+        Assert.Equal(
+            ["book_read", GetBookTool.ToolName, ListBooksTool.ToolName],
+            ItemNames(GetStructured(result))
+        );
     }
 
     [Fact]
@@ -270,7 +281,14 @@ public sealed class ListToolsToolTests
         CallToolResult result = await CallGatewayAsync(client, ListToolsTool.ToolName);
 
         Assert.Equal(
-            ["book_dual", "book_read", "book_read_secret", "book_write", ListBooksTool.ToolName],
+            [
+                "book_dual",
+                "book_read",
+                "book_read_secret",
+                "book_write",
+                GetBookTool.ToolName,
+                ListBooksTool.ToolName,
+            ],
             ItemNames(GetStructured(result))
         );
     }
