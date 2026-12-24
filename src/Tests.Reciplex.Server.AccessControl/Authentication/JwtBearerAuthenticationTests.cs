@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -31,7 +32,7 @@ using Reciplex.Server.AccessControl.Authorization;
 using Reciplex.Server.AccessControl.Metadata;
 using Reciplex.Server.AccessControl.Options;
 
-namespace Tests.Reciplex.Server.AccessControl.AccessControl;
+namespace Tests.Reciplex.Server.AccessControl.Authentication;
 
 public sealed class JwtBearerAuthenticationTests
 {
@@ -42,7 +43,7 @@ public sealed class JwtBearerAuthenticationTests
     private static readonly RsaSecurityKey SigningKey = CreateSigningKey();
 
     [Fact]
-    public async Task AcceptsValidTokenWithSpaceDelimitedScopes()
+    public async Task Authenticate_SpaceDelimitedScopeClaims_AllowsRequest()
     {
         await using TestHost host = await TestHost.StartAsync();
         string token = CreateToken(spaceDelimitedScopes: "books:read users:read");
@@ -58,7 +59,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task AcceptsValidTokenWithRepeatedScopeClaims()
+    public async Task Authenticate_RepeatedScopeClaims_AllowsRequest()
     {
         await using TestHost host = await TestHost.StartAsync();
         string token = CreateToken(scopes: [Scopes.BooksRead, Scopes.UsersRead]);
@@ -74,7 +75,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task RejectsPartialScopeOnJwtWith403AndBearerChallenge()
+    public async Task Authenticate_JwtWithPartialScope_ReturnsForbiddenWithBearerChallenge()
     {
         await using TestHost host = await TestHost.StartAsync();
         string token = CreateToken(scopes: [Scopes.BooksRead]);
@@ -99,7 +100,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task RejectsMissingScopeOnJwt()
+    public async Task Authenticate_JwtWithoutRequiredScope_ReturnsForbiddenWithScopeChallenge()
     {
         await using TestHost host = await TestHost.StartAsync();
         string token = CreateToken();
@@ -120,7 +121,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task RejectsUnscopedLegacyCookie()
+    public async Task Authenticate_CookieWithoutScopes_ReturnsForbidden()
     {
         await using TestHost host = await TestHost.StartAsync();
         await SignInCookieAsync(host.Client);
@@ -133,7 +134,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task AllowsScopedCookie()
+    public async Task Authenticate_CookieWithRequiredScope_ReturnsOk()
     {
         await using TestHost host = await TestHost.StartAsync();
         await SignInCookieAsync(host.Client, Scopes.BooksRead);
@@ -146,7 +147,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task RejectsPartialScopeOnCookie()
+    public async Task Authenticate_CookieWithPartialScope_ReturnsForbidden()
     {
         await using TestHost host = await TestHost.StartAsync();
         await SignInCookieAsync(host.Client, Scopes.BooksRead);
@@ -159,7 +160,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task ChallengesMissingCredentialsAsCookie401()
+    public async Task Authenticate_MissingCredentials_ReturnsCookieUnauthorized()
     {
         await using TestHost host = await TestHost.StartAsync();
 
@@ -175,7 +176,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task RejectsMalformedBearerTokenWith401Challenge()
+    public async Task Authenticate_MalformedBearerToken_ReturnsUnauthorizedWithBearerChallenge()
     {
         await using TestHost host = await TestHost.StartAsync();
 
@@ -201,7 +202,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task ProtectedResourceMetadataIsDisabledWhenJwtIsDisabled()
+    public async Task MapProtectedResourceMetadata_JwtDisabled_ReturnsNotFound()
     {
         await using TestHost host = await TestHost.StartAsync(jwtEnabled: false);
 
@@ -213,7 +214,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task RejectsBearerWhenJwtIsDisabled()
+    public async Task Authenticate_BearerTokenWithJwtDisabled_ReturnsUnauthorizedWithoutBearerChallenge()
     {
         await using TestHost host = await TestHost.StartAsync(jwtEnabled: false);
         string token = CreateToken(scopes: [Scopes.BooksRead]);
@@ -233,7 +234,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task RejectsBearerWhenJwtIsDisabledEvenWithCookieSession()
+    public async Task Authenticate_BearerTokenWithCookieAndJwtDisabled_ReturnsUnauthorized()
     {
         await using TestHost host = await TestHost.StartAsync(jwtEnabled: false);
         await SignInCookieAsync(host.Client, Scopes.BooksRead);
@@ -250,7 +251,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task ServesProtectedResourceMetadata()
+    public async Task MapProtectedResourceMetadata_JwtEnabled_ReturnsMetadata()
     {
         await using TestHost host = await TestHost.StartAsync();
 
@@ -275,7 +276,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task RejectsExpiredToken()
+    public async Task Authenticate_ExpiredToken_ReturnsUnauthorizedWithBearerChallenge()
     {
         await using TestHost host = await TestHost.StartAsync();
         string token = CreateToken(
@@ -287,7 +288,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task RejectsWrongAudience()
+    public async Task Authenticate_WrongAudience_ReturnsUnauthorizedWithBearerChallenge()
     {
         await using TestHost host = await TestHost.StartAsync();
         string token = CreateToken(audience: "other-api", scopes: [Scopes.BooksRead]);
@@ -296,7 +297,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task RejectsWrongIssuer()
+    public async Task Authenticate_WrongIssuer_ReturnsUnauthorizedWithBearerChallenge()
     {
         await using TestHost host = await TestHost.StartAsync();
         string token = CreateToken(
@@ -308,7 +309,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task RejectsIdTokenForBrowserClientAudience()
+    public async Task Authenticate_BrowserIdToken_ReturnsUnauthorizedWithBearerChallenge()
     {
         await using TestHost host = await TestHost.StartAsync();
         string token = CreateToken(
@@ -324,7 +325,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task RejectsSymmetricAlgorithmToken()
+    public async Task Authenticate_SymmetricAlgorithmToken_ReturnsUnauthorizedWithBearerChallenge()
     {
         await using TestHost host = await TestHost.StartAsync();
         byte[] keyBytes = Encoding.UTF8.GetBytes("a-symmetric-signing-key-with-enough-bytes");
@@ -341,7 +342,9 @@ public sealed class JwtBearerAuthenticationTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task RejectsJwtPlacedInCookie(bool jwtEnabled)
+    public async Task Authenticate_JwtInCookie_ReturnsUnauthorizedWithoutBearerChallenge(
+        bool jwtEnabled
+    )
     {
         await using TestHost host = await TestHost.StartAsync(jwtEnabled: jwtEnabled);
         string token = CreateToken(scopes: [Scopes.BooksRead]);
@@ -361,7 +364,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task InvalidBearerDoesNotFallBackToValidCookie()
+    public async Task Authenticate_InvalidBearerWithValidCookie_ReturnsUnauthorizedWithBearerChallenge()
     {
         await using TestHost host = await TestHost.StartAsync();
         await SignInCookieAsync(host.Client, Scopes.BooksRead);
@@ -381,7 +384,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task ValidBearerTakesPrecedenceOverCookieScopes()
+    public async Task Authenticate_ValidBearerWithCookie_ReturnsForbiddenForBearerScopes()
     {
         await using TestHost host = await TestHost.StartAsync();
         await SignInCookieAsync(host.Client, Scopes.BooksRead);
@@ -402,7 +405,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task NonBearerAuthorizationFallsBackToCookie()
+    public async Task Authenticate_NonBearerAuthorizationWithCookie_ReturnsOk()
     {
         await using TestHost host = await TestHost.StartAsync();
         await SignInCookieAsync(host.Client, Scopes.BooksRead);
@@ -418,7 +421,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task JwtBearerBypassesAntiforgeryForMutation()
+    public async Task ValidateAntiforgeryTokenUnlessJwt_JwtBearer_AllowsMutation()
     {
         await using TestHost host = await TestHost.StartAsync();
         string token = CreateToken(scopes: [Scopes.BooksWrite]);
@@ -434,7 +437,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task CookieRequiresAntiforgeryForMutation()
+    public async Task ValidateAntiforgeryTokenUnlessJwt_CookieWithoutToken_ReturnsBadRequest()
     {
         await using TestHost host = await TestHost.StartAsync();
         await SignInCookieAsync(host.Client, Scopes.BooksWrite);
@@ -445,7 +448,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task CookieWithAntiforgeryTokenCanMutate()
+    public async Task ValidateAntiforgeryTokenUnlessJwt_CookieWithToken_AllowsMutation()
     {
         await using TestHost host = await TestHost.StartAsync();
         await SignInCookieAsync(host.Client, Scopes.BooksWrite);
@@ -459,7 +462,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task InvalidBearerDoesNotBypassAntiforgeryOrFallBackToCookie()
+    public async Task ValidateAntiforgeryTokenUnlessJwt_InvalidBearerWithCookie_ReturnsUnauthorized()
     {
         await using TestHost host = await TestHost.StartAsync();
         await SignInCookieAsync(host.Client, Scopes.BooksWrite);
@@ -475,7 +478,7 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task NonBearerAuthorizationHeaderDoesNotBypassAntiforgery()
+    public async Task ValidateAntiforgeryTokenUnlessJwt_NonBearerAuthorizationWithCookie_ReturnsBadRequest()
     {
         await using TestHost host = await TestHost.StartAsync();
         await SignInCookieAsync(host.Client, Scopes.BooksWrite);
@@ -593,6 +596,7 @@ public sealed class JwtBearerAuthenticationTests
             WebApplicationBuilder builder = WebApplication.CreateBuilder(
                 new WebApplicationOptions { EnvironmentName = Environments.Development }
             );
+            builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
             builder.Logging.ClearProviders();
             builder.Configuration.Sources.Clear();
             builder.Configuration.AddInMemoryCollection(

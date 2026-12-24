@@ -5,20 +5,22 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Reciplex.Server.AccessControl;
 using Reciplex.Server.AccessControl.Authentication;
 using Reciplex.Server.AccessControl.Options;
 
-namespace Tests.Reciplex.Server.AccessControl.AccessControl;
+namespace Tests.Reciplex.Server.AccessControl.Authentication;
 
 public sealed class AccessControlWebApplicationExtensionsTests
 {
     [Fact]
-    public void CreateBackchannelPrimaryHandler_DisablesAutoRedirect()
+    public void CreateBackchannelPrimaryHandler_WithoutOverride_DisablesAutoRedirect()
     {
         ReciplexOpenIdConnectOptions options = new()
         {
@@ -35,7 +37,7 @@ public sealed class AccessControlWebApplicationExtensionsTests
     }
 
     [Fact]
-    public void CreateBackchannelPrimaryHandler_DisablesAutoRedirectWithOverride()
+    public void CreateBackchannelPrimaryHandler_WithOverride_DisablesAutoRedirect()
     {
         ReciplexOpenIdConnectOptions options = new()
         {
@@ -58,7 +60,7 @@ public sealed class AccessControlWebApplicationExtensionsTests
     }
 
     [Fact]
-    public void AddOpenIdConnect_UsesSharedBackchannelClient()
+    public void AddOpenIdConnect_WithSharedBackchannelClient_UsesConfiguredClient()
     {
         WebApplicationBuilder builder = CreateBuilder();
         builder.AddOpenIdConnect();
@@ -78,7 +80,7 @@ public sealed class AccessControlWebApplicationExtensionsTests
     }
 
     [Fact]
-    public void AddOpenIdConnect_RequestsBrowserScopes()
+    public void AddOpenIdConnect_WithOidcEnabled_RequestsBrowserScopes()
     {
         WebApplicationBuilder builder = CreateBuilder();
         builder.AddOpenIdConnect();
@@ -97,7 +99,7 @@ public sealed class AccessControlWebApplicationExtensionsTests
     }
 
     [Fact]
-    public void AddOpenIdConnect_RequestsReciplexApiResource()
+    public void AddOpenIdConnect_WithJwtEnabled_RequestsApiResource()
     {
         WebApplicationBuilder builder = CreateBuilder(enableJwt: true);
         builder.AddOpenIdConnect();
@@ -110,7 +112,7 @@ public sealed class AccessControlWebApplicationExtensionsTests
     }
 
     [Fact]
-    public void AddOpenIdConnect_ConfiguresJwtBearerOptions()
+    public void AddOpenIdConnect_WithJwtEnabled_ConfiguresJwtBearerOptions()
     {
         WebApplicationBuilder builder = CreateBuilder(enableJwt: true);
         builder.AddOpenIdConnect();
@@ -148,7 +150,7 @@ public sealed class AccessControlWebApplicationExtensionsTests
     }
 
     [Fact]
-    public void AddOpenIdConnect_UsesSharedBackchannelClientForJwtBearer()
+    public void AddOpenIdConnect_WithJwtEnabledAndSharedBackchannelClient_UsesConfiguredClient()
     {
         WebApplicationBuilder builder = CreateBuilder(enableJwt: true);
         builder.AddOpenIdConnect();
@@ -168,7 +170,7 @@ public sealed class AccessControlWebApplicationExtensionsTests
     }
 
     [Fact]
-    public async Task AddOpenIdConnect_RegistersPolicySchemeWhenJwtEnabled()
+    public async Task AddOpenIdConnect_WithJwtEnabled_RegistersPolicyScheme()
     {
         WebApplicationBuilder builder = CreateBuilder(enableJwt: true);
         builder.AddOpenIdConnect();
@@ -196,7 +198,7 @@ public sealed class AccessControlWebApplicationExtensionsTests
     }
 
     [Fact]
-    public async Task AddOpenIdConnect_RegistersPolicySchemeAndJwtBearerWhenJwtDisabled()
+    public async Task AddOpenIdConnect_WithJwtDisabled_RegistersAuthenticationSchemes()
     {
         WebApplicationBuilder builder = CreateBuilder();
         builder.AddOpenIdConnect();
@@ -225,7 +227,7 @@ public sealed class AccessControlWebApplicationExtensionsTests
     [InlineData("bearer token", false, DefaultChallengeHandler.Schema)]
     [InlineData("Basic dXNlcjpwYXNz", false, CookieAuthenticationDefaults.AuthenticationScheme)]
     [InlineData("", false, CookieAuthenticationDefaults.AuthenticationScheme)]
-    public void SelectAuthenticationScheme_SelectsBasedOnOptionsAndAuthorizationHeader(
+    public void SelectAuthenticationScheme_WithHeaderAndJwtSetting_SelectsExpectedScheme(
         string authorization,
         bool jwtEnabled,
         string expectedScheme
@@ -244,7 +246,7 @@ public sealed class AccessControlWebApplicationExtensionsTests
     }
 
     [Fact]
-    public void AddScopeClaims_MapsSpaceDelimitedScopesToClaims()
+    public void AddScopeClaims_SpaceDelimitedScopes_AddsDeduplicatedClaims()
     {
         ClaimsIdentity identity = new();
         ClaimsPrincipal principal = new(identity);
@@ -261,7 +263,7 @@ public sealed class AccessControlWebApplicationExtensionsTests
     }
 
     [Fact]
-    public void AddScopeClaims_IgnoresMissingScopes()
+    public void AddScopeClaims_WhitespaceScopes_AddsNoClaims()
     {
         ClaimsIdentity identity = new();
         ClaimsPrincipal principal = new(identity);
@@ -272,7 +274,7 @@ public sealed class AccessControlWebApplicationExtensionsTests
     }
 
     [Fact]
-    public void NormalizeScopeClaims_NormalizesSpaceDelimitedAndRepeatedClaims()
+    public void NormalizeScopeClaims_DelimitedDuplicateClaims_SplitsAndDeduplicatesClaims()
     {
         ClaimsIdentity identity = new([
             new Claim(Scopes.ClaimType, "books:read users:write"),
@@ -289,7 +291,7 @@ public sealed class AccessControlWebApplicationExtensionsTests
     }
 
     [Fact]
-    public void NormalizeScopeClaims_PreservesNonScopeClaims()
+    public void NormalizeScopeClaims_NonScopeClaims_PreservesClaims()
     {
         ClaimsIdentity identity = new([
             new Claim(JwtRegisteredClaimNames.Iss, "https://idp.example.com"),
@@ -312,7 +314,7 @@ public sealed class AccessControlWebApplicationExtensionsTests
     }
 
     [Fact]
-    public async Task ValidateOnStart_RejectsDowngradeAtStartup()
+    public async Task ValidateOnStart_UnsafeDowngradeWithoutOptIn_ThrowsOptionsValidationException()
     {
         WebApplicationBuilder builder = CreateBuilder();
         builder.Configuration["Reciplex:Oidc:InsecureDisableHttps"] = "false";
@@ -327,7 +329,7 @@ public sealed class AccessControlWebApplicationExtensionsTests
     }
 
     [Fact]
-    public async Task ValidateOnStart_SkipsValidationWhenDisabled()
+    public async Task ValidateOnStart_DisabledWithInvalidOptions_Succeeds()
     {
         WebApplicationBuilder builder = CreateBuilder();
         builder.Configuration["Reciplex:Oidc:Enable"] = "false";
@@ -363,6 +365,8 @@ public sealed class AccessControlWebApplicationExtensionsTests
     private static WebApplicationBuilder CreateBuilder(bool enableJwt = false)
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
         Dictionary<string, string?> configuration = new()
         {
             ["Reciplex:Oidc:Enable"] = "true",

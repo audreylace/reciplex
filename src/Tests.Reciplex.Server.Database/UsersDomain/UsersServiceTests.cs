@@ -9,7 +9,7 @@ using Reciplex.Server.Database.DbObjects;
 using Reciplex.Server.Database.Results;
 using Reciplex.Server.Database.UsersDomain;
 
-namespace Tests.Reciplex.Server.Database;
+namespace Tests.Reciplex.Server.Database.UsersDomain;
 
 public sealed class UsersServiceTests : IAsyncLifetime
 {
@@ -50,7 +50,7 @@ public sealed class UsersServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task GetUsersBySubjectAsyncFiltersIdentityAndReturnsCreationOrder()
+    public async Task GetUsersBySubjectAsync_MixedUsers_ReturnsActiveMatchingUsersInCreationOrder()
     {
         await using (
             ApplicationDbContext dbContext = await _serviceProvider
@@ -80,7 +80,7 @@ public sealed class UsersServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CreateUserAsyncReturnsValidationErrors()
+    public async Task CreateUserAsync_InvalidDisplayName_ReturnsValidationFailure()
     {
         var result = await _usersService.CreateUserAsync(
             new CreateUserArgs
@@ -97,7 +97,7 @@ public sealed class UsersServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task UpdateUserAsyncReturnsValidationErrors()
+    public async Task UpdateUserAsync_TooLongDisplayName_ReturnsValidationFailure()
     {
         var result = await _usersService.UpdateUserAsync(
             1,
@@ -114,27 +114,24 @@ public sealed class UsersServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task StaleMutationsReturnCurrentConcurrencyTag()
+    public async Task QueueUserDeleteAsync_StaleConcurrencyTag_ReturnsConflictWithCurrentTag()
     {
-        await using (
-            ApplicationDbContext dbContext = await _serviceProvider
-                .GetRequiredService<IDbContextFactory<ApplicationDbContext>>()
-                .CreateDbContextAsync()
-        )
-        {
-            dbContext.Users.Add(
-                CreateUser(1, "Alice", "https://issuer.test", "alice", isDeleted: false)
-            );
-            await dbContext.SaveChangesAsync();
-        }
+        await AddUserAsync();
 
         var deleteResult = await _usersService.QueueUserDeleteAsync(
             1,
             "stale-tag",
             CancellationToken.None
         );
+
         ConflictResult deleteConflict = Assert.IsType<ConflictResult>(deleteResult.Result);
         Assert.Equal("tag-1", deleteConflict.CurrentConcurrencyTag);
+    }
+
+    [Fact]
+    public async Task UpdateUserAsync_StaleConcurrencyTag_ReturnsConflictWithCurrentTag()
+    {
+        await AddUserAsync();
 
         var updateResult = await _usersService.UpdateUserAsync(
             1,
@@ -142,8 +139,20 @@ public sealed class UsersServiceTests : IAsyncLifetime
             new UpdateUserArgs { DisplayName = "Updated" },
             CancellationToken.None
         );
+
         ConflictResult updateConflict = Assert.IsType<ConflictResult>(updateResult.Result);
         Assert.Equal("tag-1", updateConflict.CurrentConcurrencyTag);
+    }
+
+    private async Task AddUserAsync()
+    {
+        await using ApplicationDbContext dbContext = await _serviceProvider
+            .GetRequiredService<IDbContextFactory<ApplicationDbContext>>()
+            .CreateDbContextAsync();
+        dbContext.Users.Add(
+            CreateUser(1, "Alice", "https://issuer.test", "alice", isDeleted: false)
+        );
+        await dbContext.SaveChangesAsync();
     }
 
     private static UserDbObject CreateUser(

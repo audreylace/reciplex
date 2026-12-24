@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Reciplex.Server.Database;
 using Reciplex.Server.Database.DbObjects;
 
-namespace Tests.Reciplex.Server.Database;
+namespace Tests.Reciplex.Server.Database.Migrations;
 
 public sealed class DeletionReworkMigrationTests : IAsyncLifetime
 {
@@ -37,7 +37,7 @@ public sealed class DeletionReworkMigrationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task RenamesDeletedToDeletedTimeAndBackfillsIsDeleted()
+    public async Task Migrate_LegacyDeletionColumns_RemapsDeletionState()
     {
         await SeedLegacyRowsAsync();
 
@@ -69,7 +69,7 @@ public sealed class DeletionReworkMigrationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task SeedsTrackerRowsForExistingRecipesAndBooks()
+    public async Task Migrate_LegacyRecipesAndBooks_SeedsSearchTrackerRows()
     {
         await SeedLegacyRowsAsync();
 

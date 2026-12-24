@@ -6,6 +6,7 @@ using FakeItEasy;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -102,6 +103,7 @@ internal sealed class McpTestHost : IAsyncDisposable
         WebApplicationBuilder builder = WebApplication.CreateBuilder(
             new WebApplicationOptions { EnvironmentName = Environments.Development }
         );
+        builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton<McpTestMarkerService>();
         IUsersService effectiveUsersService = usersService ?? A.Fake<IUsersService>();

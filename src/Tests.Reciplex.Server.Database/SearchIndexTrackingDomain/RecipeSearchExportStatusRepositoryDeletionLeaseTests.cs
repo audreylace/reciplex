@@ -12,7 +12,7 @@ using Reciplex.Server.Database.Results;
 using Reciplex.Server.Database.SearchIndexTrackingDomain;
 using Reciplex.Server.Database.UsersDomain;
 
-namespace Tests.Reciplex.Server.Database;
+namespace Tests.Reciplex.Server.Database.SearchIndexTrackingDomain;
 
 public sealed class RecipeSearchExportStatusRepositoryDeletionLeaseTests : IAsyncLifetime
 {
@@ -62,7 +62,7 @@ public sealed class RecipeSearchExportStatusRepositoryDeletionLeaseTests : IAsyn
     }
 
     [Fact]
-    public async Task RecipeDeleteWaitsForInFlightExportBeforeDeletingTrackerRow()
+    public async Task QueueRecipeDeleteAsync_InFlightRecipeExport_QueuesTrackerForPendingDelete()
     {
         long bookId = await AddBookAsync();
         long ownerId = await LoadBookOwnerIdAsync(bookId);
@@ -88,7 +88,7 @@ public sealed class RecipeSearchExportStatusRepositoryDeletionLeaseTests : IAsyn
     }
 
     [Fact]
-    public async Task BookDeleteWaitsForInFlightExportBeforeDeletingTrackerRow()
+    public async Task QueueRecipeBookDeleteAsync_InFlightBookExport_QueuesTrackerForPendingDelete()
     {
         long bookId = await AddBookAsync();
         long ownerId = await LoadBookOwnerIdAsync(bookId);
@@ -119,7 +119,7 @@ public sealed class RecipeSearchExportStatusRepositoryDeletionLeaseTests : IAsyn
     }
 
     [Fact]
-    public async Task BookRemovalQueueWaitsForInFlightExportsOfBookAndRecipes()
+    public async Task SetBookAndRecipesAsPendingDeleteAsync_ExtractedRows_QueuesRowsBehindActiveLeases()
     {
         long bookId = await AddBookAsync();
         long recipeId = await AddRecipeAsync(bookId);
@@ -153,7 +153,7 @@ public sealed class RecipeSearchExportStatusRepositoryDeletionLeaseTests : IAsyn
     }
 
     [Fact]
-    public async Task CrossSyncWaitsForInFlightExportBeforeDeletingTrackerRow()
+    public async Task CrossSyncRecipesDeletionStatusAsync_InFlightRecipeExport_QueuesTrackerForPendingDelete()
     {
         long bookId = await AddBookAsync();
         long recipeId = await AddRecipeAsync(bookId, isDeleted: true);
@@ -171,7 +171,7 @@ public sealed class RecipeSearchExportStatusRepositoryDeletionLeaseTests : IAsyn
     }
 
     [Fact]
-    public async Task ReleaseLeasesForPendingDeleteDoesNotReleaseActiveExtractionLease()
+    public async Task ReleaseLeasesForPendingDeleteAsync_MixedTrackerStates_ReleasesOnlyMatchingPendingDeleteLease()
     {
         long bookId = await AddBookAsync();
         long recipeId = await AddRecipeAsync(bookId);

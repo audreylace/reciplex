@@ -8,7 +8,7 @@ public sealed class ReciplexJwtOptionsValidatorTests
     private readonly ReciplexJwtOptionsValidator _validator = new();
 
     [Fact]
-    public void Validate_AcceptsDefaultsWhenEnabled()
+    public void Validate_EnabledDefaults_Succeeds()
     {
         ReciplexJwtOptions options = CreateOptions();
 
@@ -20,7 +20,7 @@ public sealed class ReciplexJwtOptionsValidatorTests
     [Theory]
     [InlineData(-1)]
     [InlineData(301)]
-    public void Validate_RejectsOutOfRangeClockSkew(int clockSkewSeconds)
+    public void Validate_OutOfRangeClockSkew_Fails(int clockSkewSeconds)
     {
         ReciplexJwtOptions options = CreateOptions();
         options.ClockSkewSeconds = clockSkewSeconds;
@@ -35,7 +35,7 @@ public sealed class ReciplexJwtOptionsValidatorTests
     [InlineData("none")]
     [InlineData("rs256")]
     [InlineData("")]
-    public void Validate_RejectsUnsupportedAlgorithm(string algorithm)
+    public void Validate_UnsupportedAlgorithm_Fails(string algorithm)
     {
         ReciplexJwtOptions options = CreateOptions();
         options.AllowedAlgorithms = [algorithm];
@@ -46,7 +46,7 @@ public sealed class ReciplexJwtOptionsValidatorTests
     }
 
     [Fact]
-    public void Validate_RejectsEmptyAlgorithmList()
+    public void Validate_EmptyAlgorithmList_Fails()
     {
         ReciplexJwtOptions options = CreateOptions();
         options.AllowedAlgorithms = [];
@@ -57,7 +57,7 @@ public sealed class ReciplexJwtOptionsValidatorTests
     }
 
     [Fact]
-    public void Validate_AcceptsNarrowedAsymmetricAlgorithmList()
+    public void Validate_NarrowedAsymmetricAlgorithms_Succeeds()
     {
         ReciplexJwtOptions options = CreateOptions();
         options.AllowedAlgorithms = ["RS256", "ES256"];
@@ -68,7 +68,7 @@ public sealed class ReciplexJwtOptionsValidatorTests
     }
 
     [Fact]
-    public void Validate_SkipsValidationWhenDisabled()
+    public void Validate_DisabledWithInvalidValues_Succeeds()
     {
         ReciplexJwtOptions options = new()
         {

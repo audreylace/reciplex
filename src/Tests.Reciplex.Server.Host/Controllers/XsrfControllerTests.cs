@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -35,25 +36,30 @@ public sealed class XsrfControllerTests
     private static readonly RsaSecurityKey SigningKey = CreateSigningKey();
 
     [Fact]
-    public async Task XsrfEndpointRequiresCookieSession()
+    public async Task PostGetXsrfToken_JwtBearerSession_ReturnsUnauthorized()
     {
         await using TestHost host = await TestHost.StartAsync();
         string token = CreateToken(scopes: [Scopes.BooksWrite]);
-        using HttpRequestMessage jwtRequest = new(HttpMethod.Post, "/xsrf");
-        jwtRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        jwtRequest.Headers.Add("X-Requested-With", "reciplex js");
+        using HttpRequestMessage request = new(HttpMethod.Post, "/xsrf");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Add("X-Requested-With", "reciplex js");
 
-        HttpResponseMessage jwtResponse = await host.Client.SendAsync(jwtRequest);
+        HttpResponseMessage response = await host.Client.SendAsync(request);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, jwtResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
 
+    [Fact]
+    public async Task PostGetXsrfToken_CookieSession_ReturnsOk()
+    {
+        await using TestHost host = await TestHost.StartAsync();
         await SignInCookieAsync(host.Client, Scopes.BooksWrite);
-        using HttpRequestMessage cookieRequest = new(HttpMethod.Post, "/xsrf");
-        cookieRequest.Headers.Add("X-Requested-With", "reciplex js");
+        using HttpRequestMessage request = new(HttpMethod.Post, "/xsrf");
+        request.Headers.Add("X-Requested-With", "reciplex js");
 
-        HttpResponseMessage cookieResponse = await host.Client.SendAsync(cookieRequest);
+        HttpResponseMessage response = await host.Client.SendAsync(request);
 
-        Assert.Equal(HttpStatusCode.OK, cookieResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     private static async Task SignInCookieAsync(HttpClient client, params string[] scopes)
@@ -102,6 +108,7 @@ public sealed class XsrfControllerTests
             WebApplicationBuilder builder = WebApplication.CreateBuilder(
                 new WebApplicationOptions { EnvironmentName = Environments.Development }
             );
+            builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
             builder.Logging.ClearProviders();
             builder.Configuration.Sources.Clear();
             builder.Configuration.AddInMemoryCollection(

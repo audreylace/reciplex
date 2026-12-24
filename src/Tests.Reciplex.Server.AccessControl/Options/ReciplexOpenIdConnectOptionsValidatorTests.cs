@@ -8,7 +8,7 @@ public sealed class ReciplexOpenIdConnectOptionsValidatorTests
     private readonly ReciplexOpenIdConnectOptionsValidator _validator = new();
 
     [Fact]
-    public void Validate_RejectsMissingAudienceWhenEnabled()
+    public void Validate_MissingAudienceWhenEnabled_Fails()
     {
         ReciplexOpenIdConnectOptions options = CreateOptions();
         options.Audience = "  ";
@@ -19,7 +19,7 @@ public sealed class ReciplexOpenIdConnectOptionsValidatorTests
     }
 
     [Fact]
-    public void Validate_AcceptsHttpsAuthorityAndOverride()
+    public void Validate_HttpsAuthorityAndOverride_Succeeds()
     {
         ReciplexOpenIdConnectOptions options = CreateOptions();
         options.BackChannelHostOverride = "https://pocketid.internal:8443/";
@@ -30,7 +30,7 @@ public sealed class ReciplexOpenIdConnectOptionsValidatorTests
     }
 
     [Fact]
-    public void Validate_AcceptsHttpsToHttpDowngradeWhenExplicitlyEnabled()
+    public void Validate_HttpsToHttpDowngradeWithOptIn_Succeeds()
     {
         ReciplexOpenIdConnectOptions options = CreateOptions();
 
@@ -40,7 +40,7 @@ public sealed class ReciplexOpenIdConnectOptionsValidatorTests
     }
 
     [Fact]
-    public void Validate_RejectsHttpsToHttpDowngradeWithoutOptIn()
+    public void Validate_HttpsToHttpDowngradeWithoutOptIn_Fails()
     {
         ReciplexOpenIdConnectOptions options = CreateOptions();
         options.InsecureDisableHttps = false;
@@ -51,7 +51,7 @@ public sealed class ReciplexOpenIdConnectOptionsValidatorTests
     }
 
     [Fact]
-    public void Validate_RejectsHttpAuthorityWithoutOptIn()
+    public void Validate_HttpAuthorityWithoutOptIn_Fails()
     {
         ReciplexOpenIdConnectOptions options = CreateOptions();
         options.Authority = "http://idp.example.com";
@@ -64,7 +64,7 @@ public sealed class ReciplexOpenIdConnectOptionsValidatorTests
     }
 
     [Fact]
-    public void Validate_AcceptsHttpAuthorityWithOptIn()
+    public void Validate_HttpAuthorityWithOptIn_Succeeds()
     {
         ReciplexOpenIdConnectOptions options = new()
         {
@@ -80,7 +80,7 @@ public sealed class ReciplexOpenIdConnectOptionsValidatorTests
     }
 
     [Fact]
-    public void Validate_AllowsAuthorityPath()
+    public void Validate_AuthorityWithPath_Succeeds()
     {
         ReciplexOpenIdConnectOptions options = CreateOptions();
         options.Authority = "https://idp.example.com/tenant";
@@ -100,7 +100,7 @@ public sealed class ReciplexOpenIdConnectOptionsValidatorTests
     [InlineData("https://idp.example.com#fragment")]
     [InlineData("https://*.example.com")]
     [InlineData(" https://idp.example.com")]
-    public void Validate_RejectsInvalidAuthority(string authority)
+    public void Validate_InvalidAuthority_Fails(string authority)
     {
         ReciplexOpenIdConnectOptions options = CreateOptions();
         options.Authority = authority;
@@ -119,7 +119,7 @@ public sealed class ReciplexOpenIdConnectOptionsValidatorTests
     [InlineData("http://pocketid:1411#fragment")]
     [InlineData("http://*.internal:1411")]
     [InlineData(" http://pocketid:1411")]
-    public void Validate_RejectsInvalidOverride(string backChannelHostOverride)
+    public void Validate_InvalidOverride_Fails(string backChannelHostOverride)
     {
         ReciplexOpenIdConnectOptions options = CreateOptions();
         options.BackChannelHostOverride = backChannelHostOverride;
@@ -130,7 +130,7 @@ public sealed class ReciplexOpenIdConnectOptionsValidatorTests
     }
 
     [Fact]
-    public void Validate_DoesNotRelaxDowngradeForCertificateBypass()
+    public void Validate_CertificateBypassWithoutDowngradeOptIn_Fails()
     {
         ReciplexOpenIdConnectOptions options = CreateOptions();
         options.InsecureDisableHttps = false;
@@ -142,7 +142,7 @@ public sealed class ReciplexOpenIdConnectOptionsValidatorTests
     }
 
     [Fact]
-    public void Validate_SkipsValidationWhenDisabled()
+    public void Validate_DisabledWithInvalidValues_Succeeds()
     {
         ReciplexOpenIdConnectOptions options = new()
         {

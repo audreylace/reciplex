@@ -10,30 +10,22 @@ namespace Tests.Reciplex.Server.Meilisearch;
 
 public sealed class MeilisearchClientDeleteIndexTests
 {
+    private const string AcceptedResponse = """
+        {
+          "taskUid": 7,
+          "indexUid": "dev-recipeBooks",
+          "status": "enqueued",
+          "type": "indexDeletion",
+          "enqueuedAt": "2026-12-12T00:00:00Z"
+        }
+        """;
+
     [Fact]
-    public async Task DeleteIndexAsync_SendsDeleteAndReturnsTask()
+    public async Task DeleteIndexAsync_ExistingIndex_SendsDeleteRequest()
     {
-        StubHttpMessageHandler handler = new(
-            HttpStatusCode.Accepted,
-            """
-            {
-              "taskUid": 7,
-              "indexUid": "dev-recipeBooks",
-              "status": "enqueued",
-              "type": "indexDeletion",
-              "enqueuedAt": "2026-12-12T00:00:00Z"
-            }
-            """
-        );
+        StubHttpMessageHandler handler = new(HttpStatusCode.Accepted, AcceptedResponse);
 
-        MeilisearchTaskResponse? response = await CreateClient(handler)
-            .DeleteIndexAsync("dev-recipeBooks", CancellationToken.None);
-
-        Assert.NotNull(response);
-        Assert.Equal(7, response.TaskUid);
-        Assert.Equal("dev-recipeBooks", response.IndexUid);
-        Assert.Equal(MeilisearchTaskStatus.Enqueued, response.Status);
-        Assert.Equal(MeilisearchTaskKind.IndexDeletion, response.TaskKind);
+        await CreateClient(handler).DeleteIndexAsync("dev-recipeBooks", CancellationToken.None);
 
         Assert.Equal(HttpMethod.Delete, handler.LastRequest?.Method);
         Assert.Equal(
@@ -43,7 +35,22 @@ public sealed class MeilisearchClientDeleteIndexTests
     }
 
     [Fact]
-    public async Task DeleteIndexAsync_ReturnsNullWhenIndexDoesNotExist()
+    public async Task DeleteIndexAsync_ExistingIndex_ReturnsTaskResponse()
+    {
+        StubHttpMessageHandler handler = new(HttpStatusCode.Accepted, AcceptedResponse);
+
+        MeilisearchTaskResponse? response = await CreateClient(handler)
+            .DeleteIndexAsync("dev-recipeBooks", CancellationToken.None);
+
+        Assert.NotNull(response);
+        Assert.Equal(7, response.TaskUid);
+        Assert.Equal("dev-recipeBooks", response.IndexUid);
+        Assert.Equal(MeilisearchTaskStatus.Enqueued, response.Status);
+        Assert.Equal(MeilisearchTaskKind.IndexDeletion, response.TaskKind);
+    }
+
+    [Fact]
+    public async Task DeleteIndexAsync_MissingIndex_ReturnsNull()
     {
         StubHttpMessageHandler handler = new(HttpStatusCode.NotFound, "");
 
@@ -56,7 +63,9 @@ public sealed class MeilisearchClientDeleteIndexTests
     [Theory]
     [InlineData(HttpStatusCode.BadRequest)]
     [InlineData(HttpStatusCode.InternalServerError)]
-    public async Task DeleteIndexAsync_ThrowsWhenResponseReportsFailure(HttpStatusCode statusCode)
+    public async Task DeleteIndexAsync_ErrorStatusCode_ThrowsHttpRequestException(
+        HttpStatusCode statusCode
+    )
     {
         StubHttpMessageHandler handler = new(statusCode, "");
 
@@ -66,7 +75,7 @@ public sealed class MeilisearchClientDeleteIndexTests
     }
 
     [Fact]
-    public async Task DeleteIndexAsync_ThrowsWhenSuccessStatusCodeIsNotAccepted()
+    public async Task DeleteIndexAsync_OkStatusCode_ThrowsMeilisearchApiException()
     {
         StubHttpMessageHandler handler = new(HttpStatusCode.OK, "");
 

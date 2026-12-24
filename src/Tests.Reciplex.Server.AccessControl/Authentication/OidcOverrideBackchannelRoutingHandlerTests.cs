@@ -2,12 +2,12 @@ using System.Net;
 using Reciplex.Server.AccessControl.Authentication;
 using Reciplex.Server.AccessControl.Options;
 
-namespace Tests.Reciplex.Server.AccessControl.AccessControl;
+namespace Tests.Reciplex.Server.AccessControl.Authentication;
 
 public sealed class OidcOverrideBackchannelRoutingHandlerTests
 {
     [Fact]
-    public async Task SendAsync_RewritesMatchingOriginAndPreservesPathAndQuery()
+    public async Task SendAsync_MatchingOrigin_RewritesRequestToOverrideAuthority()
     {
         CapturingHandler inner = new();
         using HttpMessageInvoker invoker = CreateInvoker(CreateOptions(), inner);
@@ -32,7 +32,7 @@ public sealed class OidcOverrideBackchannelRoutingHandlerTests
     }
 
     [Fact]
-    public async Task SendAsync_SetsHostHeaderWithNonDefaultAuthorityPort()
+    public async Task SendAsync_AuthorityWithNonDefaultPort_SetsHostHeader()
     {
         ReciplexOpenIdConnectOptions options = CreateOptions();
         options.Authority = "https://idp.example.com:8443";
@@ -53,7 +53,7 @@ public sealed class OidcOverrideBackchannelRoutingHandlerTests
     }
 
     [Fact]
-    public async Task SendAsync_NormalizesDefaultPortsWhenMatchingOrigin()
+    public async Task SendAsync_DefaultPortInRequestUri_MatchesOrigin()
     {
         CapturingHandler inner = new();
         using HttpMessageInvoker invoker = CreateInvoker(CreateOptions(), inner);
@@ -76,7 +76,7 @@ public sealed class OidcOverrideBackchannelRoutingHandlerTests
     [InlineData("https://evil.example.com/path")]
     [InlineData("https://idp.example.com.evil.test/path")]
     [InlineData("https://idp.example.com:8443/path")]
-    public async Task SendAsync_RejectsNonMatchingOrigin(string requestUri)
+    public async Task SendAsync_NonMatchingOrigin_ThrowsInvalidOperationException(string requestUri)
     {
         CapturingHandler inner = new();
         using HttpMessageInvoker invoker = CreateInvoker(CreateOptions(), inner);
@@ -93,7 +93,7 @@ public sealed class OidcOverrideBackchannelRoutingHandlerTests
     }
 
     [Fact]
-    public async Task SendAsync_RejectsRelativeRequestUri()
+    public async Task SendAsync_RelativeRequestUri_ThrowsInvalidOperationException()
     {
         CapturingHandler inner = new();
         using HttpMessageInvoker invoker = CreateInvoker(CreateOptions(), inner);
@@ -110,7 +110,7 @@ public sealed class OidcOverrideBackchannelRoutingHandlerTests
     }
 
     [Fact]
-    public async Task SendAsync_RejectsMissingRequestUri()
+    public async Task SendAsync_MissingRequestUri_ThrowsInvalidOperationException()
     {
         CapturingHandler inner = new();
         using HttpMessageInvoker invoker = CreateInvoker(CreateOptions(), inner);
@@ -124,7 +124,7 @@ public sealed class OidcOverrideBackchannelRoutingHandlerTests
     }
 
     [Fact]
-    public async Task SendAsync_ReturnsRedirectWithoutFollowingIt()
+    public async Task SendAsync_RedirectResponse_ReturnsRedirectWithoutFollowing()
     {
         CapturingHandler inner = new()
         {

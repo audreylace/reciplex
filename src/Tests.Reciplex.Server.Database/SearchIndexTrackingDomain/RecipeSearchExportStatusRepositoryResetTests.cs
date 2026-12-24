@@ -7,7 +7,7 @@ using Reciplex.Server.Database;
 using Reciplex.Server.Database.DbObjects;
 using Reciplex.Server.Database.SearchIndexTrackingDomain;
 
-namespace Tests.Reciplex.Server.Database;
+namespace Tests.Reciplex.Server.Database.SearchIndexTrackingDomain;
 
 public sealed class RecipeSearchExportStatusRepositoryResetTests : IAsyncLifetime
 {
@@ -45,7 +45,7 @@ public sealed class RecipeSearchExportStatusRepositoryResetTests : IAsyncLifetim
     }
 
     [Fact]
-    public async Task ResetsExtractedRowsToPendingExtractionAndClearsBookkeeping()
+    public async Task ResetAllTrackingStatusesAsync_ExtractedRecipeRow_ResetsRowToPendingExtraction()
     {
         long bookId = await AddBookAsync();
         long recipeId = await AddRecipeAsync(bookId);
@@ -69,7 +69,7 @@ public sealed class RecipeSearchExportStatusRepositoryResetTests : IAsyncLifetim
     }
 
     [Fact]
-    public async Task KeepsRowsForDeletedRecipesQueuedForDeletion()
+    public async Task ResetAllTrackingStatusesAsync_DeletedRecipeRow_KeepsRowPendingDelete()
     {
         long bookId = await AddBookAsync();
         long recipeId = await AddRecipeAsync(bookId, isDeleted: true);
@@ -93,7 +93,7 @@ public sealed class RecipeSearchExportStatusRepositoryResetTests : IAsyncLifetim
     }
 
     [Fact]
-    public async Task KeepsRowsForDeletedBooksQueuedForDeletion()
+    public async Task ResetAllTrackingStatusesAsync_DeletedBookRow_KeepsRowPendingDelete()
     {
         long bookId = await AddBookAsync(isDeleted: true);
         long trackerId = await AddTrackerAsync(
@@ -116,7 +116,7 @@ public sealed class RecipeSearchExportStatusRepositoryResetTests : IAsyncLifetim
     }
 
     [Fact]
-    public async Task KeepsRowsAlreadyQueuedForDeletionQueuedForDeletion()
+    public async Task ResetAllTrackingStatusesAsync_RowAlreadyPendingDelete_KeepsRowPendingDelete()
     {
         long bookId = await AddBookAsync();
         long recipeId = await AddRecipeAsync(bookId);

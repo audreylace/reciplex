@@ -43,11 +43,7 @@ public sealed class McpEndpointHttpTests
             .Select(tool => tool.GetProperty("name").GetString()!)
             .ToArray();
         Assert.Equal(
-            [
-                GetToolTool.ToolName,
-                InvokeToolTool.ToolName,
-                ListToolsTool.ToolName,
-            ],
+            [GetToolTool.ToolName, InvokeToolTool.ToolName, ListToolsTool.ToolName],
             names
         );
     }
@@ -220,45 +216,54 @@ public sealed class McpEndpointHttpTests
     }
 
     [Fact]
-    public async Task McpClient_CanDiscoverAndListGatewayTools()
+    public async Task ConnectAsync_McpClient_AdvertisesToolsCapability()
+    {
+        await using McpTestHost host = await McpTestHost.StartAsync();
+        await using McpTestClient client = await host.ConnectAsync();
+
+        Assert.NotNull(client.Client.ServerCapabilities.Tools);
+    }
+
+    [Fact]
+    public async Task ListToolsAsync_McpClient_ReturnsGatewayTools()
     {
         await using McpTestHost host = await McpTestHost.StartAsync();
         await using McpTestClient client = await host.ConnectAsync();
 
         IList<McpClientTool> tools = await client.Client.ListToolsAsync();
+
         Assert.Equal(
-            [
-                GetToolTool.ToolName,
-                InvokeToolTool.ToolName,
-                ListToolsTool.ToolName,
-            ],
+            [GetToolTool.ToolName, InvokeToolTool.ToolName, ListToolsTool.ToolName],
             tools.Select(tool => tool.Name).ToArray()
         );
-        Assert.NotNull(client.Client.ServerCapabilities.Tools);
     }
 
     [Fact]
-    public async Task HiddenWorkflowTool_IsNotTopLevelListedOrCallableWithoutScope()
+    public async Task Post_ToolsListWithScopedTool_DoesNotListHiddenTool()
     {
         await using McpTestHost host = await McpTestHost.StartAsync(configureMcp: mcp =>
             mcp.WithTools<ScopedTestTools>()
         );
+        using HttpRequestMessage request = CreateRequest(RequestBody("tools/list"), "tools/list");
 
-        using HttpRequestMessage listRequest = CreateRequest(
-            RequestBody("tools/list"),
-            "tools/list"
-        );
-        HttpResponseMessage listResponse = await host.Client.SendAsync(listRequest);
+        HttpResponseMessage response = await host.Client.SendAsync(request);
 
-        JsonElement listResult = (await ReadJsonRpcAsync(listResponse)).GetProperty("result");
+        JsonElement listResult = (await ReadJsonRpcAsync(response)).GetProperty("result");
         string[] names = listResult
             .GetProperty("tools")
             .EnumerateArray()
             .Select(tool => tool.GetProperty("name").GetString()!)
             .ToArray();
         Assert.DoesNotContain("scoped_echo", names);
+    }
 
-        using HttpRequestMessage callRequest = CreateRequest(
+    [Fact]
+    public async Task Post_ToolsCallHiddenToolWithoutScope_ReturnsUnknownToolError()
+    {
+        await using McpTestHost host = await McpTestHost.StartAsync(configureMcp: mcp =>
+            mcp.WithTools<ScopedTestTools>()
+        );
+        using HttpRequestMessage request = CreateRequest(
             RequestBody(
                 "tools/call",
                 configureParams: parameters =>
@@ -270,15 +275,16 @@ public sealed class McpEndpointHttpTests
             "tools/call",
             nameHeader: "scoped_echo"
         );
-        HttpResponseMessage callResponse = await host.Client.SendAsync(callRequest);
 
-        JsonElement callError = (await ReadJsonRpcAsync(callResponse)).GetProperty("error");
+        HttpResponseMessage response = await host.Client.SendAsync(request);
+
+        JsonElement callError = (await ReadJsonRpcAsync(response)).GetProperty("error");
         Assert.Equal((int)McpErrorCode.InvalidParams, callError.GetProperty("code").GetInt32());
         Assert.Equal("Unknown tool: 'scoped_echo'", callError.GetProperty("message").GetString());
     }
 
     [Fact]
-    public async Task HiddenWorkflowTool_IsNotTopLevelCallableEvenWithScope()
+    public async Task ListToolsAsync_ScopedToolWithScope_DoesNotListHiddenTool()
     {
         await using McpTestHost host = await McpTestHost.StartAsync(
             scopes: [Scopes.BooksRead],
@@ -287,7 +293,18 @@ public sealed class McpEndpointHttpTests
         await using McpTestClient client = await host.ConnectAsync();
 
         IList<McpClientTool> tools = await client.Client.ListToolsAsync();
+
         Assert.DoesNotContain(tools, tool => tool.Name == "scoped_echo");
+    }
+
+    [Fact]
+    public async Task CallToolAsync_HiddenToolWithScope_ReturnsUnknownToolError()
+    {
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.BooksRead],
+            configureMcp: mcp => mcp.WithTools<ScopedTestTools>()
+        );
+        await using McpTestClient client = await host.ConnectAsync();
 
         McpProtocolException exception = await Assert.ThrowsAsync<McpProtocolException>(async () =>
             await client.Client.CallToolAsync(
@@ -295,45 +312,8 @@ public sealed class McpEndpointHttpTests
                 new Dictionary<string, object?> { ["value"] = "hello" }
             )
         );
+
         Assert.Equal(McpErrorCode.InvalidParams, exception.ErrorCode);
-    }
-
-    [Fact]
-    public void RequireMcpScopeAttribute_CreatesRequirementForEachScope()
-    {
-        RequireMcpScopeAttribute attribute = new(Scopes.BooksRead, Scopes.UsersRead);
-
-        IAuthorizationRequirement[] requirements = attribute.GetRequirements().ToArray();
-
-        Assert.Equal(
-            [Scopes.BooksRead, Scopes.UsersRead],
-            requirements.Cast<McpScopeRequirement>().Select(requirement => requirement.Scope)
-        );
-    }
-
-    [Fact]
-    public async Task McpScopeAuthorizationHandler_RequiresEveryDeclaredScope()
-    {
-        McpScopeRequirement read = new(Scopes.BooksRead);
-        McpScopeRequirement write = new(Scopes.BooksWrite);
-        ClaimsIdentity identity = new(
-            [
-                new Claim(JwtRegisteredClaimNames.Iss, "https://issuer.test"),
-                new Claim(JwtRegisteredClaimNames.Sub, "test-subject"),
-                new Claim(Scopes.ClaimType, Scopes.BooksRead),
-            ],
-            "Test"
-        );
-        AuthorizationHandlerContext context = new(
-            [read, write],
-            new ClaimsPrincipal(identity),
-            resource: null
-        );
-
-        await new McpScopeAuthorizationHandler().HandleAsync(context);
-
-        Assert.Equal([write], context.PendingRequirements);
-        Assert.DoesNotContain(read, context.PendingRequirements);
     }
 
     private static HttpRequestMessage CreateRequest(

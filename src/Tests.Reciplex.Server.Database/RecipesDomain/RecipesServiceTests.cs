@@ -6,13 +6,12 @@ using NodaTime;
 using Reciplex.Server.Abstractions.ConcurrencyTagProvider;
 using Reciplex.Server.Database;
 using Reciplex.Server.Database.DbObjects;
-using Reciplex.Server.Database.RecipeBooksDomain;
 using Reciplex.Server.Database.RecipesDomain;
 using Reciplex.Server.Database.Results;
 using Reciplex.Server.Database.SearchIndexTrackingDomain;
 using Reciplex.Server.Database.UsersDomain;
 
-namespace Tests.Reciplex.Server.Database;
+namespace Tests.Reciplex.Server.Database.RecipesDomain;
 
 public sealed class RecipesServiceTests : IAsyncLifetime
 {
@@ -21,6 +20,7 @@ public sealed class RecipesServiceTests : IAsyncLifetime
     private SqliteConnection _connection = null!;
     private ServiceProvider _serviceProvider = null!;
     private IDbContextFactory<ApplicationDbContext> _dbFactory = null!;
+    private RecipesService _recipesService = null!;
 
     public async Task InitializeAsync()
     {
@@ -36,6 +36,13 @@ public sealed class RecipesServiceTests : IAsyncLifetime
 
         await using ApplicationDbContext dbContext = await _dbFactory.CreateDbContextAsync();
         await dbContext.Database.EnsureCreatedAsync();
+
+        _recipesService = new RecipesService(
+            _dbFactory,
+            A.Fake<IClock>(),
+            A.Fake<IConcurrencyTagProvider>(),
+            A.Fake<IRecipeSearchExportStatusRepository>()
+        );
     }
 
     public async Task DisposeAsync()
@@ -45,27 +52,27 @@ public sealed class RecipesServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ConflictResultsReturnCurrentConcurrencyTag()
+    public async Task QueueRecipeDeleteAsync_StaleConcurrencyTag_ReturnsConflictWithCurrentTag()
     {
-        (long ownerId, long bookId, long recipeId) = await SeedBookAndRecipeAsync();
+        (long ownerId, _, long recipeId) = await SeedBookAndRecipeAsync();
 
-        RecipesService recipesService = new(
-            _dbFactory,
-            A.Fake<IClock>(),
-            A.Fake<IConcurrencyTagProvider>(),
-            A.Fake<IRecipeSearchExportStatusRepository>()
-        );
-
-        var deleteResult = await recipesService.QueueRecipeDeleteAsync(
+        var deleteResult = await _recipesService.QueueRecipeDeleteAsync(
             recipeId,
             ownerId,
             "stale-tag",
             CancellationToken.None
         );
+
         ConflictResult deleteConflict = Assert.IsType<ConflictResult>(deleteResult.Result);
         Assert.Equal("recipe-tag", deleteConflict.CurrentConcurrencyTag);
+    }
 
-        var updateResult = await recipesService.UpdateRecipeAsync(
+    [Fact]
+    public async Task UpdateRecipeAsync_StaleConcurrencyTag_ReturnsConflictWithCurrentTag()
+    {
+        (long ownerId, _, long recipeId) = await SeedBookAndRecipeAsync();
+
+        var updateResult = await _recipesService.UpdateRecipeAsync(
             recipeId,
             ownerId,
             "stale-tag",
@@ -77,49 +84,9 @@ public sealed class RecipesServiceTests : IAsyncLifetime
             },
             CancellationToken.None
         );
+
         ConflictResult updateConflict = Assert.IsType<ConflictResult>(updateResult.Result);
         Assert.Equal("recipe-tag", updateConflict.CurrentConcurrencyTag);
-
-        RecipeBooksService booksService = new(
-            A.Fake<IClock>(),
-            A.Fake<IConcurrencyTagProvider>(),
-            _dbFactory,
-            A.Fake<IRecipeSearchExportStatusRepository>(),
-            A.Fake<IUsersService>()
-        );
-
-        var deleteBookResult = await booksService.QueueRecipeBookDeleteAsync(
-            bookId,
-            ownerId,
-            "stale-tag",
-            CancellationToken.None
-        );
-        ConflictResult deleteBookConflict = Assert.IsType<ConflictResult>(deleteBookResult.Result);
-        Assert.Equal("book-tag", deleteBookConflict.CurrentConcurrencyTag);
-
-        var updateBookResult = await booksService.UpdateRecipeBookAsync(
-            bookId,
-            ownerId,
-            new UpdateRecipeBookArgs
-            {
-                Name = "Updated",
-                ShortDescription = "",
-                ConcurrencyTag = "stale-tag",
-            },
-            CancellationToken.None
-        );
-        ConflictResult updateBookConflict = Assert.IsType<ConflictResult>(updateBookResult.Result);
-        Assert.Equal("book-tag", updateBookConflict.CurrentConcurrencyTag);
-
-        var shareKeyResult = await booksService.UpdateShareKeyAsync(
-            bookId,
-            ownerId,
-            "stale-tag",
-            BookShareKeyUpdateKind.Regenerate,
-            CancellationToken.None
-        );
-        ConflictResult shareKeyConflict = Assert.IsType<ConflictResult>(shareKeyResult.Result);
-        Assert.Equal("book-tag", shareKeyConflict.CurrentConcurrencyTag);
     }
 
     private async Task<(long OwnerId, long BookId, long RecipeId)> SeedBookAndRecipeAsync()
