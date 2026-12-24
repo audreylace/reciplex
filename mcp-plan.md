@@ -21,10 +21,11 @@ Implemented in `src/Reciplex.Server.Mcp`:
 | Registration | `AddReciplexMcp()` configures the stateless SDK server, `listChanged: false`, gateway-only per-request `ToolCollection`, SDK authorization filters, and the call-tool error filter. |
 | Authorization | `[RequireMcpScope]` implements `IAuthorizationRequirementData`; `McpScopeRequirement` + `McpScopeAuthorizationHandler` authorize against normalized scope claims via `ScopeClaims` in `Reciplex.Server.AccessControl`. All declared scopes are required. |
 | Catalog | `McpToolCatalog` builds an immutable, name-sorted catalog from SDK `McpServerTool` instances, validates workflow tools (`McpToolValidator`), keeps gateway tools separate, and is the single visibility authority (`GetVisibleToolsAsync`, `RequireVisibleAsync`). |
-| Metadata | `[McpToolCategory]` with the five known categories; `[McpGatewayTool]` separates gateway tools from workflow tools. |
+| Metadata | `[McpToolCategory]` carries only the five known categories; `[McpGatewayTool]` separates gateway tools from workflow tools. Discovery summaries use the SDK `Description` with no custom summary/keywords metadata. |
 | Errors | `McpToolException` carries stable error codes/details; `McpToolResultMapper` maps failures to `CallToolResult` with `isError: true`, `structuredContent = { error: ... }`, and one compact JSON text block; `McpToolErrorFilter` applies it at the SDK call boundary. `McpProtocolException`/`InputRequiredException` and cancellation pass through. |
-| Gateway tools | `ListToolsTool`, `GetToolTool`, `InvokeToolTool` in `Gateway/`, with SDK-generated schemas, annotations, typed DTO responses, and argument checks. `invoke_tool` resolves through the catalog so out-of-scope is indistinguishable from unknown, forwards the target result unchanged, and runs the target with the same user/services/request context. |
-| Tests | `Tests.Reciplex.Server.Mcp`: HTTP/protocol behavior, auth/origin checks, scope authorization, catalog validation, gateway discovery, pagination, invocation pass-through, error mapping, and cancellation. |
+| Gateway tools | `ListToolsTool`, `GetToolTool`, `InvokeToolTool` in `Gateway/`, with SDK-generated schemas, annotations, typed DTO responses, and shared `McpArgumentValidator` checks. `invoke_tool` resolves through the catalog so out-of-scope is indistinguishable from unknown, forwards the target result unchanged, and runs the target with the same user/services/request context. |
+| Workflow tools | `AccountTools` exposes `list_my_accounts` (`users:read`), returning all accounts for the authenticated `(iss, sub)` in creation order. |
+| Tests | `Tests.Reciplex.Server.Mcp`: HTTP/protocol behavior, auth/origin checks, scope authorization, catalog validation, gateway discovery, `list_tools` pagination, invocation pass-through, error mapping, cancellation, and `list_my_accounts`. |
 
 ### Core gaps to close next
 
@@ -38,27 +39,21 @@ These are deliberate remaining gaps in the current core, not reasons to replace 
    (including startup validation) are not wired.
 3. **No `direct` exposure mode.** `ConfigureSessionOptions` always installs gateway tools.
    Direct mode must install the caller's scope-visible workflow tools instead.
-4. **Tool metadata lacks discovery fields.** `ToolSummary.Summary` currently uses the full
-   SDK description; there is no one-line summary or keyword list for deterministic
-   gateway search/ranking.
-5. **`list_tools` cursor is not the specified cursor codec.** It is the raw last tool name,
-   is not authenticated/bound, and changing `category`/`limit` with a cursor is accepted.
-   Replace with the opaque Data Protection-backed cursor bound to caller, category, limit,
-   and tool surface; update the tests that currently assert raw-name behavior.
-6. **Validation error details are generic for binder failures.** `McpToolResultMapper`
+4. **Validation error details are generic for binder failures.** `McpToolResultMapper`
    maps `JsonException`/binding `ArgumentException` to `{ field: "arguments" }`. Direct
    binding still relies on the SDK; add stable issue details for domain validation and
    confirm unknown-field rejection through `[JsonUnmappedMemberHandling(Disallow)]`.
-7. **No workflow helpers yet.** Account resolution, cursor codec, partial-update/conflict
-   helpers, share URL builder, access-status mapping, and domain result mapping remain to
-   be added with the workflow tools that need them.
-8. **Output schema error branch is not wrapped yet.** Confirm how to express
-   `outputSchema: anyOf [success, ErrorEnvelope]` with SDK options or a small
-   `DelegatingMcpServerTool`; record the chosen fallback in tests/code if the SDK cannot
-   express it.
-9. **Host wiring has no enable gate.** `Reciplex.Server.Host` always calls
+5. **No workflow helpers yet.** Account resolution, partial-update/conflict helpers, share
+   URL builder, access-status mapping, and domain result mapping remain to be added with
+   the workflow tools that need them. OIDC identity extraction lives in
+   `Reciplex.Server.AccessControl` as `ClaimsPrincipal` extension methods.
+6. **Host wiring has no enable gate.** `Reciplex.Server.Host` always calls
    `AddReciplexMcp()`/`MapReciplexMcp()`. Bind options and honor `Enabled` once options are
    added; existing global rate limiting/middleware stays in front of the endpoint.
+
+Decisions reflected in the current code: discovery metadata uses standard SDK fields
+(`title`, `description`) plus the `[McpToolCategory]` category only; there is no custom
+summary/keywords metadata and no `McpCursorCodec`.
 
 ---
 
@@ -75,11 +70,13 @@ model.
 | Tool registration, input/output schema generation, argument binding, JSON conversion | SDK |
 | `content` text block + `structuredContent`, `CallToolResult`/`IsError` on success | SDK |
 | DI scopes, `ClaimsPrincipal` injection, request cancellation | SDK |
-| Catalog category, summary, keywords | Reciplex metadata attributes |
+| Catalog category | Reciplex `[McpToolCategory]` attribute (category only; summary/description use SDK fields) |
+| OIDC identity (`iss`/`sub`) extraction | `Reciplex.Server.AccessControl` `ClaimsPrincipal` extension methods |
 | Declarative per-tool scope authorization (`[RequireMcpScope]`) | Reciplex attribute + ASP.NET Core authorization |
 | Progressive disclosure / gateway exposure | Reciplex session options + gateway tools |
 | Visibility filtering and out-of-scope = unknown | `McpToolCatalog` |
-| Account resolution, versions, cursors, partial updates, domain error mapping | Reciplex helpers |
+| Account resolution, versions, partial updates, domain error mapping | Reciplex helpers |
+| List continuation | Natural ordering keys/names from the data; no encrypted cursor codec |
 | Domain authorization and persistence | Existing domain services |
 
 Target flow:
@@ -108,8 +105,9 @@ protocol handling, schemas, binding, and results.
 - One ordinary SDK tool class per category/domain (`[McpServerToolType]`), with ordinary
   `[McpServerTool]` methods; annotations come from SDK `McpServerTool` properties
   (`ReadOnly`, `Destructive`, `Idempotent`, `OpenWorld`, `Title`).
-- Every workflow tool declares `[McpToolCategory]`, `[RequireMcpScope(...)]`, a one-line
-  summary/keywords for discovery, and a non-empty `[Description]`.
+- Every workflow tool declares `[McpToolCategory]`, `[RequireMcpScope(...)]`, and a
+  non-empty `[Description]`. Discovery uses the SDK description and category; there is no
+  custom summary/keywords metadata.
 - Inputs are typed DTO classes (`required`/`init` properties, camelCase via shared MCP JSON
   options) with `[Description]`/schema constraints and
   `[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]`. Use omission rather
@@ -147,9 +145,9 @@ protocol handling, schemas, binding, and results.
 ### 3.2 MCP surface basics
 
 A `tools/list` entry has `name` (unique lowercase `snake_case`), `title`, `description`,
-`inputSchema` (JSON Schema 2020-12, `additionalProperties: false`), `outputSchema` (every
-tool declares one), and `annotations` (`title`, `readOnlyHint`, `destructiveHint`,
-`idempotentHint`, `openWorldHint`).
+`inputSchema` (SDK-generated JSON Schema 2020-12; unknown arguments rejected at runtime),
+`outputSchema` (SDK-generated success shape), and `annotations` (`title`, `readOnlyHint`,
+`destructiveHint`, `idempotentHint`, `openWorldHint`).
 
 All tools have `openWorldHint: false`. Read tools are `readOnlyHint: true`,
 `destructiveHint: false`, `idempotentHint: true`. Other annotations are specified per tool
@@ -168,7 +166,8 @@ Every `tools/call` returns standard MCP fields:
 - `structuredContent` is authoritative and conforms to the tool's `outputSchema`.
 - `content` is one text block with compact JSON of the same object.
 - Failures use the same shape with `isError: true` and `ErrorEnvelope`.
-- Each tool's `outputSchema` is `anyOf` of its success shape and `ErrorEnvelope`.
+Each tool's `outputSchema` is the SDK-generated success shape; failures still return
+`isError: true` with `ErrorEnvelope` without advertising a separate error branch.
 
 **Protocol errors vs tool errors.** Authentication, malformed JSON-RPC, malformed
 `tools/call` params, and unknown directly-advertised tool names use HTTP/JSON-RPC protocol
@@ -218,13 +217,16 @@ Every account-scoped workflow tool accepts optional `account: string`. It is in 
   during the race, the call returns `not_found`. `request_book_access` is idempotent and
   returns an existing entry unchanged.
 
-### 3.5 Pagination and cursors
+### 3.5 Lists and pagination
 
-- List and search tools take `limit` and optional opaque `cursor`, returning `Page<T>` with
-  optional `nextCursor`. Omit `nextCursor` when exhausted.
-- Cursors encode internal pagination state and are bound to tool, caller, account, filters,
-  query, and limit. Reusing a cursor with different parameters or from another caller
-  returns `validation_error`. Use ASP.NET Core Data Protection with a fixed purpose string.
+- `list_my_accounts` returns all accounts for the caller, matching `UsersController`; it
+  takes no `limit` or `cursor`.
+- Other list/search tools that bound results take `limit` and optional `cursor`, returning
+  `Page<T>` with optional `nextCursor`. Omit `nextCursor` when exhausted.
+- Cursors are derived from natural ordering keys already in the data (for example the last
+  tool name for `list_tools` and natural resource keys for ordered lists). Do not add a
+  Data Protection cursor codec or caller/filter binding. Cursors are opaque to callers and
+  malformed values return `validation_error`.
 - No totals are promised. A page may be empty with no `nextCursor`.
 - Defaults/ranges: list tools `limit: 25` (1–100); `list_tools` `limit: 25` (1–50);
   `search_library` `limit: 10` (1–100); `search_tools` `limit: 5` (1–10). Sort order is
@@ -242,7 +244,8 @@ Every account-scoped workflow tool accepts optional `account: string`. It is in 
 - Destructive tools rely on `destructiveHint`, observed versions, and client confirmation.
   Only `delete_account` additionally requires literal `confirm: true` on the server.
 - Field strings are not nullable; omit to leave unchanged, or pass `""` where allowed.
-- Timestamps are ISO 8601 UTC strings. Keys, versions, and cursors are opaque strings.
+- Timestamps are ISO 8601 UTC strings. Keys and versions are opaque strings; cursors are
+  opaque continuation values derived from natural keys/names.
 
 ### 3.7 Errors
 
@@ -339,7 +342,7 @@ In default `gateway` mode, `tools/list` exposes exactly:
 
 | Tool | Inputs | Returns |
 | --- | --- | --- |
-| `search_tools` | `query?`, `category?`, `limit?` (1–10, default 5) | Category overview, or compact matches: `name`, `category`, one-line `summary`, `annotations` — no schemas/full descriptions |
+| `search_tools` | `query?`, `category?`, `limit?` (1–10, default 5) | Category overview, or compact matches: `name`, `category`, `summary` (SDK description), `annotations` — no schemas/full descriptions |
 | `list_tools` | `category?`, `limit?` (1–50, default 25), `cursor?` | Paginated compact summaries of scope-permitted workflow tools |
 | `get_tool` | `name` | One scope-permitted workflow tool's full descriptor |
 | `invoke_tool` | `name`, `arguments` | Same result/error envelope as directly invoking that tool |
@@ -348,7 +351,7 @@ Discovery flow: `search_tools` with no filters returns only category names/summa
 `search_tools` with query/category or `list_tools` returns compact matching summaries;
 `get_tool` loads one schema; `invoke_tool` executes. Empty/omitted/whitespace-only
 `search_tools` filters must not dump the catalog; enumerating everything is `list_tools`'s
-job. Matching is deterministic over name, category, summary, and keywords — no embeddings
+job. Matching is deterministic over name, category, and SDK description — no embeddings
 or external calls.
 
 Gateway semantics:
@@ -506,9 +509,9 @@ Input bounds used throughout:
 - `shortDescription`: 0–256 chars.
 - `details`: 0–1,048,576 chars.
 - `shareKey`: non-empty string (for `check_book_access`/`request_book_access`).
-- IDs, `version`, and `cursor` are opaque; do not parse or construct them. Access entries
-  expose no version.
-- All tool inputs reject unknown fields (`additionalProperties: false`).
+- IDs and `version` are opaque; do not parse or construct them. Cursors are opaque
+  continuation values derived from natural keys/names. Access entries expose no version.
+- All tool inputs reject unknown fields via SDK binding and `McpArgumentValidator`.
 
 ---
 
@@ -523,24 +526,26 @@ Input `{ query?: string (<=200 chars), category?: one of five, limit?: integer =
   toolCount }] }` for categories containing at least one permitted tool, no tool names.
 - Otherwise: `{ mode: "matches", matches: ToolSummary[], hasMore: boolean }`.
 - Filter to caller-permitted tools before counting, matching, and applying `limit`.
-- Ranking: exact name match, then name prefix/substring match, then keyword/summary
+- Ranking: exact name match, then name prefix/substring match, then description
   matches; tie by name ascending. No pagination cursor.
 - `validation_error` for bad category/limit/query type.
 - Annotations: read-only, non-destructive, idempotent, closed-world.
 
-Tool metadata must gain a one-line summary and keyword list (for example extended
-`[McpToolCategory]` or a small `[McpToolMetadata]` attribute) validated at startup; gateway
-`list_tools`/`get_tool` must publish the summary without full descriptions/schemas.
+Discovery metadata uses standard SDK fields: `name`, `category` from `[McpToolCategory]`,
+SDK `title`, and SDK `description`. Do not add custom summary/keywords metadata. Gateway
+`list_tools` publishes the SDK description as the compact `summary` without full
+schemas; `get_tool` loads the full descriptor.
 
-### 5.2 Cursors
+### 5.2 List continuation
 
-Add `McpCursorCodec` in `Reciplex.Server.Mcp` using ASP.NET Core Data Protection with a
-fixed purpose string. Payload: cursor version, tool name, caller binding
-(authority/subject hash or equivalent), account id, filter/query/limit fingerprint, and
-pagination state (next name/index for `list_tools`; offset for search). Authenticated and
-encrypted; tampering, foreign callers, or changed parameters return `validation_error`.
-`list_tools` cursor must bind caller, category, and limit as specified; update existing
-tests accordingly.
+Do not add `McpCursorCodec` or any Data Protection-wrapped cursor. Continuation values use
+natural ordering keys already present in the data, treated as opaque strings by callers:
+
+- `list_tools`: cursor is the last returned tool name, resolved by name comparison
+  (existing behavior); invalid cursors return `validation_error`.
+- Workflow lists that paginate use natural resource ordering keys and deterministic
+  ordering.
+- `list_my_accounts`: no pagination; return all accounts like `UsersController`.
 
 ### 5.3 Options and Host wiring
 
@@ -553,8 +558,7 @@ Bind `Reciplex:Mcp` options owned by `Reciplex.Server.Mcp` (Host supplies config
   trailing slashes; used by share URL construction with URL-encoded path segments.
 
 `AddReciplexMcp(IConfiguration)` (or an options-based overload) registers options,
-validators, catalog, gateway tools, `McpCursorCodec`, `McpToolResultMapper`, and future
-helpers. `ConfigureSessionOptions` runs per stateless request with `HttpContext` and sets
+validators, catalog, gateway tools, `McpToolResultMapper`, and future helpers. `ConfigureSessionOptions` runs per stateless request with `HttpContext` and sets
 `ToolCollection`:
 
 - `gateway`: gateway tool instances only.
@@ -569,15 +573,14 @@ tool metadata requirements/attributes. `McpToolErrorFilter` remains the error-ma
 ### 5.4 Result and schema contracts
 
 - Workflow tool schemas are generated by the SDK from method parameters/DTOs.
-  Snapshot-check generated schemas (camelCase, required, defaults, bounds,
-  `additionalProperties: false`, descriptions). Apply a small descriptor post-processing
-  step only if a contract keyword cannot be expressed through SDK/schema attributes.
+  Snapshot-check generated schemas (camelCase, required, defaults, bounds, descriptions).
+  Do not post-process or wrap SDK descriptors.
 - Unknown-field rejection: SDK/System.Text.Json binder + `[JsonUnmappedMemberHandling]`;
-  gateway outer argument checks stay as implemented. Domain validation returns stable
-  `validation_error` details; schema conformance tests cover the rest.
-- Output schema `anyOf [success, ErrorEnvelope]`: wrap the SDK-generated success schema via
-  SDK `OutputSchema` option or a small `DelegatingMcpServerTool`. If the protocol/SDK cannot
-  express this, record the exact deviation and test it.
+  shared `McpArgumentValidator.RejectUnknownArguments` handles workflow tool arguments.
+  Domain validation returns stable `validation_error` details; schema conformance tests
+  cover the rest.
+- `outputSchema` is the SDK-generated success shape. Failures still use the `ErrorEnvelope`
+  in `structuredContent` with `isError: true`; no advertised `anyOf` error branch.
 - `invoke_tool` returns the target `CallToolResult` unchanged (already implemented).
 - Error mapping covers all taxonomy codes and stable details; `McpToolResultMapper` keeps
   content/structured parity and cancellation pass-through.
@@ -588,9 +591,10 @@ Add these in `Reciplex.Server.Mcp` as domain helpers:
 
 - `McpAccountResolver`: resolve optional `account` using `IStringIdProvider` and
   `IUsersService.GetUsersBySubjectAsync`; enforce the account matrix; never trust a
-  client-supplied key without membership check. Use `ClaimsPrincipal` identity
-  (`iss`/`sub`) from the existing claims format.
-- `McpCursorCodec`: binding/tamper protection described above.
+  client-supplied key without membership check. Use
+  `ClaimsPrincipal.RequireOpenIdConnectCredentials()` from
+  `Reciplex.Server.AccessControl.Authorization` (shared extension; no MCP-specific
+  identity type).
 - Partial-update merge helpers and conflict `currentVersion` read policy: after a domain
   conflict, re-read only if the caller can read the resource; never include a foreign
   resource's version.
@@ -663,10 +667,10 @@ stay clean and testable:
    `ConflictResult` on concurrent duplicate; retry internally and return the existing
    entry. `WithdrawShareAccessAsync` retries internally; if the entry disappears, return
    `not_found`.
-7. **Search result mapping.** Confirm query/filter/limit validation and offset cursor
-   wrapping. Ensure `BookNotFoundResult` covers inaccessible book filters without leaking
-   which key failed. Map hits to unified items in relevance order using returned
-   history/lookup lists.
+7. **Search result mapping.** Confirm query/filter/limit validation and search
+   continuation/filter handling (no encrypted cursor codec). Ensure `BookNotFoundResult`
+   covers inaccessible book filters without leaking which key failed. Map hits to unified
+   items in relevance order using returned history/lookup lists.
 8. **Book/recipe deletion/version mapping.** No new domain method is required if tools use
    existing queue methods with concurrency tags, but conflict current-version re-reads must
    use domain read methods so inaccessible resources stay `not_found`.
@@ -696,8 +700,8 @@ annotations are `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint
 - **Description:** List all workflow tools permitted for the current caller without
   searching; compact summaries with pagination, no schemas.
 - **Input:** `{ category?: one of five, limit?: integer = 25 (1–50), cursor?: string }`
-- **Returns:** `Page<ToolSummary>` in name ascending order; cursor bound to caller,
-  category, limit; invalid/foreign cursor returns `validation_error`.
+- **Returns:** `ToolListPage` in name ascending order; `nextCursor` is the last returned
+  tool name (natural-key cursor, no codec); invalid cursor returns `validation_error`.
 - **Annotations:** read-only, non-destructive, idempotent, closed-world.
 
 #### `get_tool`
@@ -727,9 +731,10 @@ annotations are `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint
 #### `list_my_accounts`
 
 - **Description:** List local accounts belonging to the authenticated identity, with versions.
-- **Input:** `{ limit?: integer = 25 (1–100), cursor?: string }` (no `account`).
-- **Returns:** `Page<AccountSummary>`; only accounts mapped to `(authority, subject)`;
-  stable creation order (oldest first); empty page when none (never `account_required`).
+  Accounts are returned oldest first; an empty list means no local account exists yet.
+- **Input:** `{}` (no `account`, `limit`, or `cursor`).
+- **Returns:** `AccountSummary[]`; only accounts mapped to `(authority, subject)`; stable
+  creation order (oldest first); empty list when none (never `account_required`).
 - **Errors:** none beyond shared. **Annotations:** read-only/idempotent.
 
 #### `create_account`
@@ -991,34 +996,36 @@ catalog/visibility authority, error mapping/filter, gateway `list_tools`/`get_to
 
 - Add `search_tools` with overview/matches, deterministic ranking, permitted-only filtering,
   limit/category validation, and annotations; update gateway surface tests to four tools.
-- Add summary/keywords metadata and startup validation; stop using full descriptions as
-  `ToolSummary.Summary`.
-- Add `McpCursorCodec` and switch `list_tools` to bound opaque cursors; update the existing
-  raw-cursor tests to assert binding/tamper/foreign-caller behavior.
+- Keep discovery metadata on standard SDK fields (title/description) and the
+  `[McpToolCategory]` category only; do not add custom summary/keywords metadata.
+- Keep `list_tools` pagination on its natural last-tool-name cursor; do not add an
+  encrypted cursor codec.
 - Bind `Reciplex:Mcp` options (`Enabled`, `Audience`, `ToolExposure`, `PublicBaseUrl`),
   validate `PublicBaseUrl`, implement `direct` exposure in `ConfigureSessionOptions`, and
   wire Host `AddReciplexMcp(builder.Configuration)`/`MapReciplexMcp()` gating.
-- Verify/wrap `outputSchema` with the error branch using SDK options or a small delegating
-  tool; expand error factories/details and validation issue mapping; confirm unknown-field
-  rejection for DTO inputs.
+- Use SDK-generated descriptors without post-processing; expand error
+  factories/details and validation issue mapping; confirm unknown-field rejection for DTO
+  inputs.
 - Add `McpAccountResolver` and result/helper scaffolding needed by workflow phases.
 
 Acceptance: default `tools/list` is exactly four gateway tools; direct mode lists only
 scope-visible workflow tools; scope filtering holds at discovery and invocation;
 out-of-scope is indistinguishable from unknown with permitted-only suggestions; gateway
 errors are tool results; direct unknown tool is protocol error; `invoke_tool` pass-through
-and context/cancellation parity hold; cursors are bound and authenticated; options/startup
+and context/cancellation parity hold; `list_tools` pagination holds; options/startup
 validation covered.
 
 ### Phase 2 — Read/discovery tools
 
-Implement `list_my_accounts`, `list_books`, `get_book`, `list_recipes`, `get_recipe`,
-`search_library`. Apply domain prerequisites 1, 2, and 7; add cursor/pagination helpers and
-unified search mapping.
+Implement `list_books`, `get_book`, `list_recipes`, `get_recipe`, `search_library`
+(`list_my_accounts` and account ordering are already implemented). Apply domain
+prerequisites 1 and 7; add natural-key list continuation where specified and unified
+search mapping.
 
 Acceptance: read-only annotations; account implicit/explicit matrix; versions; stable
-ordering; cursor binding/tamper/foreign tests; search disabled and book-filter errors; no
-schema payloads in discovery results; search result mapping and relevance order.
+ordering; natural-key continuation/validation tests; `list_my_accounts` returns all
+caller accounts without pagination; search disabled and book-filter errors; no schema
+payloads in discovery results; search result mapping and relevance order.
 
 ### Phase 3 — Book/recipe mutations
 
@@ -1060,8 +1067,8 @@ create → update → conflict → search → share → approve → revoke workf
 - All registered tool names are unique, valid MCP names, snake_case, not gateway names, and
   singletons in the catalog.
 - Every workflow tool has SDK-generated schema, SDK annotations, structured output,
-  validated metadata (category, summary, keywords, description), and exactly one
-  declarative `[RequireMcpScope]` source for its accepted scopes.
+  validated metadata (category and non-empty description), and exactly one declarative
+  `[RequireMcpScope]` source for its accepted scopes.
 - Tool classes depend only on domain services and typed DTOs; database and HTTP plumbing
   stay behind domain services.
 - List and call use the same permission authority (`McpToolCatalog`): table-driven parity
@@ -1074,15 +1081,15 @@ create → update → conflict → search → share → approve → revoke workf
 - Discovery/invocation scope matrix; out-of-scope = nonexistent; suggestions only from
   permitted tools; gateway `invoke_tool` result/error parity and unchanged pass-through.
 - `search_tools` overview vs matches, deterministic ranking, no schemas; `list_tools`
-  pagination/bound cursor; `get_tool` schema loading without execution; token footprint
-  (gateway list = 4 tools).
+  pagination via natural last-tool-name cursor; `get_tool` schema loading without
+  execution; token footprint (gateway list = 4 tools).
 - Account resolution matrix (explicit, implicit-one, zero, multiple, foreign, invalid),
   version conflict/`currentVersion` visibility, partial updates, deletion safeguards,
   sharing status/transitions/retries, search edge cases, share URL
   construction/`PublicBaseUrl` validation.
 - Error envelopes, `content`/`structuredContent` parity, unknown-field rejection,
-  `outputSchema` conformance for success and error results; unexpected exception →
-  `internal_error`; request cancellation propagates.
+  `outputSchema` conformance for success results, and `ErrorEnvelope` shapes for errors;
+  unexpected exception → `internal_error`; request cancellation propagates.
 - Domain authorization stays in domain services; tool handlers map domain outcomes to MCP
   errors. Errors never leak inaccessible book existence or foreign account details.
 
