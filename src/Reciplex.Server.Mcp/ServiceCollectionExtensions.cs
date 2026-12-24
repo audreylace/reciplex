@@ -8,6 +8,7 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Reciplex.Server.Mcp.Accounts;
 using Reciplex.Server.Mcp.Authorization;
+using Reciplex.Server.Mcp.Books;
 using Reciplex.Server.Mcp.Catalog;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Filters;
@@ -27,13 +28,14 @@ public static class ServiceCollectionExtensions
     /// <returns>the MCP server builder for registering tools</returns>
     public static IMcpServerBuilder AddReciplexMcp(this IServiceCollection services)
     {
-        ArgumentNullException.ThrowIfNull(services);
-
         services.AddAuthorization();
+        services.AddHttpContextAccessor();
         services.AddSingleton<IAuthorizationHandler, McpScopeAuthorizationHandler>();
         services.AddSingleton<McpToolCatalog>();
         services.AddSingleton<McpAccountResolver>();
         services.AddSingleton<AccountConflictMapper>();
+        services.AddSingleton<McpPublicUrlBuilder>();
+        services.AddSingleton<McpBookMapper>();
         services.AddScoped<McpToolResultMapper>();
 
         JsonSerializerOptions gatewaySerializerOptions = new(McpJsonUtilities.DefaultOptions)
@@ -68,6 +70,7 @@ public static class ServiceCollectionExtensions
             .WithTools<CreateAccountTool>(gatewaySerializerOptions)
             .WithTools<UpdateAccountTool>(gatewaySerializerOptions)
             .WithTools<DeleteAccountTool>(gatewaySerializerOptions)
+            .WithTools<ListBooksTool>(gatewaySerializerOptions)
             .AddAuthorizationFilters()
             .WithRequestFilters(filters =>
             {

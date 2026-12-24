@@ -4,6 +4,7 @@ using ModelContextProtocol.Protocol;
 using Reciplex.Server.AccessControl;
 using Reciplex.Server.Mcp;
 using Reciplex.Server.Mcp.Accounts;
+using Reciplex.Server.Mcp.Books;
 using Reciplex.Server.Mcp.Catalog;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Gateway;
@@ -60,7 +61,7 @@ public sealed class ListToolsToolTests
         JsonElement structured = GetStructured(result);
         JsonElement items = structured.GetProperty("items");
         Assert.Equal(
-            ["p_alpha", "p_beta", "p_delta", "p_epsilon", "p_gamma"],
+            [ListBooksTool.ToolName, "p_alpha", "p_beta", "p_delta", "p_epsilon", "p_gamma"],
             items.EnumerateArray().Select(item => item.GetProperty("name").GetString()!).ToArray()
         );
         Assert.False(structured.TryGetProperty("nextCursor", out _));
@@ -137,8 +138,8 @@ public sealed class ListToolsToolTests
         );
 
         JsonElement structured = GetStructured(result);
-        Assert.Equal(["p_alpha", "p_beta"], ItemNames(structured));
-        Assert.Equal("p_beta", structured.GetProperty("nextCursor").GetString());
+        Assert.Equal([ListBooksTool.ToolName, "p_alpha"], ItemNames(structured));
+        Assert.Equal("p_alpha", structured.GetProperty("nextCursor").GetString());
     }
 
     [Fact]
@@ -254,7 +255,7 @@ public sealed class ListToolsToolTests
 
         CallToolResult result = await CallGatewayAsync(client, ListToolsTool.ToolName);
 
-        Assert.Equal(["book_read"], ItemNames(GetStructured(result)));
+        Assert.Equal(["book_read", ListBooksTool.ToolName], ItemNames(GetStructured(result)));
     }
 
     [Fact]
@@ -269,7 +270,7 @@ public sealed class ListToolsToolTests
         CallToolResult result = await CallGatewayAsync(client, ListToolsTool.ToolName);
 
         Assert.Equal(
-            ["book_dual", "book_read", "book_read_secret", "book_write"],
+            ["book_dual", "book_read", "book_read_secret", "book_write", ListBooksTool.ToolName],
             ItemNames(GetStructured(result))
         );
     }

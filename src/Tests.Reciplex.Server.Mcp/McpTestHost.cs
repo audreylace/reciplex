@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -18,6 +19,7 @@ using ModelContextProtocol.Client;
 using ModelContextProtocol.Server;
 using Reciplex.Server.Abstractions.StringIdProvider;
 using Reciplex.Server.AccessControl;
+using Reciplex.Server.Database.RecipeBooksDomain;
 using Reciplex.Server.Database.UsersDomain;
 using Reciplex.Server.Mcp;
 
@@ -40,7 +42,11 @@ internal sealed class McpTestClient : IAsyncDisposable
 
     public McpClient Client { get; }
 
-    public static async Task<McpTestClient> CreateAsync(Uri baseAddress, string? subject = null)
+    public static async Task<McpTestClient> CreateAsync(
+        Uri baseAddress,
+        string? subject = null,
+        Action<HttpClient>? configureClient = null
+    )
     {
         HttpClient httpClient = new() { BaseAddress = baseAddress };
         httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
@@ -51,6 +57,7 @@ internal sealed class McpTestClient : IAsyncDisposable
         {
             httpClient.DefaultRequestHeaders.Add("X-Test-Subject", subject);
         }
+        configureClient?.Invoke(httpClient);
 
         HttpClientTransport transport = new(
             new HttpClientTransportOptions
@@ -97,7 +104,9 @@ internal sealed class McpTestHost : IAsyncDisposable
         string subject = "test-subject",
         Action<IMcpServerBuilder>? configureMcp = null,
         IUsersService? usersService = null,
-        IStringIdProvider? stringIdProvider = null
+        IStringIdProvider? stringIdProvider = null,
+        IRecipeBooksService? recipeBooksService = null,
+        bool trustForwardedHeaders = false
     )
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder(
@@ -120,6 +129,7 @@ internal sealed class McpTestHost : IAsyncDisposable
         }
         builder.Services.AddSingleton(effectiveUsersService);
         builder.Services.AddSingleton(stringIdProvider ?? new TestStringIdProvider());
+        builder.Services.AddSingleton(recipeBooksService ?? A.Fake<IRecipeBooksService>());
         builder
             .Services.AddAuthentication(options =>
             {
@@ -162,6 +172,20 @@ internal sealed class McpTestHost : IAsyncDisposable
         WebApplication app = builder.Build();
         try
         {
+            if (trustForwardedHeaders)
+            {
+                ForwardedHeadersOptions forwardedHeadersOptions = new()
+                {
+                    ForwardedHeaders =
+                        ForwardedHeaders.XForwardedFor
+                        | ForwardedHeaders.XForwardedProto
+                        | ForwardedHeaders.XForwardedHost,
+                };
+                forwardedHeadersOptions.KnownIPNetworks.Clear();
+                forwardedHeadersOptions.KnownProxies.Clear();
+                app.UseForwardedHeaders(forwardedHeadersOptions);
+            }
+
             app.UseAuthentication();
             app.UseAuthorization();
             app.MapReciplexMcp();
@@ -181,8 +205,10 @@ internal sealed class McpTestHost : IAsyncDisposable
         }
     }
 
-    public Task<McpTestClient> ConnectAsync(string? subject = null) =>
-        McpTestClient.CreateAsync(BaseAddress, subject);
+    public Task<McpTestClient> ConnectAsync(
+        string? subject = null,
+        Action<HttpClient>? configureClient = null
+    ) => McpTestClient.CreateAsync(BaseAddress, subject, configureClient);
 
     public async ValueTask DisposeAsync()
     {
