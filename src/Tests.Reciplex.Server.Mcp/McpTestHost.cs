@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
+using FakeItEasy;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
@@ -14,7 +15,9 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Server;
+using Reciplex.Server.Abstractions.StringIdProvider;
 using Reciplex.Server.AccessControl;
+using Reciplex.Server.Database.UsersDomain;
 using Reciplex.Server.Mcp;
 
 namespace Tests.Reciplex.Server.Mcp;
@@ -84,12 +87,16 @@ internal sealed class McpTestHost : IAsyncDisposable
 
     public IServiceProvider Services => _app.Services;
 
+    public IUsersService UsersService => Services.GetRequiredService<IUsersService>();
+
     public Uri BaseAddress => Client.BaseAddress!;
 
     public static async Task<McpTestHost> StartAsync(
         string[]? scopes = null,
         string subject = "test-subject",
-        Action<IMcpServerBuilder>? configureMcp = null
+        Action<IMcpServerBuilder>? configureMcp = null,
+        IUsersService? usersService = null,
+        IStringIdProvider? stringIdProvider = null
     )
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder(
@@ -97,6 +104,20 @@ internal sealed class McpTestHost : IAsyncDisposable
         );
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton<McpTestMarkerService>();
+        IUsersService effectiveUsersService = usersService ?? A.Fake<IUsersService>();
+        if (usersService is null)
+        {
+            A.CallTo(() =>
+                    effectiveUsersService.GetUsersBySubjectAsync(
+                        A<string>._,
+                        A<string>._,
+                        A<CancellationToken>._
+                    )
+                )
+                .Returns(Task.FromResult(new List<UserDao>()));
+        }
+        builder.Services.AddSingleton(effectiveUsersService);
+        builder.Services.AddSingleton(stringIdProvider ?? new TestStringIdProvider());
         builder
             .Services.AddAuthentication(options =>
             {
@@ -223,4 +244,15 @@ internal sealed class McpTestHost : IAsyncDisposable
             return Task.FromResult(AuthenticateResult.Success(ticket));
         }
     }
+}
+
+internal sealed class TestStringIdProvider : IStringIdProvider
+{
+    public string AsString(long id) => $"key-{id}";
+
+    public long? AsLong(string id) =>
+        id.StartsWith("key-", StringComparison.Ordinal)
+        && long.TryParse(id["key-".Length..], out long value)
+            ? value
+            : null;
 }

@@ -3,12 +3,12 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Reciplex.Server.Mcp.Errors;
 
-namespace Reciplex.Server.Mcp.Gateway;
+namespace Reciplex.Server.Mcp.Validation;
 
 /// <summary>
-/// Shared argument validator for gateway tools.
+/// Shared argument validation for MCP tools.
 /// </summary>
-internal static class McpGatewayArgumentValidator
+internal static class McpArgumentValidator
 {
     /// <summary>
     /// Rejects any argument not present in the allowed name list.

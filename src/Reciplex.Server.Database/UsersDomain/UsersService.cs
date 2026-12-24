@@ -155,6 +155,7 @@ public class UsersService(
             .Users.AsNoTracking()
             .Where(u => u.Authority == authority && u.Subject == subject)
             .UserNotDeleted()
+            .OrderBy(u => u.Id)
             .Select(userRow => new UserDao()
             {
                 Id = userRow.Id,

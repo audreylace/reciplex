@@ -76,10 +76,11 @@ public sealed class McpToolCatalog
                 );
             }
 
+            McpServerTool catalogTool = tool;
             if (isGatewayTool)
             {
                 gatewayNames.Add(name);
-                gatewayTools.Add(tool);
+                gatewayTools.Add(catalogTool);
                 continue;
             }
 
@@ -87,7 +88,7 @@ public sealed class McpToolCatalog
             McpToolCategoryAttribute metadata = tool
                 .Metadata.OfType<McpToolCategoryAttribute>()
                 .Single();
-            entries.Add(new McpToolEntry(tool, metadata));
+            entries.Add(new McpToolEntry(catalogTool, metadata));
         }
 
         Entries = [.. entries.OrderBy(static entry => entry.Name, StringComparer.Ordinal)];

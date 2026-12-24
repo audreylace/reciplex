@@ -23,11 +23,7 @@ public sealed class McpGatewayTests
         IList<McpClientTool> tools = await client.Client.ListToolsAsync();
 
         Assert.Equal(
-            [
-                GetToolTool.ToolName,
-                InvokeToolTool.ToolName,
-                ListToolsTool.ToolName,
-            ],
+            [GetToolTool.ToolName, InvokeToolTool.ToolName, ListToolsTool.ToolName],
             tools.Select(tool => tool.Name).ToArray()
         );
         AssertGatewayAnnotations(
@@ -270,10 +266,7 @@ public sealed class McpGatewayTests
         );
         await using McpTestClient writeClient = await writeHost.ConnectAsync();
 
-        CallToolResult writeList = await CallGatewayAsync(
-            writeClient,
-            ListToolsTool.ToolName
-        );
+        CallToolResult writeList = await CallGatewayAsync(writeClient, ListToolsTool.ToolName);
         Assert.Equal(
             ["book_dual", "book_read", "book_read_secret", "book_write"],
             ItemNames(GetStructured(writeList))
@@ -351,11 +344,7 @@ public sealed class McpGatewayTests
 
         string[] gatewayNames = [.. catalog.GatewayTools.Select(tool => tool.ProtocolTool.Name)];
         Assert.Equal(
-            [
-                GetToolTool.ToolName,
-                InvokeToolTool.ToolName,
-                ListToolsTool.ToolName,
-            ],
+            [GetToolTool.ToolName, InvokeToolTool.ToolName, ListToolsTool.ToolName],
             gatewayNames
         );
         foreach (string gatewayName in gatewayNames)

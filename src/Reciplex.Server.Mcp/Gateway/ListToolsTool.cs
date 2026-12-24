@@ -3,6 +3,7 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Reciplex.Server.Mcp.Catalog;
 using Reciplex.Server.Mcp.Errors;
+using Reciplex.Server.Mcp.Validation;
 
 namespace Reciplex.Server.Mcp.Gateway;
 
@@ -63,7 +64,7 @@ public sealed class ListToolsTool(McpToolCatalog catalog)
         CancellationToken cancellationToken = default
     )
     {
-        McpGatewayArgumentValidator.RejectUnknownArguments(context, "category", "limit", "cursor");
+        McpArgumentValidator.RejectUnknownArguments(context, "category", "limit", "cursor");
 
         if (category is not null && !McpToolCategories.IsKnown(category))
         {

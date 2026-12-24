@@ -1,5 +1,3 @@
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Reciplex.Server.Database.Results;
@@ -22,24 +20,7 @@ public static class HttpContextExtensions
     /// <returns>the user's authority and subject or null if the request does not have them</returns>
     public static (string Authority, string Subject)? OpenIdConnectCredentials(
         this HttpContext context
-    )
-    {
-        ClaimsIdentity? identity = context.OpenIdConnectIdentity();
-        if (identity is null)
-        {
-            return null;
-        }
-
-        string? authority = identity.FindFirst(JwtRegisteredClaimNames.Iss)?.Value;
-        string? subject = identity.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
-
-        if (string.IsNullOrWhiteSpace(authority) || string.IsNullOrWhiteSpace(subject))
-        {
-            return null;
-        }
-
-        return (authority, subject);
-    }
+    ) => context.User.OpenIdConnectCredentials();
 
     /// <summary>
     /// Gets credentials via <see cref="OpenIdConnectCredentials"/> throwing if they are not present
@@ -49,13 +30,7 @@ public static class HttpContextExtensions
     /// <exception cref="InvalidOperationException">thrown if the credentials are missing from the request</exception>
     public static (string Authority, string Subject) RequireOpenIdConnectCredentials(
         this HttpContext context
-    )
-    {
-        var credentials =
-            context.OpenIdConnectCredentials() ?? throw new InvalidOperationException();
-
-        return credentials;
-    }
+    ) => context.User.RequireOpenIdConnectCredentials();
 
     /// <summary>
     /// Checks if the authenticated request principal has all <paramref name="requiredScopes"/>
@@ -125,11 +100,6 @@ public static class HttpContextExtensions
         return await context.CheckUserAccessAsync(userId, ct)
             ? RequestAccessResult.Allowed
             : RequestAccessResult.Denied;
-    }
-
-    private static ClaimsIdentity? OpenIdConnectIdentity(this HttpContext context)
-    {
-        return ScopeClaims.FindOpenIdConnectIdentity(context.User);
     }
 
     private static async Task<bool> CheckUserAccessAsync(

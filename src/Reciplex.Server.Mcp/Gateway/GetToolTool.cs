@@ -3,6 +3,7 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Reciplex.Server.Mcp.Catalog;
 using Reciplex.Server.Mcp.Errors;
+using Reciplex.Server.Mcp.Validation;
 
 namespace Reciplex.Server.Mcp.Gateway;
 
@@ -44,7 +45,7 @@ public sealed class GetToolTool(McpToolCatalog catalog)
         CancellationToken cancellationToken
     )
     {
-        McpGatewayArgumentValidator.RejectUnknownArguments(context, "name");
+        McpArgumentValidator.RejectUnknownArguments(context, "name");
         if (name is null)
         {
             throw McpToolException.Validation("Tool name is required.", "name");

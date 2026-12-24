@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using Reciplex.Server.Mcp.Accounts;
 using Reciplex.Server.Mcp.Authorization;
 using Reciplex.Server.Mcp.Catalog;
 using Reciplex.Server.Mcp.Errors;
@@ -61,6 +62,7 @@ public static class ServiceCollectionExtensions
             .WithTools<ListToolsTool>(gatewaySerializerOptions)
             .WithTools<GetToolTool>(gatewaySerializerOptions)
             .WithTools<InvokeToolTool>(gatewaySerializerOptions)
+            .WithTools<AccountTools>(gatewaySerializerOptions)
             .AddAuthorizationFilters()
             .WithRequestFilters(filters =>
             {
