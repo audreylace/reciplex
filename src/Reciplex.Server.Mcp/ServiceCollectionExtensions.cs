@@ -76,6 +76,8 @@ public static class ServiceCollectionExtensions
             .WithTools<CreateBookTool>(gatewaySerializerOptions)
             .WithTools<UpdateBookTool>(gatewaySerializerOptions)
             .WithTools<DeleteBookTool>(gatewaySerializerOptions)
+            .WithTools<RotateBookShareLinkTool>(gatewaySerializerOptions)
+            .WithTools<DisableBookShareLinkTool>(gatewaySerializerOptions)
             .AddAuthorizationFilters()
             .WithRequestFilters(filters =>
             {

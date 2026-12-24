@@ -288,8 +288,10 @@ public sealed class ListToolsToolTests
                 "book_write",
                 "create_book",
                 "delete_book",
+                "disable_book_share_link",
                 GetBookTool.ToolName,
                 ListBooksTool.ToolName,
+                "rotate_book_share_link",
                 UpdateBookTool.ToolName,
             ],
             ItemNames(GetStructured(result))
