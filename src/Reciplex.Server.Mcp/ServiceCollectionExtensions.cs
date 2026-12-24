@@ -36,6 +36,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<AccountConflictMapper>();
         services.AddSingleton<McpPublicUrlBuilder>();
         services.AddSingleton<McpBookMapper>();
+        services.AddSingleton<BookConflictMapper>();
         services.AddScoped<McpToolResultMapper>();
 
         JsonSerializerOptions gatewaySerializerOptions = new(McpJsonUtilities.DefaultOptions)
@@ -73,6 +74,7 @@ public static class ServiceCollectionExtensions
             .WithTools<ListBooksTool>(gatewaySerializerOptions)
             .WithTools<GetBookTool>(gatewaySerializerOptions)
             .WithTools<CreateBookTool>(gatewaySerializerOptions)
+            .WithTools<UpdateBookTool>(gatewaySerializerOptions)
             .AddAuthorizationFilters()
             .WithRequestFilters(filters =>
             {

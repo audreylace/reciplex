@@ -73,7 +73,7 @@ public sealed class UpdateAccountTool(
         );
         McpArgumentValidator.ThrowIfInvalid(displayNameValidation);
         McpArgumentValidator.ThrowIfInvalid(
-            await new AccountVersionValidator().ValidateAsync(version, cancellationToken)
+            await new VersionValidator().ValidateAsync(version, cancellationToken)
         );
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,

@@ -64,7 +64,7 @@ public sealed class DeleteAccountTool(
     {
         McpArgumentValidator.RejectUnknownArguments(context, "version", "displayName", "account");
         McpArgumentValidator.ThrowIfInvalid(
-            await new AccountVersionValidator().ValidateAsync(version, cancellationToken)
+            await new VersionValidator().ValidateAsync(version, cancellationToken)
         );
         UpdateUserArgs displayNameArgs = new() { DisplayName = displayName };
         McpArgumentValidator.ThrowIfInvalid(

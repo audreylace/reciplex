@@ -27,6 +27,11 @@ public sealed class McpToolException(string code, string message, JsonObject? de
     public const string NotFoundCode = "not_found";
 
     /// <summary>
+    /// The error code for sessions lacking book permission.
+    /// </summary>
+    public const string ForbiddenCode = "forbidden";
+
+    /// <summary>
     /// The error code for stale versions.
     /// </summary>
     public const string VersionConflictCode = "version_conflict";
@@ -87,6 +92,13 @@ public sealed class McpToolException(string code, string message, JsonObject? de
     /// <param name="message">the error message</param>
     /// <returns>the tool exception</returns>
     public static McpToolException NotFound(string message) => new(NotFoundCode, message);
+
+    /// <summary>
+    /// Creates an insufficient-permission error.
+    /// </summary>
+    /// <param name="message">the error message</param>
+    /// <returns>the tool exception</returns>
+    public static McpToolException Forbidden(string message) => new(ForbiddenCode, message);
 
     /// <summary>
     /// Creates a stale-version error, including the current version when readable.

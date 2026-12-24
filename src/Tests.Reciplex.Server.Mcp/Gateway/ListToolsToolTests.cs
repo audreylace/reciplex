@@ -289,6 +289,7 @@ public sealed class ListToolsToolTests
                 "create_book",
                 GetBookTool.ToolName,
                 ListBooksTool.ToolName,
+                UpdateBookTool.ToolName,
             ],
             ItemNames(GetStructured(result))
         );
