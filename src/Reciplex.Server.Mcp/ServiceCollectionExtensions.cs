@@ -10,6 +10,7 @@ using Reciplex.Server.Mcp.Accounts;
 using Reciplex.Server.Mcp.Authorization;
 using Reciplex.Server.Mcp.Books;
 using Reciplex.Server.Mcp.Catalog;
+using Reciplex.Server.Mcp.Discovery;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Filters;
 using Reciplex.Server.Mcp.Gateway;
@@ -39,6 +40,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<McpBookMapper>();
         services.AddSingleton<BookConflictMapper>();
         services.AddSingleton<McpRecipeMapper>();
+        services.AddSingleton<McpSearchMapper>();
         services.AddSingleton<RecipeConflictMapper>();
         services.AddScoped<McpToolResultMapper>();
 
@@ -86,6 +88,7 @@ public static class ServiceCollectionExtensions
             .WithTools<CreateRecipeTool>(gatewaySerializerOptions)
             .WithTools<UpdateRecipeTool>(gatewaySerializerOptions)
             .WithTools<DeleteRecipeTool>(gatewaySerializerOptions)
+            .WithTools<SearchLibraryTool>(gatewaySerializerOptions)
             .AddAuthorizationFilters()
             .WithRequestFilters(filters =>
             {

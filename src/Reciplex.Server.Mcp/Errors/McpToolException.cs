@@ -47,6 +47,11 @@ public sealed class McpToolException(string code, string message, JsonObject? de
     public const string AccountAmbiguousCode = "account_ambiguous";
 
     /// <summary>
+    /// The error code when search is disabled.
+    /// </summary>
+    public const string SearchUnavailableCode = "search_unavailable";
+
+    /// <summary>
     /// The error code for internal failures.
     /// </summary>
     public const string InternalErrorCode = "internal_error";
@@ -160,6 +165,17 @@ public sealed class McpToolException(string code, string message, JsonObject? de
             new JsonObject { ["accounts"] = accountArray }
         );
     }
+
+    /// <summary>
+    /// Creates a search-unavailable error suggesting the list tools.
+    /// </summary>
+    /// <returns>the tool exception</returns>
+    public static McpToolException SearchUnavailable() =>
+        new(
+            SearchUnavailableCode,
+            "Search is unavailable; use list_recipes or list_books instead.",
+            new JsonObject { ["suggestedTools"] = new JsonArray("list_recipes", "list_books") }
+        );
 
     /// <summary>
     /// Creates an internal error without exposing implementation details.

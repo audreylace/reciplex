@@ -5,6 +5,7 @@ using Reciplex.Server.AccessControl;
 using Reciplex.Server.Mcp;
 using Reciplex.Server.Mcp.Accounts;
 using Reciplex.Server.Mcp.Catalog;
+using Reciplex.Server.Mcp.Discovery;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Gateway;
 using static Tests.Reciplex.Server.Mcp.Gateway.McpGatewayTestHelper;
@@ -176,5 +177,56 @@ public sealed class GetToolToolTests
         JsonElement properties = descriptor.GetProperty("inputSchema").GetProperty("properties");
         Assert.True(properties.TryGetProperty("account", out _));
         Assert.True(properties.TryGetProperty("displayName", out _));
+    }
+
+    [Fact]
+    public async Task GetToolAsync_SearchLibraryTool_ReturnsReadOnlyDescriptorWithUnifiedOutput()
+    {
+        await using McpTestHost host = await McpTestHost.StartAsync(scopes: [Scopes.BooksRead]);
+        await using McpTestClient client = await host.ConnectAsync();
+
+        CallToolResult result = await CallGatewayAsync(
+            client,
+            GetToolTool.ToolName,
+            new Dictionary<string, object?> { ["name"] = SearchLibraryTool.ToolName }
+        );
+
+        Assert.NotEqual(true, result.IsError);
+        JsonElement descriptor = GetStructured(result);
+        Assert.Equal(SearchLibraryTool.ToolName, descriptor.GetProperty("name").GetString());
+        Assert.Equal(McpToolCategories.Discovery, descriptor.GetProperty("category").GetString());
+        JsonElement annotations = descriptor.GetProperty("annotations");
+        Assert.True(annotations.GetProperty("readOnlyHint").GetBoolean());
+        Assert.False(annotations.GetProperty("destructiveHint").GetBoolean());
+        Assert.True(annotations.GetProperty("idempotentHint").GetBoolean());
+        Assert.False(annotations.GetProperty("openWorldHint").GetBoolean());
+        JsonElement inputProperties = descriptor
+            .GetProperty("inputSchema")
+            .GetProperty("properties");
+        Assert.True(inputProperties.TryGetProperty("query", out _));
+        Assert.True(inputProperties.TryGetProperty("bookKeys", out _));
+        Assert.True(inputProperties.TryGetProperty("kinds", out _));
+        Assert.True(inputProperties.TryGetProperty("limit", out _));
+        Assert.True(inputProperties.TryGetProperty("offset", out _));
+        Assert.True(inputProperties.TryGetProperty("account", out _));
+        JsonElement outputProperties = descriptor
+            .GetProperty("outputSchema")
+            .GetProperty("properties");
+        Assert.True(outputProperties.TryGetProperty("nextOffset", out _));
+        Assert.False(outputProperties.TryGetProperty("nextCursor", out _));
+        JsonElement outputItems = outputProperties.GetProperty("items").GetProperty("items");
+        string[] variants =
+        [
+            .. outputItems
+                .GetProperty("anyOf")
+                .EnumerateArray()
+                .Select(item =>
+                    item.GetProperty("properties")
+                        .GetProperty("kind")
+                        .GetProperty("const")
+                        .GetString()!
+                ),
+        ];
+        Assert.Equal(["recipe", "book"], variants);
     }
 }

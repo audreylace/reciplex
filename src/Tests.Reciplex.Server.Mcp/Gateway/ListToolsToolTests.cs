@@ -6,6 +6,7 @@ using Reciplex.Server.Mcp;
 using Reciplex.Server.Mcp.Accounts;
 using Reciplex.Server.Mcp.Books;
 using Reciplex.Server.Mcp.Catalog;
+using Reciplex.Server.Mcp.Discovery;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Gateway;
 using Reciplex.Server.Mcp.Recipes;
@@ -72,6 +73,7 @@ public sealed class ListToolsToolTests
                 "p_delta",
                 "p_epsilon",
                 "p_gamma",
+                SearchLibraryTool.ToolName,
             ],
             items.EnumerateArray().Select(item => item.GetProperty("name").GetString()!).ToArray()
         );
@@ -186,7 +188,7 @@ public sealed class ListToolsToolTests
         );
 
         JsonElement structured = GetStructured(result);
-        Assert.Equal(["p_gamma"], ItemNames(structured));
+        Assert.Equal(["p_gamma", SearchLibraryTool.ToolName], ItemNames(structured));
         Assert.False(structured.TryGetProperty("nextCursor", out _));
     }
 
@@ -276,6 +278,7 @@ public sealed class ListToolsToolTests
                 GetRecipeTool.ToolName,
                 ListBooksTool.ToolName,
                 ListRecipesTool.ToolName,
+                SearchLibraryTool.ToolName,
             ],
             ItemNames(GetStructured(result))
         );
@@ -308,6 +311,7 @@ public sealed class ListToolsToolTests
                 ListBooksTool.ToolName,
                 ListRecipesTool.ToolName,
                 "rotate_book_share_link",
+                SearchLibraryTool.ToolName,
                 UpdateBookTool.ToolName,
                 "update_recipe",
             ],

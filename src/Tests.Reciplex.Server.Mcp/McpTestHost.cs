@@ -23,6 +23,7 @@ using Reciplex.Server.Database.RecipeBooksDomain;
 using Reciplex.Server.Database.RecipesDomain;
 using Reciplex.Server.Database.UsersDomain;
 using Reciplex.Server.Mcp;
+using Reciplex.Server.SearchExporter;
 
 namespace Tests.Reciplex.Server.Mcp;
 
@@ -108,7 +109,8 @@ internal sealed class McpTestHost : IAsyncDisposable
         IStringIdProvider? stringIdProvider = null,
         IRecipeBooksService? recipeBooksService = null,
         bool trustForwardedHeaders = false,
-        IRecipesService? recipesService = null
+        IRecipesService? recipesService = null,
+        ISearchIndexFacade? searchIndexFacade = null
     )
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder(
@@ -133,6 +135,7 @@ internal sealed class McpTestHost : IAsyncDisposable
         builder.Services.AddSingleton(stringIdProvider ?? new TestStringIdProvider());
         builder.Services.AddSingleton(recipeBooksService ?? A.Fake<IRecipeBooksService>());
         builder.Services.AddSingleton(recipesService ?? A.Fake<IRecipesService>());
+        builder.Services.AddSingleton(searchIndexFacade ?? A.Fake<ISearchIndexFacade>());
         builder
             .Services.AddAuthentication(options =>
             {

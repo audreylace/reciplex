@@ -90,12 +90,17 @@ public class SearchController(
             );
         }
 
-        if (offset < 0 || offset > 1000)
+        if (offset < 0 || offset > SearchIndexAsyncArgs.MaxOffset)
         {
             return TypedResults.ValidationProblem(
                 new Dictionary<string, string[]>()
                 {
-                    { "offset", ["Expect 'offset' to be at least 0 and no larger than 1000"] },
+                    {
+                        "offset",
+                        [
+                            $"Expect 'offset' to be at least 0 and no larger than {SearchIndexAsyncArgs.MaxOffset}",
+                        ]
+                    },
                 }
             );
         }
@@ -165,7 +170,7 @@ public class SearchController(
             {
                 nextOffset = offset + max;
 
-                if (nextOffset > 1000)
+                if (nextOffset > SearchIndexAsyncArgs.MaxOffset)
                 {
                     nextOffset = null;
                 }

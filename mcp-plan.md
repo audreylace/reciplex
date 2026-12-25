@@ -55,7 +55,7 @@ These are deliberate remaining gaps in the current core, not reasons to replace 
 
 Decisions reflected in the current code: discovery metadata uses standard SDK fields
 (`title`, `description`) plus the `[McpToolCategory]` category only; there is no custom
-summary/keywords metadata and no `McpCursorCodec`.
+summary/keywords metadata.
 
 ---
 
@@ -78,7 +78,7 @@ model.
 | Progressive disclosure / gateway exposure | Reciplex session options + gateway tools |
 | Visibility filtering and out-of-scope = unknown | `McpToolCatalog` |
 | Account resolution, versions, partial updates, domain error mapping | Reciplex helpers |
-| List continuation | Natural ordering keys/names from the data; no encrypted cursor codec |
+| List continuation | Sensible tool-specific continuation values (natural ordering keys/names or numeric search offsets) |
 | Domain authorization and persistence | Existing domain services |
 
 Target flow:
@@ -147,7 +147,7 @@ protocol handling, schemas, binding, and results.
 - Tools are workflow-shaped over `IUsersService`, `IRecipeBooksService`, `IRecipesService`,
   and `ISearchIndexFacade`; never loop back through HTTP controllers.
 - Hide HTTP plumbing: no `If-Match`, ETag syntax, Sqids internals, `after-id`/`before-id`,
-  offsets, or split search `hits`/`books`/`recipes`.
+  or split search `hits`/`books`/`recipes`.
 - Return stable MCP result shapes, not controller DTOs.
 - Versioned resource reads return an opaque `version`; mutations require it. Partial
   updates merge supplied fields under that version. Access-entry transitions hide
@@ -237,13 +237,14 @@ Every account-scoped workflow tool accepts optional `account: string`. It is in 
 
 - `list_my_accounts` returns all accounts for the caller, matching `UsersController`; it
   takes no `limit` or `cursor`.
-- Other list/search tools that bound results take `limit` and optional `cursor`, returning
-  `Page<T>` with optional `nextCursor`. Omit `nextCursor` when exhausted.
-- Cursors are derived from natural ordering keys already in the data (for example the last
-  tool name for `list_tools` and natural resource keys for ordered lists). Do not add a
-  Data Protection cursor codec or caller/filter binding. Cursors are opaque to callers and
-  malformed values return `validation_error`.
-- No totals are promised. A page may be empty with no `nextCursor`.
+- Other list/search tools that bound results take `limit` and an optional continuation
+  value (`cursor` for key-ordered lists, `offset` for relevance search), returning a page
+  shape with the next continuation value omitted when exhausted.
+- Continuation values are sensible tool-specific values: natural ordering keys/names
+  already in the data (for example the last tool name for `list_tools` and natural
+  resource keys for ordered lists), or numeric search offsets. Malformed continuation
+  values return `validation_error`.
+- No totals are promised. A page may be empty with no next continuation value.
 - Defaults/ranges: list tools `limit: 25` (1–100); `list_tools` `limit: 25` (1–50);
   `search_library` `limit: 10` (1–100); `search_tools` `limit: 5` (1–10). Sort order is
   deterministic and documented per tool.
@@ -261,8 +262,8 @@ Every account-scoped workflow tool accepts optional `account: string`. It is in 
   Only `delete_account` additionally requires the resolved account's current display name
   on the server.
 - Field strings are not nullable; omit to leave unchanged, or pass `""` where allowed.
-- Timestamps are ISO 8601 UTC strings. Keys and versions are opaque strings; cursors are
-  opaque continuation values derived from natural keys/names.
+- Timestamps are ISO 8601 UTC strings. Keys and versions are opaque strings; continuation
+  values are tool-specific natural keys/names or numeric search offsets.
 
 ### 3.7 Errors
 
@@ -280,7 +281,7 @@ Tool failures use a normal MCP tool result with `isError: true`:
 
 | Code | Meaning |
 | --- | --- |
-| `validation_error` | Invalid/missing fields, unknown input field, bad cursor, mismatched account display name |
+| `validation_error` | Invalid/missing fields, unknown input field, bad continuation value, mismatched account display name |
 | `not_found` | Missing or inaccessible resource/account/share target |
 | `forbidden` | Visible resource, insufficient book permission |
 | `insufficient_scope` | Caller lacks a required capability on an otherwise available call; hidden out-of-scope tools report `unknown_tool` instead |
@@ -417,6 +418,11 @@ interface Page<T> {
   nextCursor?: string; // omitted when no next page
 }
 
+interface SearchResultPage {
+  items: SearchResultItem[];
+  nextOffset?: number; // omitted when no next page
+}
+
 interface AccountSummary {
   accountKey: string;
   displayName: string;
@@ -519,8 +525,8 @@ Input bounds used throughout:
 - `shortDescription`: 0–256 chars.
 - `details`: 0–1,048,576 chars.
 - `shareKey`: non-empty string (for `check_book_access`/`request_book_access`).
-- IDs and `version` are opaque; do not parse or construct them. Cursors are opaque
-  continuation values derived from natural keys/names. Access entries expose no version.
+- IDs and `version` are opaque; do not parse or construct them. Continuation values are
+  natural keys/names or numeric search offsets. Access entries expose no version.
 - All tool inputs reject unknown fields via SDK binding and `McpArgumentValidator`.
 
 ---
@@ -548,13 +554,14 @@ schemas; `get_tool` loads the full descriptor.
 
 ### 5.2 List continuation
 
-Do not add `McpCursorCodec` or any Data Protection-wrapped cursor. Continuation values use
-natural ordering keys already present in the data, treated as opaque strings by callers:
+Continuation values are plain tool-specific values rather than encoded tokens:
 
 - `list_tools`: cursor is the last returned tool name, resolved by name comparison
   (existing behavior); invalid cursors return `validation_error`.
 - Workflow lists that paginate use natural resource ordering keys and deterministic
   ordering.
+- `search_library`: uses numeric `offset` input and `nextOffset` output; callers may
+  change query/filter parameters between pages.
 - `list_my_accounts`: no pagination; return all accounts like `UsersController`.
 
 ### 5.3 Options and Host wiring
@@ -688,9 +695,9 @@ stay clean and testable:
    entry. `WithdrawShareAccessAsync` retries internally; if the entry disappears, return
    `not_found`.
 7. **Search result mapping.** Confirm query/filter/limit validation and search
-   continuation/filter handling (no encrypted cursor codec). Ensure `BookNotFoundResult`
-   covers inaccessible book filters without leaking which key failed. Map hits to unified
-   items in relevance order using returned history/lookup lists.
+   continuation/filter handling (numeric offset input and next offset output). Ensure
+   `BookNotFoundResult` covers inaccessible book filters without leaking which key failed.
+   Map hits to unified items in relevance order using returned history/lookup lists.
 8. **Book/recipe deletion/version mapping.** No new domain method is required if tools use
    existing queue methods with concurrency tags, but conflict current-version re-reads must
    use domain read methods so inaccessible resources stay `not_found`.
@@ -721,7 +728,7 @@ annotations are `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint
   searching; compact summaries with pagination, no schemas.
 - **Input:** `{ category?: one of five, limit?: integer = 25 (1–50), cursor?: string }`
 - **Returns:** `ToolListPage` in name ascending order; `nextCursor` is the last returned
-  tool name (natural-key cursor, no codec); invalid cursor returns `validation_error`.
+  tool name; invalid cursor returns `validation_error`.
 - **Annotations:** read-only, non-destructive, idempotent, closed-world.
 
 #### `get_tool`
@@ -901,17 +908,17 @@ annotations are `readOnlyHint: false`, `destructiveHint: false`, `idempotentHint
 #### `search_library`
 
 - **Description:** Search recipes and books by relevance, returning unified typed items
-  and a next cursor.
-- **Input:** `{ query: string (1–100, non-blank), bookKeys?: string[] (1–100), kinds?: ("recipe" | "book")[] (1–2, unique), limit?: integer = 10 (1–100), cursor?: string }` plus account context.
-- **Returns:** `Page<SearchResultItem>` in relevance order, each tagged `kind`;
-  `nextCursor` omitted when exhausted.
+  and a next offset.
+- **Input:** `{ query: string (1–100, non-blank), bookKeys?: string[] (1–100), kinds?: ("recipe" | "book")[] (1–2, unique), limit?: integer = 10 (1–100), offset?: integer = 0 (0–1000) }` plus account context.
+- **Returns:** `SearchResultPage` (`items` in relevance order, each tagged `kind`);
+  `nextOffset` omitted when exhausted or when the next page would exceed offset 1000.
 - **Rules/errors:** searches only viewable books; `bookKeys` restricts and returns
   `not_found` if any supplied book missing/inaccessible (do not reveal which); `kinds`
   defaults to both; disabled search → `search_unavailable` suggesting
-  `list_recipes`/`list_books`; empty results are success with empty `items`; cursor bound
-  to account, query, filters, kinds, limit (changed params → `validation_error`); items
-  have no version (call `get_recipe`/`get_book` before mutating); `search_unavailable`,
-  `not_found` (book filter), `validation_error`.
+  `list_recipes`/`list_books`; empty results are success with empty `items`; `offset`
+  selects the page start in relevance order (0–1000); items have no version (call
+  `get_recipe`/`get_book` before mutating); `search_unavailable`, `not_found` (book
+  filter), `validation_error`.
 - **Annotations:** read-only/idempotent.
 
 ### Sharing and access requests
@@ -1016,8 +1023,7 @@ catalog/visibility authority, error mapping/filter, gateway `list_tools`/`get_to
   limit/category validation, and annotations; update gateway surface tests to four tools.
 - Keep discovery metadata on standard SDK fields (title/description) and the
   `[McpToolCategory]` category only; do not add custom summary/keywords metadata.
-- Keep `list_tools` pagination on its natural last-tool-name cursor; do not add an
-  encrypted cursor codec.
+- Keep `list_tools` pagination on its last-tool-name cursor.
 - Bind `Reciplex:Mcp` options (`Enabled`, `Audience`, `ToolExposure`, `PublicBaseUrl`),
   validate `PublicBaseUrl`, implement `direct` exposure in `ConfigureSessionOptions`, and
   wire Host `AddReciplexMcp(builder.Configuration)`/`MapReciplexMcp()` gating.
@@ -1037,11 +1043,10 @@ validation covered.
 
 Implement `list_books`, `get_book`, `list_recipes`, `get_recipe`, `search_library`
 (`list_my_accounts` and account ordering are already implemented). Apply domain
-prerequisites 1 and 7; add natural-key list continuation where specified and unified
-search mapping.
+prerequisites 1 and 7; add list continuation where specified and unified search mapping.
 
 Acceptance: read-only annotations; account implicit/explicit matrix; versions; stable
-ordering; natural-key continuation/validation tests; `list_my_accounts` returns all
+ordering; continuation/offset validation tests; `list_my_accounts` returns all
 caller accounts without pagination; search disabled and book-filter errors; no schema
 payloads in discovery results; search result mapping and relevance order.
 
