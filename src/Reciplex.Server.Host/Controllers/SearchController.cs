@@ -2,9 +2,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Reciplex.Server.Abstractions.StringIdProvider;
+using Reciplex.Server.AccessControl;
+using Reciplex.Server.AccessControl.Authorization;
 using Reciplex.Server.Database.Results;
 using Reciplex.Server.Database.SearchIndexDomain;
-using Reciplex.Server.Host.AccessControl;
 using Reciplex.Server.Host.Models;
 using Reciplex.Server.SearchExporter;
 
@@ -37,7 +38,7 @@ public class SearchController(
     /// <returns>the http result to send back to the caller</returns>
     [HttpGet]
     public async Task<
-        Results<Ok<SearchJsonResponse>, NotFound, BadRequest, ValidationProblem>
+        Results<Ok<SearchJsonResponse>, NotFound, BadRequest, ValidationProblem, ForbidHttpResult>
     > Search(
         [FromQuery(Name = "user")] string userKey,
         [FromQuery(Name = "q")] string? searchString,
@@ -50,10 +51,21 @@ public class SearchController(
     {
         int max = maxNullable ?? 10;
         int offset = offsetNullable ?? 0;
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
+            Scopes.BooksRead,
+            ct
+        );
+        if (userAccess.Access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.BadRequest();
         }
+        long userId = userAccess.UserId;
 
         if (searchString is not null && searchString.Length > 100)
         {
@@ -63,11 +75,6 @@ public class SearchController(
                     { "q", ["Expect 'q' to be no longer then 100 characters"] },
                 }
             );
-        }
-
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, ct))
-        {
-            return TypedResults.BadRequest();
         }
 
         if (max < 1 || max > 100)
@@ -80,12 +87,17 @@ public class SearchController(
             );
         }
 
-        if (offset < 0 || offset > 1000)
+        if (offset < 0 || offset > SearchIndexAsyncArgs.MaxOffset)
         {
             return TypedResults.ValidationProblem(
                 new Dictionary<string, string[]>()
                 {
-                    { "offset", ["Expect 'offset' to be at least 0 and no larger than 1000"] },
+                    {
+                        "offset",
+                        [
+                            $"Expect 'offset' to be at least 0 and no larger than {SearchIndexAsyncArgs.MaxOffset}",
+                        ]
+                    },
                 }
             );
         }
@@ -95,8 +107,8 @@ public class SearchController(
         {
             foreach (string bookIdKey in bookIdKeys)
             {
-                long? bookId = stringIdProvider.AsLong(bookIdKey);
-                if (bookId is null || bookId < 0)
+                long? bookId = stringIdProvider.AsNonNegativeLong(bookIdKey);
+                if (bookId is null)
                 {
                     return TypedResults.BadRequest();
                 }
@@ -155,7 +167,7 @@ public class SearchController(
             {
                 nextOffset = offset + max;
 
-                if (nextOffset > 1000)
+                if (nextOffset > SearchIndexAsyncArgs.MaxOffset)
                 {
                     nextOffset = null;
                 }

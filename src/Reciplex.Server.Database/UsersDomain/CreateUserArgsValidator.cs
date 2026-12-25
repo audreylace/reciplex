@@ -3,8 +3,14 @@ using Reciplex.Server.Database.DbObjects;
 
 namespace Reciplex.Server.Database.UsersDomain;
 
-sealed class CreateUserArgsValidator : AbstractValidator<CreateUserArgs>
+/// <summary>
+/// Validates arguments for creating a user record.
+/// </summary>
+public sealed class CreateUserArgsValidator : AbstractValidator<CreateUserArgs>
 {
+    /// <summary>
+    /// Initializes a new instance of the <see cref="CreateUserArgsValidator" /> class.
+    /// </summary>
     public CreateUserArgsValidator()
     {
         RuleFor(args => args.DisplayName)

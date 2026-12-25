@@ -3,9 +3,11 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Reciplex.Server.Abstractions.StringIdProvider;
+using Reciplex.Server.AccessControl;
+using Reciplex.Server.AccessControl.Antiforgery;
+using Reciplex.Server.AccessControl.Authorization;
 using Reciplex.Server.Database.RecipesDomain;
 using Reciplex.Server.Database.Results;
-using Reciplex.Server.Host.AccessControl;
 using Reciplex.Server.Host.Models;
 
 namespace Reciplex.Server.Host.Controllers;
@@ -34,26 +36,32 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
     /// <param name="cancellationToken">token that cancels when the user closes the connection</param>
     /// <returns>Task resolving to the response to send back</returns>
     [HttpGet("{recipeKey}")]
-    public async Task<Results<Ok<RecipeJsonResponse>, NotFound>> GetRecipeById(
+    public async Task<Results<Ok<RecipeJsonResponse>, NotFound, ForbidHttpResult>> GetRecipeById(
         [FromRoute] string recipeKey,
         [FromQuery(Name = "user")] string userKey,
         CancellationToken cancellationToken
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        if (stringIdProvider.AsNonNegativeLong(recipeKey) is not long recipeId)
         {
             return TypedResults.NotFound();
         }
 
-        if (stringIdProvider.AsLong(recipeKey) is not long recipeId || recipeId < 0)
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
+            Scopes.BooksRead,
+            cancellationToken
+        );
+        if (userAccess.Access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
-
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
-        {
-            return TypedResults.NotFound();
-        }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<SuccessResult<RecipeDao>, Database.Results.NotFoundResult> result =
             await recipeService.GetRecipeAsync(recipeId, userId, cancellationToken);
@@ -81,9 +89,9 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
     /// <param name="cancellationToken">token that cancels when the user closes the connection</param>
     /// <returns>Task resolving to the response to send back</returns>
     [HttpDelete("{recipeKey}")]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
-        Results<Ok, NoContent, NotFound, PreconditionFailedHttpResult>
+        Results<Ok, NoContent, NotFound, PreconditionFailedHttpResult, ForbidHttpResult>
     > DeleteRecipeById(
         [FromRoute] string recipeKey,
         [BindRequired] [FromHeader(Name = "If-Match")] EtagValue ifMatch,
@@ -91,20 +99,26 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
         CancellationToken cancellationToken
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        if (stringIdProvider.AsNonNegativeLong(recipeKey) is not long recipeId)
         {
             return TypedResults.NotFound();
         }
 
-        if (stringIdProvider.AsLong(recipeKey) is not long recipeId || recipeId < 0)
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
+            Scopes.BooksWrite,
+            cancellationToken
+        );
+        if (userAccess.Access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
-
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
-        {
-            return TypedResults.NotFound();
-        }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<
             EmptySuccessResult,
@@ -150,14 +164,15 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
     /// <param name="cancellationToken">token that cancels when the user closes the connection</param>
     /// <returns>Task resolving to the response to send back</returns>
     [HttpPut("{recipeKey}")]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
         Results<
             NoContent,
             BadRequest,
             Ok<RecipeJsonResponse>,
             PreconditionFailedHttpResult,
-            NotFound
+            NotFound,
+            ForbidHttpResult
         >
     > UpdateRecipeById(
         [FromRoute] string recipeKey,
@@ -167,20 +182,26 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
         CancellationToken cancellationToken
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        if (stringIdProvider.AsNonNegativeLong(recipeKey) is not long recipeId)
         {
             return TypedResults.NotFound();
         }
 
-        if (stringIdProvider.AsLong(recipeKey) is not long recipeId || recipeId < 0)
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
+            Scopes.BooksWrite,
+            cancellationToken
+        );
+        if (userAccess.Access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
-
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
-        {
-            return TypedResults.NotFound();
-        }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<
             SuccessResult<RecipeDao>,
@@ -233,28 +254,36 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
     /// <param name="cancellationToken">token that cancels when the user closes the connection</param>
     /// <returns>Task resolving to the response to send back</returns>
     [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<Results<NotFound, BadRequest, Created<RecipeJsonResponse>>> CreateRecipe(
+    [ValidateAntiforgeryTokenUnlessJwt]
+    public async Task<
+        Results<NotFound, BadRequest, Created<RecipeJsonResponse>, ForbidHttpResult>
+    > CreateRecipe(
         [FromBody] RecipeJsonRequest body,
         [BindRequired] [FromQuery(Name = "book")] string bookKey,
         [FromQuery(Name = "user")] string userKey,
         CancellationToken cancellationToken
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
         {
             return TypedResults.NotFound();
         }
 
-        if (stringIdProvider.AsLong(bookKey) is not long bookId || bookId < 0)
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
+            Scopes.BooksWrite,
+            cancellationToken
+        );
+        if (userAccess.Access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
-
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
-        {
-            return TypedResults.NotFound();
-        }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<
             SuccessResult<RecipeDao>,
@@ -297,7 +326,12 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
     /// <param name="userKey">Key of the user performing the action</param>
     [HttpGet]
     public async Task<
-        Results<BadRequest, NotFound, Ok<IEnumerable<RecipeListEntryJsonResponse>>>
+        Results<
+            BadRequest,
+            NotFound,
+            Ok<IEnumerable<RecipeListEntryJsonResponse>>,
+            ForbidHttpResult
+        >
     > GetRecipes(
         [FromQuery(Name = "user")] string userKey,
         [FromQuery(Name = "after-id")] string? afterIdString,
@@ -308,21 +342,27 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
         [FromQuery(Name = "page-size")] int pageSize = 50
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
+            Scopes.BooksRead,
+            cancellationToken
+        );
+        if (userAccess.Access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
-
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
-        {
-            return TypedResults.NotFound();
-        }
+        long userId = userAccess.UserId;
 
         long? afterId = null;
         if (!string.IsNullOrWhiteSpace(afterIdString))
         {
-            afterId = stringIdProvider.AsLong(afterIdString);
-            if (afterId is null || afterId < 0)
+            afterId = stringIdProvider.AsNonNegativeLong(afterIdString);
+            if (afterId is null)
             {
                 return TypedResults.BadRequest();
             }
@@ -331,8 +371,8 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
         long? beforeId = null;
         if (!string.IsNullOrWhiteSpace(beforeIdString))
         {
-            beforeId = stringIdProvider.AsLong(beforeIdString);
-            if (beforeId is null || beforeId < 0)
+            beforeId = stringIdProvider.AsNonNegativeLong(beforeIdString);
+            if (beforeId is null)
             {
                 return TypedResults.BadRequest();
             }
@@ -341,8 +381,8 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
         long? bookId = null;
         if (!string.IsNullOrWhiteSpace(bookIdString))
         {
-            bookId = stringIdProvider.AsLong(bookIdString);
-            if (bookId is null || bookId < 0)
+            bookId = stringIdProvider.AsNonNegativeLong(bookIdString);
+            if (bookId is null)
             {
                 return TypedResults.BadRequest();
             }

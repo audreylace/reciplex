@@ -50,11 +50,15 @@ and paste the following boilerplate:
   "Reciplex": {
     "Oidc": {
       "Enable": true,
-      "Authority": "https://your-oidc-server.example.com"
+      "Authority": "https://your-oidc-server.example.com",
+      "Audience": "https://your-reciplex-domain.example.com"
     },
     "OidcSecrets": {
       "ClientId": "your-oidc-client-id",
       "ClientSecret": "your-oidc-client-secret"
+    },
+    "Jwt": {
+      "Enable": true
     },
     "Routing": {
       "Domain": "https://your-reciplex-domain.example.com"
@@ -67,6 +71,18 @@ and paste the following boilerplate:
   }
 }
 ```
+
+### Identity Provider Configuration
+
+Reciplex requires scoped authentication for both browser cookie sessions and optional JWT bearer access. Configure your OIDC provider with the resource scopes `api` and `mcp`, plus the normalized domain scopes `books:read`, `books:write`, `book-access:manage`, `share-requests:read`, `share-requests:write`, `users:read`, and `users:write`.
+
+- Register the browser client for the authorization code flow with PKCE, callback `https://your-reciplex-domain.example.com/api/v1/oidc/sign-in`, logout callback `https://your-reciplex-domain.example.com/api/v1/oidc/sign-out`, launch URL `https://your-reciplex-domain.example.com`, and standard login scopes `openid profile email` plus `api` and all seven domain scopes (not `mcp`). Grant the browser client user-delegated access to the Reciplex API resource with those same permissions.
+- Create a confidential MCP client for delegated MCP access to a Reciplex API resource whose resource identifier equals `Reciplex:Oidc:Audience` (for example the public origin `https://your-reciplex-domain.example.com`, or a path-specific MCP endpoint such as `https://your-reciplex-domain.example.com/api/v1/mcp`). Grant user-delegated access to `mcp` and the domain permissions it needs (not `api`), keep client-credentials/machine access disabled, use short-lived access tokens (for example 15 minutes), and do not request `offline_access` or issue refresh tokens.
+- For a separate delegated HTTP API client, grant `api` and the needed domain permissions, and do not grant `mcp`. A client granted both `api` and `mcp` intentionally has access to both surfaces.
+- `Reciplex:Jwt` defaults to asymmetric `RS256`/`RS384`/`RS512`, `PS256`/`PS384`/`PS512`, and `ES256`/`ES384`/`ES512` tokens with a 30 second clock skew; override `AllowedAlgorithms` or `ClockSkewSeconds` if needed.
+- Existing browser cookie sessions must sign out and sign in again after rollout so their cookie principal includes the `api` and domain scope claims.
+
+See `docs/SETUP.debian-podman-caddy2-pocketid.md` for the full deployment steps.
 
 ### Running the Application
 

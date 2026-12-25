@@ -1,11 +1,12 @@
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
-using Reciplex.Server.Host.AccessControl;
+using Reciplex.Server.AccessControl.Authorization;
+using Reciplex.Server.AccessControl.Options;
 using Reciplex.Server.Host.Models;
-using Reciplex.Server.Host.Options;
 
 namespace Reciplex.Server.Host.Controllers;
 
@@ -16,6 +17,7 @@ namespace Reciplex.Server.Host.Controllers;
 /// <param name="antiforgery">anti forgery service invoked to reset the token at the start of the OIDC flow</param>
 [ApiController]
 [Route("challenge")]
+[AllowAnonymous]
 public class ChallengeController(IOptions<RoutingOptions> options, IAntiforgery antiforgery)
     : ControllerBase
 {

@@ -51,6 +51,15 @@ export default defineConfig({
           "X-Forwarded-Host": "localhost:5173",
         },
       },
+      "/.well-known": {
+        target: "http://localhost:1993",
+        changeOrigin: false,
+        secure: false,
+        headers: {
+          "X-Forwarded-Proto": "https",
+          "X-Forwarded-Host": "localhost:5173",
+        },
+      },
     },
   },
 });

@@ -32,7 +32,7 @@ sealed class SearchIndexFacade(ISearchIndexRepository searchRepo, IRecipeBooksSe
         ValidationResult validationResult = await validator.ValidateAsync(args, ct);
         if (!validationResult.IsValid)
         {
-            return new ValidationFailureResult();
+            return new ValidationFailureResult(validationResult.ToDictionary());
         }
 
         List<long> bookIds = [];

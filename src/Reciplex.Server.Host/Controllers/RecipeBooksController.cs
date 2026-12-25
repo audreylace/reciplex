@@ -3,9 +3,11 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Reciplex.Server.Abstractions.StringIdProvider;
+using Reciplex.Server.AccessControl;
+using Reciplex.Server.AccessControl.Antiforgery;
+using Reciplex.Server.AccessControl.Authorization;
 using Reciplex.Server.Database.RecipeBooksDomain;
 using Reciplex.Server.Database.Results;
-using Reciplex.Server.Host.AccessControl;
 using Reciplex.Server.Host.Models;
 
 namespace Reciplex.Server.Host.Controllers;
@@ -36,27 +38,33 @@ public class RecipeBooksController(
     /// <param name="cancellationToken">token cancelled when the remote closes their connection</param>
     /// <returns>A HTTP response indicating the outcome of the operation</returns>
     [HttpGet("{bookKey}")]
-    public async Task<Results<Ok<RecipeBookJsonResponse>, NotFound>> GetBookById(
+    public async Task<Results<Ok<RecipeBookJsonResponse>, NotFound, ForbidHttpResult>> GetBookById(
         [FromRoute] string bookKey,
         [FromQuery(Name = "user")] string userKey,
         CancellationToken cancellationToken
     )
     {
         // do these first to avoid extra database round trip
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
         {
             return TypedResults.NotFound();
         }
 
-        if (stringIdProvider.AsLong(bookKey) is not long bookId || bookId < 0)
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
+            Scopes.BooksRead,
+            cancellationToken
+        );
+        if (userAccess.Access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
-
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
-        {
-            return TypedResults.NotFound();
-        }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<
             SuccessResult<RecipeBookDao>,
@@ -92,9 +100,15 @@ public class RecipeBooksController(
     /// <param name="cancellationToken">token that cancels when the connection is closed</param>
     /// <returns>Task that resolves to the http response</returns>
     [HttpPut("{bookKey}")]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
-        Results<BadRequest, Ok<RecipeBookJsonResponse>, NotFound, PreconditionFailedHttpResult>
+        Results<
+            BadRequest,
+            Ok<RecipeBookJsonResponse>,
+            NotFound,
+            PreconditionFailedHttpResult,
+            ForbidHttpResult
+        >
     > UpdateBookById(
         [FromRoute] string bookKey,
         [BindRequired] [FromHeader(Name = "If-Match")] EtagValue ifMatch,
@@ -104,20 +118,26 @@ public class RecipeBooksController(
     )
     {
         // do these first to avoid extra database round trip
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
         {
             return TypedResults.NotFound();
         }
 
-        if (stringIdProvider.AsLong(bookKey) is not long bookId || bookId < 0)
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
+            Scopes.BooksWrite,
+            cancellationToken
+        );
+        if (userAccess.Access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
-
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
-        {
-            return TypedResults.NotFound();
-        }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<
             SuccessResult<RecipeBookDao>,
@@ -164,28 +184,36 @@ public class RecipeBooksController(
     /// <param name="cancellationToken">token that cancels when the connection is closed</param>
     /// <returns>Task that resolves to the http response</returns>
     [HttpDelete("{bookKey}")]
-    [ValidateAntiForgeryToken]
-    public async Task<Results<Ok, PreconditionFailedHttpResult, NotFound>> DeleteRecipeBookById(
+    [ValidateAntiforgeryTokenUnlessJwt]
+    public async Task<
+        Results<Ok, PreconditionFailedHttpResult, NotFound, ForbidHttpResult>
+    > DeleteRecipeBookById(
         [FromRoute] string bookKey,
         [BindRequired] [FromHeader(Name = "If-Match")] EtagValue ifMatch,
         [FromQuery(Name = "user")] string userKey,
         CancellationToken cancellationToken
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
         {
             return TypedResults.NotFound();
         }
 
-        if (stringIdProvider.AsLong(bookKey) is not long bookId || bookId < 0)
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
+            Scopes.BooksWrite,
+            cancellationToken
+        );
+        if (userAccess.Access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
-
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
-        {
-            return TypedResults.NotFound();
-        }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<
             EmptySuccessResult,
@@ -224,7 +252,7 @@ public class RecipeBooksController(
     /// <param name="cancellationToken">token that cancels when the connection is closed</param>
     /// <returns>Task that resolves to the http response</returns>
     [HttpPost]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
         Results<ForbidHttpResult, Created<RecipeBookJsonResponse>, BadRequest>
     > CreateBook(
@@ -233,15 +261,17 @@ public class RecipeBooksController(
         CancellationToken cancellationToken
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
+            Scopes.BooksWrite,
+            cancellationToken
+        );
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.Forbid();
         }
-
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
-        {
-            return TypedResults.Forbid();
-        }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<SuccessResult<RecipeBookDao>, ValidationFailureResult> createResult =
             await recipeBookService.CreateRecipeBookAsync(
@@ -295,21 +325,23 @@ public class RecipeBooksController(
         [FromQuery(Name = "page-size")] int pageSize = 50
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
+            Scopes.BooksRead,
+            cancellationToken
+        );
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.Forbid();
         }
-
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
-        {
-            return TypedResults.Forbid();
-        }
+        long userId = userAccess.UserId;
 
         long? afterId = null;
         if (!string.IsNullOrWhiteSpace(afterIdString))
         {
-            afterId = stringIdProvider.AsLong(afterIdString);
-            if (afterId is null || afterId < 0)
+            afterId = stringIdProvider.AsNonNegativeLong(afterIdString);
+            if (afterId is null)
             {
                 return TypedResults.BadRequest();
             }
@@ -318,8 +350,8 @@ public class RecipeBooksController(
         long? beforeId = null;
         if (!string.IsNullOrWhiteSpace(beforeIdString))
         {
-            beforeId = stringIdProvider.AsLong(beforeIdString);
-            if (beforeId is null || beforeId < 0)
+            beforeId = stringIdProvider.AsNonNegativeLong(beforeIdString);
+            if (beforeId is null)
             {
                 return TypedResults.BadRequest();
             }
@@ -381,9 +413,15 @@ public class RecipeBooksController(
     /// <param name="cancellationToken">cancels the request</param>
     /// <returns>http result</returns>
     [HttpPost("{bookKey}/shared-access/-/share-key")]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
-        Results<BadRequest, NotFound, Ok<RecipeBookJsonResponse>, PreconditionFailedHttpResult>
+        Results<
+            BadRequest,
+            NotFound,
+            Ok<RecipeBookJsonResponse>,
+            PreconditionFailedHttpResult,
+            ForbidHttpResult
+        >
     > RegenerateShareKey(
         [FromQuery(Name = "user")] string userKey,
         [FromQuery(Name = "kind")] string kind,
@@ -392,20 +430,26 @@ public class RecipeBooksController(
         CancellationToken cancellationToken
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
         {
             return TypedResults.NotFound();
         }
 
-        if (stringIdProvider.AsLong(bookKey) is not long bookId || bookId < 0)
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
+            Scopes.BooksWrite,
+            cancellationToken
+        );
+        if (userAccess.Access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
-
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
-        {
-            return TypedResults.NotFound();
-        }
+        long userId = userAccess.UserId;
 
         BookShareKeyUpdateKind bookShareKeyUpdateKind;
         switch (kind)
@@ -467,18 +511,25 @@ public class RecipeBooksController(
         CancellationToken cancellationToken
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
         {
             return TypedResults.NotFound();
         }
-        if (stringIdProvider.AsLong(bookKey) is not long bookId || bookId < 0)
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
+            Scopes.BooksWrite,
+            cancellationToken
+        );
+        if (userAccess.Access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
-        {
-            return TypedResults.NotFound();
-        }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<
             SuccessResult<RecipeBookDao>,
@@ -558,7 +609,7 @@ public class RecipeBooksController(
     /// <param name="cancellationToken">cancels the request</param>
     /// <returns>http result</returns>
     [HttpPatch("{bookKey}/shared-access")]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
         Results<NotFound, ForbidHttpResult, NoContent, Conflict, BadRequest, ValidationProblem>
     > PatchSharedAccess(
@@ -568,23 +619,30 @@ public class RecipeBooksController(
         CancellationToken cancellationToken
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
         {
             return TypedResults.NotFound();
         }
-        if (stringIdProvider.AsLong(bookKey) is not long bookId || bookId < 0)
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
+            Scopes.BooksWrite,
+            cancellationToken
+        );
+        if (userAccess.Access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
-        {
-            return TypedResults.NotFound();
-        }
+        long userId = userAccess.UserId;
 
         List<KeyValuePair<long, UpdateRecipeBookUserPermissionArgs?>> entriesToPatch = [];
         foreach (var kv in body)
         {
-            if (stringIdProvider.AsLong(kv.Key) is not long userIdKey || userIdKey < 0)
+            if (stringIdProvider.AsNonNegativeLong(kv.Key) is not long userIdKey)
             {
                 return TypedResults.NotFound();
             }
@@ -673,9 +731,15 @@ public class RecipeBooksController(
     /// <param name="cancellationToken">cancels the request</param>
     /// <returns>http result</returns>
     [HttpPost("{bookKey}/shared-access/{userKey}")]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
-        Results<NotFound, Ok<RequestAccessToRecipeBookStatusJsonResponse>, BadRequest, Conflict>
+        Results<
+            NotFound,
+            Ok<RequestAccessToRecipeBookStatusJsonResponse>,
+            BadRequest,
+            Conflict,
+            ForbidHttpResult
+        >
     > PostSelfServiceSharedAccess(
         [FromRoute] string userKey,
         [FromQuery(Name = "share-key")] string shareKey,
@@ -683,20 +747,26 @@ public class RecipeBooksController(
         CancellationToken cancellationToken
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
         {
             return TypedResults.NotFound();
         }
 
-        if (stringIdProvider.AsLong(bookKey) is not long bookId || bookId < 0)
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
+            Scopes.ShareRequestsWrite,
+            cancellationToken
+        );
+        if (userAccess.Access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
-
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
-        {
-            return TypedResults.NotFound();
-        }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<
             SuccessResult<RecipeBookAccessRequestStatus>,
@@ -741,27 +811,35 @@ public class RecipeBooksController(
     /// <param name="cancellationToken">cancels the request</param>
     /// <returns>http result</returns>
     [HttpDelete("{bookKey}/shared-access/{userKey}")]
-    [ValidateAntiForgeryToken]
-    public async Task<Results<NotFound, Ok, BadRequest, Conflict>> DeleteSelfServiceSharedAccess(
+    [ValidateAntiforgeryTokenUnlessJwt]
+    public async Task<
+        Results<NotFound, Ok, BadRequest, Conflict, ForbidHttpResult>
+    > DeleteSelfServiceSharedAccess(
         [FromRoute] string userKey,
         [FromRoute] string bookKey,
         CancellationToken cancellationToken
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
         {
             return TypedResults.NotFound();
         }
 
-        if (stringIdProvider.AsLong(bookKey) is not long bookId || bookId < 0)
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
+            Scopes.ShareRequestsWrite,
+            cancellationToken
+        );
+        if (userAccess.Access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
-
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
-        {
-            return TypedResults.NotFound();
-        }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<
             EmptySuccessResult,
@@ -795,7 +873,12 @@ public class RecipeBooksController(
     /// <returns>http result</returns>
     [HttpGet("{bookKey}/shared-access/{userKey}")]
     public async Task<
-        Results<NotFound, BadRequest, Ok<RequestAccessToRecipeBookStatusJsonResponse>>
+        Results<
+            NotFound,
+            BadRequest,
+            Ok<RequestAccessToRecipeBookStatusJsonResponse>,
+            ForbidHttpResult
+        >
     > GetSelfServiceSharedAccess(
         [FromRoute] string userKey,
         [FromRoute] string bookKey,
@@ -803,18 +886,25 @@ public class RecipeBooksController(
         CancellationToken cancellationToken
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
         {
             return TypedResults.NotFound();
         }
-        if (stringIdProvider.AsLong(bookKey) is not long bookId || bookId < 0)
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
+            Scopes.ShareRequestsRead,
+            cancellationToken
+        );
+        if (userAccess.Access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
-        if (!await HttpContext.RequestHasAccessToUserKey(userId, cancellationToken))
-        {
-            return TypedResults.NotFound();
-        }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<
             SuccessResult<RecipeBookAccessRequestStatus>,

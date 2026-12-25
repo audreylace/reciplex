@@ -40,7 +40,7 @@ internal sealed class RecipesService(
         ValidationResult validationResult = await validator.ValidateAsync(args, ct);
         if (!validationResult.IsValid)
         {
-            return new ValidationFailureResult();
+            return new ValidationFailureResult(validationResult.ToDictionary());
         }
 
         BookWithMaterializedPermissions? bookLookup =
@@ -120,7 +120,7 @@ internal sealed class RecipesService(
 
         if (recipe.ConcurrencyTag != concurrencyTag)
         {
-            return new ConflictResult();
+            return new ConflictResult(recipe.ConcurrencyTag);
         }
 
         long now = clock.NowUtcUnixSeconds();
@@ -243,6 +243,7 @@ internal sealed class RecipesService(
                     Name = r.Name,
                     ShortDescription = r.ShortDescription,
                     BookId = r.RecipeBookFk,
+                    ConcurrencyTag = r.ConcurrencyTag,
                 })
                 .Take(args.ResultCount)
                 .ToListAsync(ct)
@@ -272,7 +273,7 @@ internal sealed class RecipesService(
         ValidationResult validationResult = await validator.ValidateAsync(args, ct);
         if (!validationResult.IsValid)
         {
-            return new ValidationFailureResult();
+            return new ValidationFailureResult(validationResult.ToDictionary());
         }
 
         RecipeDbObject? recipe = await dbContext
@@ -299,7 +300,7 @@ internal sealed class RecipesService(
 
         if (recipe.ConcurrencyTag != concurrencyTag)
         {
-            return new ConflictResult();
+            return new ConflictResult(recipe.ConcurrencyTag);
         }
 
         recipe.Name = args.Name;
@@ -460,6 +461,7 @@ internal sealed class RecipesService(
                 Name = r.Name,
                 ShortDescription = r.ShortDescription,
                 BookId = r.RecipeBookFk,
+                ConcurrencyTag = r.ConcurrencyTag,
             })
             .FirstOrDefaultAsync(ct);
 

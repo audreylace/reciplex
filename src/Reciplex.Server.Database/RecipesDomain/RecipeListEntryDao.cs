@@ -24,4 +24,9 @@ public class RecipeListEntryDao
     /// The book this recipe is contained in
     /// </summary>
     public required long BookId { get; init; }
+
+    /// <summary>
+    /// The concurrency tag of the recipe
+    /// </summary>
+    public string ConcurrencyTag { get; init; } = "";
 }

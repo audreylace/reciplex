@@ -3,9 +3,11 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Reciplex.Server.Abstractions.StringIdProvider;
+using Reciplex.Server.AccessControl;
+using Reciplex.Server.AccessControl.Antiforgery;
+using Reciplex.Server.AccessControl.Authorization;
 using Reciplex.Server.Database.Results;
 using Reciplex.Server.Database.UsersDomain;
-using Reciplex.Server.Host.AccessControl;
 using Reciplex.Server.Host.Models;
 
 namespace Reciplex.Server.Host.Controllers;
@@ -29,8 +31,15 @@ public class UsersController(
     /// <param name="ct">request async cancellation token</param>
     /// <returns>List of use accounts</returns>
     [HttpGet]
-    public async Task<Ok<IEnumerable<UserJsonResponse>>> HttpGetAccounts(CancellationToken ct)
+    public async Task<Results<Ok<IEnumerable<UserJsonResponse>>, ForbidHttpResult>> HttpGetAccounts(
+        CancellationToken ct
+    )
     {
+        if (HttpContext.RequestHasRequiredScopes(Scopes.UsersRead) != RequestAccessResult.Allowed)
+        {
+            return TypedResults.Forbid();
+        }
+
         (string Authority, string Subject) = HttpContext.RequireOpenIdConnectCredentials();
         return TypedResults.Ok(
             (await userServiceRepository.GetUsersBySubjectAsync(Authority, Subject, ct)).Select(
@@ -47,15 +56,26 @@ public class UsersController(
     /// <returns>controller http response</returns>
     /// <exception cref="NotImplementedException">thrown when the repository returns a response that is not handled</exception>
     [HttpGet("{userKey}")]
-    public async Task<Results<Ok<UserJsonResponse>, NotFound>> HttpGetUser(
+    public async Task<Results<Ok<UserJsonResponse>, NotFound, ForbidHttpResult>> HttpGetUser(
         [FromRoute] string userKey,
         CancellationToken ct
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
+            Scopes.UsersRead,
+            ct
+        );
+        if (userAccess.Access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<SuccessResult<UserDao>, UserNotFoundResult> result =
             await userServiceRepository.GetUserAsync(userId, ct);
@@ -78,12 +98,16 @@ public class UsersController(
     /// <returns>controller response</returns>
     /// <exception cref="NotImplementedException">thrown when the user service returns a result that this controller does not know how to handle</exception>
     [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<Results<Created<UserJsonResponse>, BadRequest>> HttpPostUser(
-        [FromBody] UserJsonRequest userJsonBody,
-        CancellationToken ct
-    )
+    [ValidateAntiforgeryTokenUnlessJwt]
+    public async Task<
+        Results<Created<UserJsonResponse>, BadRequest, ForbidHttpResult>
+    > HttpPostUser([FromBody] UserJsonRequest userJsonBody, CancellationToken ct)
     {
+        if (HttpContext.RequestHasRequiredScopes(Scopes.UsersWrite) != RequestAccessResult.Allowed)
+        {
+            return TypedResults.Forbid();
+        }
+
         var (Authority, Subject) = HttpContext.RequireOpenIdConnectCredentials();
         DatabaseResultVariant<SuccessResult<UserDao>, ValidationFailureResult> createResult =
             await userServiceRepository.CreateUserAsync(
@@ -117,7 +141,7 @@ public class UsersController(
     /// <returns>controller response</returns>
     /// <exception cref="NotImplementedException">thrown when a response is returned by the user repository that this controller does not know how to handle</exception>
     [HttpPut("{userKey}")]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
         Results<
             Ok<UserJsonResponse>,
@@ -133,61 +157,42 @@ public class UsersController(
         CancellationToken ct
     )
     {
-        (string Authority, string Subject) = HttpContext.RequireOpenIdConnectCredentials();
-
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
+            Scopes.UsersWrite,
+            ct
+        );
+        if (userAccess.Access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<
             SuccessResult<UserDao>,
+            ValidationFailureResult,
             UserNotFoundResult,
-            ForbiddenResult
-        > hasAccessCheck = await userServiceRepository.CheckAuthorizationAsync(
-            Authority,
-            Subject,
+            Database.Results.ConflictResult
+        > updateResult = await userServiceRepository.UpdateUserAsync(
             userId,
+            ifMatch.Value,
+            new() { DisplayName = userJsonBody.DisplayName },
             ct
         );
 
-        switch (hasAccessCheck.Result)
+        return updateResult.Result switch
         {
-            case ForbiddenResult:
-            case UserNotFoundResult:
-                return TypedResults.NotFound();
-
-            case SuccessResult<UserDao> successResult:
-
-                if (successResult.Value.ConcurrencyTag != ifMatch.Value)
-                {
-                    return new PreconditionFailedHttpResult("If-Match");
-                }
-
-                DatabaseResultVariant<
-                    SuccessResult<UserDao>,
-                    ValidationFailureResult,
-                    UserNotFoundResult,
-                    Database.Results.ConflictResult
-                > updateResult = await userServiceRepository.UpdateUserAsync(
-                    userId,
-                    ifMatch.Value,
-                    new() { DisplayName = userJsonBody.DisplayName },
-                    ct
-                );
-
-                return updateResult.Result switch
-                {
-                    SuccessResult<UserDao> success => TypedResults.Ok(ToUserJson(success.Value)),
-                    ValidationFailureResult => TypedResults.BadRequest(),
-                    UserNotFoundResult => TypedResults.NotFound(),
-                    Database.Results.ConflictResult => new PreconditionFailedHttpResult("If-Match"),
-                    _ => throw new NotImplementedException(),
-                };
-
-            default:
-                throw new NotImplementedException();
-        }
+            SuccessResult<UserDao> success => TypedResults.Ok(ToUserJson(success.Value)),
+            ValidationFailureResult => TypedResults.BadRequest(),
+            UserNotFoundResult => TypedResults.NotFound(),
+            Database.Results.ConflictResult => new PreconditionFailedHttpResult("If-Match"),
+            _ => throw new NotImplementedException(),
+        };
     }
 
     /// <summary>
@@ -199,7 +204,7 @@ public class UsersController(
     /// <returns>controller response</returns>
     /// <exception cref="NotImplementedException">thrown when the user service returns a result that this controller does not know how to handle</exception>
     [HttpDelete("{userKey}")]
-    [ValidateAntiForgeryToken]
+    [ValidateAntiforgeryTokenUnlessJwt]
     public async Task<
         Results<Ok, NotFound, ForbidHttpResult, PreconditionFailedHttpResult>
     > HttpDeleteUser(
@@ -208,60 +213,35 @@ public class UsersController(
         CancellationToken ct
     )
     {
-        (string Authority, string Subject) = HttpContext.RequireOpenIdConnectCredentials();
-
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
+            Scopes.UsersWrite,
+            ct
+        );
+        if (userAccess.Access == RequestAccessResult.MissingScope)
+        {
+            return TypedResults.Forbid();
+        }
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<
-            SuccessResult<UserDao>,
-            UserNotFoundResult,
-            ForbiddenResult
-        > hasAccessCheck = await userServiceRepository.CheckAuthorizationAsync(
-            Authority,
-            Subject,
-            userId,
-            ct
-        );
+            EmptySuccessResult,
+            Database.Results.ConflictResult,
+            UserNotFoundResult
+        > result = await userServiceRepository.QueueUserDeleteAsync(userId, ifMatch.Value, ct);
 
-        switch (hasAccessCheck.Result)
+        return result.Result switch
         {
-            case ForbiddenResult:
-                return TypedResults.NotFound();
-
-            case UserNotFoundResult:
-                return TypedResults.NotFound();
-
-            case SuccessResult<UserDao> hasAccess:
-
-                if (hasAccess.Value.ConcurrencyTag != ifMatch.Value)
-                {
-                    return new PreconditionFailedHttpResult("If-Match");
-                }
-
-                DatabaseResultVariant<
-                    EmptySuccessResult,
-                    Database.Results.ConflictResult,
-                    UserNotFoundResult
-                > result = await userServiceRepository.QueueUserDeleteAsync(
-                    userId,
-                    ifMatch.Value,
-                    ct
-                );
-
-                return result.Result switch
-                {
-                    UserNotFoundResult => TypedResults.NotFound(),
-                    EmptySuccessResult => TypedResults.Ok(),
-                    Database.Results.ConflictResult => new PreconditionFailedHttpResult("If-Match"),
-                    _ => throw new NotImplementedException(),
-                };
-
-            default:
-                throw new NotImplementedException();
-        }
+            UserNotFoundResult => TypedResults.NotFound(),
+            EmptySuccessResult => TypedResults.Ok(),
+            Database.Results.ConflictResult => new PreconditionFailedHttpResult("If-Match"),
+            _ => throw new NotImplementedException(),
+        };
     }
 
     /// <summary>

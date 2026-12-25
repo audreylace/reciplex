@@ -1,0 +1,42 @@
+using Reciplex.Server.Database.Results;
+using Reciplex.Server.Database.UsersDomain;
+
+namespace Reciplex.Server.Mcp.Errors;
+
+/// <summary>
+/// Maps stale account mutations to version-conflict tool errors.
+/// </summary>
+/// <param name="usersService">the user domain service</param>
+public sealed class AccountConflictMapper(IUsersService usersService)
+{
+    /// <summary>
+    /// Maps a stale account mutation using the conflict's tag or a fallback read.
+    /// </summary>
+    /// <param name="resolvedAccount">the resolved account</param>
+    /// <param name="conflict">the domain conflict result</param>
+    /// <param name="cancellationToken">the cancellation token</param>
+    /// <returns>the version-conflict exception, or not-found when unreadable</returns>
+    public Task<McpToolException> MapAsync(
+        McpAccountResolver.ResolvedAccount resolvedAccount,
+        ConflictResult conflict,
+        CancellationToken cancellationToken
+    ) =>
+        McpConflictMapper.MapAsync(
+            "account",
+            resolvedAccount.AccountKey,
+            "Account was not found.",
+            conflict,
+            async ct =>
+            {
+                DatabaseResultVariant<SuccessResult<UserDao>, UserNotFoundResult> current =
+                    await usersService.GetUserAsync(resolvedAccount.UserId, ct);
+                return current.Result switch
+                {
+                    SuccessResult<UserDao> success => success.Value.ConcurrencyTag,
+                    UserNotFoundResult => null,
+                    _ => throw new InvalidOperationException("Unexpected get account result."),
+                };
+            },
+            cancellationToken
+        );
+}
