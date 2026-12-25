@@ -1,8 +1,7 @@
 using Reciplex.Server.Database.RecipesDomain;
 using Reciplex.Server.Database.Results;
-using Reciplex.Server.Mcp.Errors;
 
-namespace Reciplex.Server.Mcp.Recipes;
+namespace Reciplex.Server.Mcp.Errors;
 
 /// <summary>
 /// Maps stale recipe mutations to version-conflict tool errors.

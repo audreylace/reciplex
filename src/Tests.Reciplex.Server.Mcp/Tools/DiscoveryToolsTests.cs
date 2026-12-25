@@ -13,10 +13,10 @@ using Reciplex.Server.Mcp;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Tools;
 using Reciplex.Server.SearchExporter;
-using static Tests.Reciplex.Server.Mcp.Accounts.AccountToolTestHelper;
-using static Tests.Reciplex.Server.Mcp.Recipes.RecipeTestData;
+using static Tests.Reciplex.Server.Mcp.Tools.AccountToolTestHelper;
+using static Tests.Reciplex.Server.Mcp.Tools.RecipeTestData;
 
-namespace Tests.Reciplex.Server.Mcp.Discovery.Tools;
+namespace Tests.Reciplex.Server.Mcp.Tools;
 
 public sealed class DiscoveryToolsTests
 {

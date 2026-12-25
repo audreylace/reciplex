@@ -8,7 +8,7 @@ using Reciplex.Server.AccessControl;
 using Reciplex.Server.Mcp;
 using Reciplex.Server.Mcp.Tools;
 
-namespace Tests.Reciplex.Server.Mcp.Gateway;
+namespace Tests.Reciplex.Server.Mcp.Tools;
 
 internal static class McpGatewayTestHelper
 {

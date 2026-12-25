@@ -2,7 +2,7 @@ using FluentValidation;
 using Reciplex.Server.Mcp.Models;
 using Reciplex.Server.SearchExporter;
 
-namespace Reciplex.Server.Mcp.Discovery;
+namespace Reciplex.Server.Mcp.Validation;
 
 /// <summary>
 /// Validates <see cref="SearchLibraryArgs"/>.

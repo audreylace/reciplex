@@ -4,7 +4,6 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Reciplex.Server.Mcp.Catalog;
 using Reciplex.Server.Mcp.Errors;
-using Reciplex.Server.Mcp.Gateway;
 using Reciplex.Server.Mcp.Models;
 using Reciplex.Server.Mcp.Validation;
 

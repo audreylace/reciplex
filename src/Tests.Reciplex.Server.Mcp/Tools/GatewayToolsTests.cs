@@ -7,9 +7,9 @@ using Reciplex.Server.Mcp;
 using Reciplex.Server.Mcp.Catalog;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Tools;
-using static Tests.Reciplex.Server.Mcp.Gateway.McpGatewayTestHelper;
+using static Tests.Reciplex.Server.Mcp.Tools.McpGatewayTestHelper;
 
-namespace Tests.Reciplex.Server.Mcp.Gateway.Tools;
+namespace Tests.Reciplex.Server.Mcp.Tools;
 
 public sealed class GatewayToolsTests
 {

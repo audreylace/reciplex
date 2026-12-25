@@ -1,8 +1,7 @@
 using Reciplex.Server.Database.RecipeBooksDomain;
 using Reciplex.Server.Database.Results;
-using Reciplex.Server.Mcp.Errors;
 
-namespace Reciplex.Server.Mcp.Books;
+namespace Reciplex.Server.Mcp.Errors;
 
 /// <summary>
 /// Maps stale book mutations to version-conflict tool errors.

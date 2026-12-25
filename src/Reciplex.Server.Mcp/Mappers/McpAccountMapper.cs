@@ -2,7 +2,7 @@ using Reciplex.Server.Abstractions.StringIdProvider;
 using Reciplex.Server.Database.UsersDomain;
 using Reciplex.Server.Mcp.Models;
 
-namespace Reciplex.Server.Mcp.Accounts;
+namespace Reciplex.Server.Mcp.Mappers;
 
 /// <summary>
 /// Maps user domain objects to MCP account result shapes.

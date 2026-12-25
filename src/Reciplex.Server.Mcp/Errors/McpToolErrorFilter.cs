@@ -1,9 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
-using Reciplex.Server.Mcp.Errors;
 
-namespace Reciplex.Server.Mcp.Filters;
+namespace Reciplex.Server.Mcp.Errors;
 
 /// <summary>
 /// SDK request filter that maps tool failures to stable error results.

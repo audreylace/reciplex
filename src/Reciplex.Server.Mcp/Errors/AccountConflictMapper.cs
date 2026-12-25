@@ -1,8 +1,7 @@
 using Reciplex.Server.Database.Results;
 using Reciplex.Server.Database.UsersDomain;
-using Reciplex.Server.Mcp.Errors;
 
-namespace Reciplex.Server.Mcp.Accounts;
+namespace Reciplex.Server.Mcp.Errors;
 
 /// <summary>
 /// Maps stale account mutations to version-conflict tool errors.

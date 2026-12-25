@@ -5,7 +5,7 @@ using Reciplex.Server.Abstractions.StringIdProvider;
 using Reciplex.Server.Database.RecipesDomain;
 using Reciplex.Server.Mcp.Models;
 
-namespace Reciplex.Server.Mcp.Recipes;
+namespace Reciplex.Server.Mcp.Mappers;
 
 /// <summary>
 /// Maps recipe domain objects to MCP result shapes.

@@ -8,7 +8,7 @@ using Reciplex.Server.Database.UsersDomain;
 using Reciplex.Server.Mcp;
 using Reciplex.Server.Mcp.Tools;
 
-namespace Tests.Reciplex.Server.Mcp.Accounts;
+namespace Tests.Reciplex.Server.Mcp.Tools;
 
 internal static class AccountToolTestHelper
 {

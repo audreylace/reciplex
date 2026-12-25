@@ -5,7 +5,7 @@ using Reciplex.Server.Database.SearchIndexDomain;
 using Reciplex.Server.Mcp.Models;
 using Reciplex.Server.SearchExporter;
 
-namespace Reciplex.Server.Mcp.Discovery;
+namespace Reciplex.Server.Mcp.Mappers;
 
 /// <summary>
 /// Maps search domain results to MCP result shapes.

@@ -12,9 +12,9 @@ using Reciplex.Server.Database.UsersDomain;
 using Reciplex.Server.Mcp;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Tools;
-using static Tests.Reciplex.Server.Mcp.Accounts.AccountToolTestHelper;
+using static Tests.Reciplex.Server.Mcp.Tools.AccountToolTestHelper;
 
-namespace Tests.Reciplex.Server.Mcp.Books.Tools;
+namespace Tests.Reciplex.Server.Mcp.Tools;
 
 public sealed class BooksToolsTests
 {

@@ -5,7 +5,7 @@ using Reciplex.Server.Database.Results;
 using Reciplex.Server.Database.UsersDomain;
 using Reciplex.Server.Mcp.Errors;
 
-namespace Reciplex.Server.Mcp.Accounts;
+namespace Reciplex.Server.Mcp;
 
 /// <summary>
 /// Resolves the local account targeted by an account-scoped workflow tool.

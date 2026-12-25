@@ -1,4 +1,4 @@
-namespace Reciplex.Server.Mcp.Gateway;
+namespace Reciplex.Server.Mcp.Catalog;
 
 /// <summary>
 /// Marks an SDK tool as part of the top-level gateway surface.

@@ -3,7 +3,6 @@ using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using ModelContextProtocol.Server;
 using Reciplex.Server.Mcp.Errors;
-using Reciplex.Server.Mcp.Gateway;
 
 namespace Reciplex.Server.Mcp.Catalog;
 

@@ -2,7 +2,7 @@ using Reciplex.Server.Abstractions.StringIdProvider;
 using Reciplex.Server.Database.RecipeBooksDomain;
 using Reciplex.Server.Mcp.Models;
 
-namespace Reciplex.Server.Mcp.Sharing;
+namespace Reciplex.Server.Mcp.Mappers;
 
 /// <summary>
 /// Maps sharing domain objects to MCP result shapes.

@@ -6,15 +6,10 @@ using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
-using Reciplex.Server.Mcp.Accounts;
 using Reciplex.Server.Mcp.Authorization;
-using Reciplex.Server.Mcp.Books;
 using Reciplex.Server.Mcp.Catalog;
-using Reciplex.Server.Mcp.Discovery;
 using Reciplex.Server.Mcp.Errors;
-using Reciplex.Server.Mcp.Filters;
-using Reciplex.Server.Mcp.Recipes;
-using Reciplex.Server.Mcp.Sharing;
+using Reciplex.Server.Mcp.Mappers;
 using Reciplex.Server.Mcp.Tools;
 
 namespace Reciplex.Server.Mcp;

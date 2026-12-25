@@ -1,7 +1,7 @@
 using NodaTime;
 using Reciplex.Server.Database.RecipesDomain;
 
-namespace Tests.Reciplex.Server.Mcp.Recipes;
+namespace Tests.Reciplex.Server.Mcp.Tools;
 
 internal static class RecipeTestData
 {
