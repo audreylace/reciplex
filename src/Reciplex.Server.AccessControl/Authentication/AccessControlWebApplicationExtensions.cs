@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -64,6 +65,11 @@ public static class AccessControlWebApplicationExtensions
             .Services.AddOptions<ReciplexJwtOptions>()
             .Bind(jwtSection)
             .ValidateOnStart();
+        applicationBuilder.Services.AddHttpContextAccessor();
+        applicationBuilder.Services.AddSingleton<
+            IAuthorizationHandler,
+            ScopeAuthorizationHandler
+        >();
 
         if (!oidcSection.GetValue<bool>(nameof(ReciplexOpenIdConnectOptions.Enable)))
         {

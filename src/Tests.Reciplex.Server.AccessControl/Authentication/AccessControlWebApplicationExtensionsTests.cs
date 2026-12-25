@@ -96,6 +96,8 @@ public sealed class AccessControlWebApplicationExtensionsTests
         {
             Assert.Contains(scope, options.Scope);
         }
+        Assert.Contains(Scopes.Api, options.Scope);
+        Assert.DoesNotContain(Scopes.Mcp, options.Scope);
     }
 
     [Fact]

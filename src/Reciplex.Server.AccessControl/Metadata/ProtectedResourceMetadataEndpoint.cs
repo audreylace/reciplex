@@ -69,7 +69,7 @@ public static class ProtectedResourceMetadataEndpoint
                         AuthorizationServers =
                             authorizationServers.Length == 0 ? null : authorizationServers,
                         BearerMethodsSupported = ["header"],
-                        ScopesSupported = [.. Scopes.BrowserSession],
+                        ScopesSupported = [.. Scopes.Supported],
                     }
                 );
             }

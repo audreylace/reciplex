@@ -121,6 +121,63 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
+    public async Task Authenticate_JwtWithApiScope_AllowsApiScopePolicy()
+    {
+        await using TestHost host = await TestHost.StartAsync();
+        string token = CreateToken(scopes: [Scopes.Api, Scopes.BooksRead]);
+
+        HttpResponseMessage response = await SendAsync(
+            host.Client,
+            HttpMethod.Get,
+            "/test/api-scope",
+            token
+        );
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Authenticate_JwtWithoutApiScope_ReturnsForbiddenWithApiScopeChallenge()
+    {
+        await using TestHost host = await TestHost.StartAsync();
+        string token = CreateToken(scopes: [Scopes.Mcp, Scopes.BooksRead]);
+
+        HttpResponseMessage response = await SendAsync(
+            host.Client,
+            HttpMethod.Get,
+            "/test/api-scope",
+            token
+        );
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        string challenge = string.Join(" ", response.Headers.WwwAuthenticate);
+        Assert.Contains("insufficient_scope", challenge, StringComparison.Ordinal);
+        Assert.Contains("scope=\"api\"", challenge, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Authenticate_CookieWithApiScope_AllowsApiScopePolicy()
+    {
+        await using TestHost host = await TestHost.StartAsync();
+        await SignInCookieAsync(host.Client, Scopes.Api, Scopes.BooksRead);
+
+        HttpResponseMessage response = await host.Client.GetAsync("/test/api-scope");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Authenticate_CookieWithoutApiScope_ReturnsForbiddenFromApiScopePolicy()
+    {
+        await using TestHost host = await TestHost.StartAsync();
+        await SignInCookieAsync(host.Client, Scopes.BooksRead);
+
+        HttpResponseMessage response = await host.Client.GetAsync("/test/api-scope");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Authenticate_CookieWithoutScopes_ReturnsForbidden()
     {
         await using TestHost host = await TestHost.StartAsync();
@@ -266,7 +323,7 @@ public sealed class JwtBearerAuthenticationTests
         );
         Assert.Equal("header", root.GetProperty("bearer_methods_supported")[0].GetString());
         Assert.Equal(
-            Scopes.BrowserSession,
+            Scopes.Supported,
             [
                 .. root.GetProperty("scopes_supported")
                     .EnumerateArray()
@@ -692,6 +749,12 @@ public sealed class JwtBearerAuthenticationTests
                     return Results.Text(token);
                 }
             );
+            app.MapGet("/test/api-scope", () => Results.Ok())
+                .RequireAuthorization(policy =>
+                {
+                    policy.RequireAuthenticatedUser();
+                    policy.AddRequirements(new ScopeRequirement(Scopes.Api));
+                });
             app.MapGet(
                     "/test/protected",
                     (HttpContext context, string required) =>

@@ -110,7 +110,8 @@ internal sealed class McpTestHost : IAsyncDisposable
         IRecipeBooksService? recipeBooksService = null,
         bool trustForwardedHeaders = false,
         IRecipesService? recipesService = null,
-        ISearchIndexFacade? searchIndexFacade = null
+        ISearchIndexFacade? searchIndexFacade = null,
+        bool includeMcpScope = true
     )
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder(
@@ -136,6 +137,9 @@ internal sealed class McpTestHost : IAsyncDisposable
         builder.Services.AddSingleton(recipeBooksService ?? A.Fake<IRecipeBooksService>());
         builder.Services.AddSingleton(recipesService ?? A.Fake<IRecipesService>());
         builder.Services.AddSingleton(searchIndexFacade ?? A.Fake<ISearchIndexFacade>());
+        string[] bearerScopes = includeMcpScope
+            ? [.. new[] { Scopes.Mcp }.Concat(scopes ?? []).Distinct(StringComparer.Ordinal)]
+            : scopes ?? [];
         builder
             .Services.AddAuthentication(options =>
             {
@@ -148,7 +152,7 @@ internal sealed class McpTestHost : IAsyncDisposable
                 options =>
                 {
                     options.AuthenticationSource = TestAuthenticationSource.Bearer;
-                    options.Scopes = scopes ?? [];
+                    options.Scopes = bearerScopes;
                     options.Subject = subject;
                 }
             )

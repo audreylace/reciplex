@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Reciplex.Server.AccessControl;
 using Reciplex.Server.Mcp.Authorization;
 
@@ -27,7 +28,7 @@ public sealed class McpScopeAuthorizationHandlerTests
             resource: null
         );
 
-        await new McpScopeAuthorizationHandler().HandleAsync(context);
+        await new McpScopeAuthorizationHandler(new HttpContextAccessor()).HandleAsync(context);
 
         Assert.Equal([write], context.PendingRequirements);
         Assert.DoesNotContain(read, context.PendingRequirements);

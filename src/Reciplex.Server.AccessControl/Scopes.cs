@@ -11,6 +11,16 @@ public static class Scopes
     public const string ClaimType = "scope";
 
     /// <summary>
+    /// Access the website and HTTP API
+    /// </summary>
+    public const string Api = "api";
+
+    /// <summary>
+    /// Access the MCP endpoint
+    /// </summary>
+    public const string Mcp = "mcp";
+
+    /// <summary>
     /// Read books, recipes, recipe lists, and search results
     /// </summary>
     public const string BooksRead = "books:read";
@@ -50,6 +60,23 @@ public static class Scopes
     /// </summary>
     public static IReadOnlyList<string> BrowserSession { get; } =
     [
+        Api,
+        BooksRead,
+        BooksWrite,
+        BookAccessManage,
+        ShareRequestsRead,
+        ShareRequestsWrite,
+        UsersRead,
+        UsersWrite,
+    ];
+
+    /// <summary>
+    /// All scopes supported by the Reciplex resource
+    /// </summary>
+    public static IReadOnlyList<string> Supported { get; } =
+    [
+        Api,
+        Mcp,
         BooksRead,
         BooksWrite,
         BookAccessManage,

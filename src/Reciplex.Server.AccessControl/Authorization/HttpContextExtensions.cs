@@ -58,10 +58,34 @@ public static class HttpContextExtensions
             return RequestAccessResult.Allowed;
         }
 
-        context.Items[RequiredScopesItemKey] = requiredScopes
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
+        context.RecordRequiredScopesForChallenge(requiredScopes);
         return RequestAccessResult.MissingScope;
+    }
+
+    /// <summary>
+    /// Records the scopes required by a failed scope check for this request
+    /// </summary>
+    /// <param name="context">the current request context</param>
+    /// <param name="requiredScopes">the scopes required by the operation</param>
+    public static void RecordRequiredScopesForChallenge(
+        this HttpContext context,
+        params string[] requiredScopes
+    )
+    {
+        string[] scopes =
+        [
+            .. requiredScopes
+                .Where(static scope => !string.IsNullOrWhiteSpace(scope))
+                .Distinct(StringComparer.Ordinal),
+        ];
+
+        if (scopes.Length == 0)
+        {
+            context.Items.Remove(RequiredScopesItemKey);
+            return;
+        }
+
+        context.Items[RequiredScopesItemKey] = scopes;
     }
 
     /// <summary>

@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Primitives;
 using Microsoft.Net.Http.Headers;
+using Reciplex.Server.AccessControl;
+using Reciplex.Server.Mcp.Authorization;
 
 namespace Reciplex.Server.Mcp;
 
@@ -49,6 +51,7 @@ public static class McpEndpointExtensions
             {
                 policy.AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme);
                 policy.RequireAuthenticatedUser();
+                policy.AddRequirements(new McpScopeRequirement(Scopes.Mcp));
             });
     }
 

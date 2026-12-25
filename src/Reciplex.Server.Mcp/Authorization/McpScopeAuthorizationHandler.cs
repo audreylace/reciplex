@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Reciplex.Server.AccessControl.Authorization;
 
 namespace Reciplex.Server.Mcp.Authorization;
@@ -6,7 +7,9 @@ namespace Reciplex.Server.Mcp.Authorization;
 /// <summary>
 /// Authorizes MCP scope requirements against the caller's normalized scope claims.
 /// </summary>
-public sealed class McpScopeAuthorizationHandler : IAuthorizationHandler
+/// <param name="httpContextAccessor">accessor for recording required scopes on the request</param>
+public sealed class McpScopeAuthorizationHandler(IHttpContextAccessor httpContextAccessor)
+    : IAuthorizationHandler
 {
     /// <inheritdoc />
     public Task HandleAsync(AuthorizationHandlerContext context)
@@ -16,15 +19,27 @@ public sealed class McpScopeAuthorizationHandler : IAuthorizationHandler
             return Task.CompletedTask;
         }
 
+        List<string> missingScopes = [];
         foreach (IAuthorizationRequirement requirement in context.Requirements)
         {
-            if (
-                requirement is McpScopeRequirement scopeRequirement
-                && grantedScopes.Contains(scopeRequirement.Scope)
-            )
+            if (requirement is not McpScopeRequirement scopeRequirement)
+            {
+                continue;
+            }
+
+            if (grantedScopes.Contains(scopeRequirement.Scope))
             {
                 context.Succeed(scopeRequirement);
             }
+            else
+            {
+                missingScopes.Add(scopeRequirement.Scope);
+            }
+        }
+
+        if (missingScopes.Count > 0)
+        {
+            httpContextAccessor.HttpContext?.RecordRequiredScopesForChallenge([.. missingScopes]);
         }
 
         return Task.CompletedTask;

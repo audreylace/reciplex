@@ -87,7 +87,9 @@ public sealed class McpEndpointHttpTests
     [Fact]
     public async Task Post_CookieAuthenticationOnly_ReturnsUnauthorized()
     {
-        await using McpTestHost host = await McpTestHost.StartAsync();
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.Api, Scopes.BooksRead]
+        );
         using HttpRequestMessage request = CreateRequest(RequestBody("tools/list"), "tools/list");
         request.Headers.Authorization = null;
         request.Headers.TryAddWithoutValidation("Cookie", "test-session=1");
@@ -95,6 +97,20 @@ public sealed class McpEndpointHttpTests
         HttpResponseMessage response = await host.Client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Post_ApiScopeBearerWithoutMcpScope_ReturnsForbidden()
+    {
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.Api, Scopes.BooksRead],
+            includeMcpScope: false
+        );
+        using HttpRequestMessage request = CreateRequest(RequestBody("tools/list"), "tools/list");
+
+        HttpResponseMessage response = await host.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Fact]

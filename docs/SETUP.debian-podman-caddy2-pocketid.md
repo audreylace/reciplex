@@ -139,6 +139,8 @@ Before starting Reciplex, configure PocketID with the Reciplex API resource and 
 
    | Key | Name |
    | --- | --- |
+   | `api` | Access the website and HTTP API |
+   | `mcp` | Access the MCP API |
    | `books:read` | Read books |
    | `books:write` | Write books |
    | `book-access:manage` | Manage book access entries |
@@ -153,26 +155,30 @@ Before starting Reciplex, configure PocketID with the Reciplex API resource and 
    - Logout callback URL: `https://reciplex-application-domain.example.com/api/v1/oidc/sign-out`.
    - Launch URL: `https://reciplex-application-domain.example.com`.
    - Access token lifetime: 15 minutes (the browser session lifetime is managed by Reciplex).
-   - Under API access, add `Reciplex` with **User delegated access** enabled and grant all seven permissions.
+   - Under API access, add `Reciplex` with **User delegated access** enabled and grant `api` and all
+     seven domain permissions. Do not grant `mcp`.
      Leave client access (machine-to-machine) disabled.
 
-   Reciplex requests `openid profile email` plus all seven scopes and sends the API resource identifier
-   during login. Put this client's ID and secret into `oidc-secrets.settings.json` below.
+   Reciplex requests `openid profile email` plus `api` and all seven domain scopes and sends the API
+   resource identifier during login. Put this client's ID and secret into `oidc-secrets.settings.json` below.
 
-3. Create the confidential API client named `Reciplex API` for delegated HTTP/MCP access:
+3. Create the confidential MCP client named `Reciplex MCP` for delegated MCP access:
    - Confidential client (`isPublic: false`), PKCE enabled, skip consent disabled.
    - No callback URL or launch URL is required for device-code flow; add callback URLs if you use
      authorization-code login instead.
    - Short access token lifetime: 15 minutes. Set the refresh token lifetime to the minimum (1 minute)
      and do not request `offline_access` so delegated clients do not receive refresh tokens.
-   - Under API access, add `Reciplex` with **User delegated access** enabled and grant all seven permissions.
+   - Under API access, add `Reciplex` with **User delegated access** enabled and grant `mcp` and the
+     domain permissions the MCP client needs. Do not grant `api` unless the same client must also call the
+     website/HTTP API.
      Leave **Client access** disabled: Reciplex endpoints operate on the authenticated user's account and
      do not support client-credentials tokens without a user subject.
-   - Distribute this client's ID and secret to HTTP/MCP clients separately. Reciplex only needs
-     `Reciplex:Oidc:Audience` for token validation; it does not store the API client secret.
+   - A separate delegated HTTP API client should be granted `api` and domain permissions, not `mcp`.
+   - Distribute this client's ID and secret to MCP clients separately. Reciplex only needs
+     `Reciplex:Oidc:Audience` for token validation; it does not store the client secret.
 
 4. Existing browser sessions must sign out and sign in again after rollout so their cookie principal
-   contains the new scope claims.
+   contains the `api` and domain scope claims.
 
 Log in or assume the identity of the target deployment user to stage application parameters and sensitive cryptographic materials.
 
