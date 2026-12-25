@@ -14,7 +14,7 @@ using ModelContextProtocol.Protocol;
 using Reciplex.Server.AccessControl;
 using Reciplex.Server.Mcp;
 using Reciplex.Server.Mcp.Authorization;
-using Reciplex.Server.Mcp.Gateway;
+using Reciplex.Server.Mcp.Tools;
 
 namespace Tests.Reciplex.Server.Mcp;
 
@@ -43,7 +43,11 @@ public sealed class McpEndpointHttpTests
             .Select(tool => tool.GetProperty("name").GetString()!)
             .ToArray();
         Assert.Equal(
-            [GetToolTool.ToolName, InvokeToolTool.ToolName, ListToolsTool.ToolName],
+            [
+                GatewayTools.ToolNames.GetTool,
+                GatewayTools.ToolNames.InvokeTool,
+                GatewayTools.ToolNames.ListTools,
+            ],
             names
         );
     }
@@ -233,7 +237,11 @@ public sealed class McpEndpointHttpTests
         IList<McpClientTool> tools = await client.Client.ListToolsAsync();
 
         Assert.Equal(
-            [GetToolTool.ToolName, InvokeToolTool.ToolName, ListToolsTool.ToolName],
+            [
+                GatewayTools.ToolNames.GetTool,
+                GatewayTools.ToolNames.InvokeTool,
+                GatewayTools.ToolNames.ListTools,
+            ],
             tools.Select(tool => tool.Name).ToArray()
         );
     }

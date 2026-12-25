@@ -2,6 +2,7 @@ using Reciplex.Server.Abstractions.StringIdProvider;
 using Reciplex.Server.Database.RecipeBooksDomain;
 using Reciplex.Server.Database.RecipesDomain;
 using Reciplex.Server.Database.SearchIndexDomain;
+using Reciplex.Server.Mcp.Models;
 using Reciplex.Server.SearchExporter;
 
 namespace Reciplex.Server.Mcp.Discovery;

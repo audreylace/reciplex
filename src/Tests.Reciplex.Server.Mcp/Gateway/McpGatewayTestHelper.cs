@@ -6,7 +6,7 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Reciplex.Server.AccessControl;
 using Reciplex.Server.Mcp;
-using Reciplex.Server.Mcp.Gateway;
+using Reciplex.Server.Mcp.Tools;
 
 namespace Tests.Reciplex.Server.Mcp.Gateway;
 
@@ -53,7 +53,7 @@ internal static class McpGatewayTestHelper
     ) =>
         CallGatewayAsync(
             client,
-            InvokeToolTool.ToolName,
+            GatewayTools.ToolNames.InvokeTool,
             new Dictionary<string, object?>
             {
                 ["name"] = targetName,

@@ -61,24 +61,21 @@ public class UsersController(
         CancellationToken ct
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
-        {
-            return TypedResults.NotFound();
-        }
-
-        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
-            userId,
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
             Scopes.UsersRead,
             ct
         );
-        if (access == RequestAccessResult.MissingScope)
+        if (userAccess.Access == RequestAccessResult.MissingScope)
         {
             return TypedResults.Forbid();
         }
-        if (access != RequestAccessResult.Allowed)
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<SuccessResult<UserDao>, UserNotFoundResult> result =
             await userServiceRepository.GetUserAsync(userId, ct);
@@ -160,24 +157,21 @@ public class UsersController(
         CancellationToken ct
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
-        {
-            return TypedResults.NotFound();
-        }
-
-        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
-            userId,
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
             Scopes.UsersWrite,
             ct
         );
-        if (access == RequestAccessResult.MissingScope)
+        if (userAccess.Access == RequestAccessResult.MissingScope)
         {
             return TypedResults.Forbid();
         }
-        if (access != RequestAccessResult.Allowed)
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<
             SuccessResult<UserDao>,
@@ -219,24 +213,21 @@ public class UsersController(
         CancellationToken ct
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
-        {
-            return TypedResults.NotFound();
-        }
-
-        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
-            userId,
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
             Scopes.UsersWrite,
             ct
         );
-        if (access == RequestAccessResult.MissingScope)
+        if (userAccess.Access == RequestAccessResult.MissingScope)
         {
             return TypedResults.Forbid();
         }
-        if (access != RequestAccessResult.Allowed)
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<
             EmptySuccessResult,

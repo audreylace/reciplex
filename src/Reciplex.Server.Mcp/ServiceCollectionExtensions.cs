@@ -13,8 +13,9 @@ using Reciplex.Server.Mcp.Catalog;
 using Reciplex.Server.Mcp.Discovery;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Filters;
-using Reciplex.Server.Mcp.Gateway;
 using Reciplex.Server.Mcp.Recipes;
+using Reciplex.Server.Mcp.Sharing;
+using Reciplex.Server.Mcp.Tools;
 
 namespace Reciplex.Server.Mcp;
 
@@ -36,12 +37,14 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<McpToolCatalog>();
         services.AddSingleton<McpAccountResolver>();
         services.AddSingleton<AccountConflictMapper>();
+        services.AddSingleton<McpAccountMapper>();
         services.AddSingleton<McpPublicUrlBuilder>();
         services.AddSingleton<McpBookMapper>();
         services.AddSingleton<BookConflictMapper>();
         services.AddSingleton<McpRecipeMapper>();
         services.AddSingleton<McpSearchMapper>();
         services.AddSingleton<RecipeConflictMapper>();
+        services.AddSingleton<McpSharingMapper>();
         services.AddScoped<McpToolResultMapper>();
 
         JsonSerializerOptions gatewaySerializerOptions = new(McpJsonUtilities.DefaultOptions)
@@ -69,26 +72,12 @@ public static class ServiceCollectionExtensions
                 options.Stateless = true;
                 options.ConfigureSessionOptions = ConfigureSessionOptions;
             })
-            .WithTools<ListToolsTool>(gatewaySerializerOptions)
-            .WithTools<GetToolTool>(gatewaySerializerOptions)
-            .WithTools<InvokeToolTool>(gatewaySerializerOptions)
-            .WithTools<ListMyAccountsTool>(gatewaySerializerOptions)
-            .WithTools<CreateAccountTool>(gatewaySerializerOptions)
-            .WithTools<UpdateAccountTool>(gatewaySerializerOptions)
-            .WithTools<DeleteAccountTool>(gatewaySerializerOptions)
-            .WithTools<ListBooksTool>(gatewaySerializerOptions)
-            .WithTools<GetBookTool>(gatewaySerializerOptions)
-            .WithTools<CreateBookTool>(gatewaySerializerOptions)
-            .WithTools<UpdateBookTool>(gatewaySerializerOptions)
-            .WithTools<DeleteBookTool>(gatewaySerializerOptions)
-            .WithTools<RotateBookShareLinkTool>(gatewaySerializerOptions)
-            .WithTools<DisableBookShareLinkTool>(gatewaySerializerOptions)
-            .WithTools<ListRecipesTool>(gatewaySerializerOptions)
-            .WithTools<GetRecipeTool>(gatewaySerializerOptions)
-            .WithTools<CreateRecipeTool>(gatewaySerializerOptions)
-            .WithTools<UpdateRecipeTool>(gatewaySerializerOptions)
-            .WithTools<DeleteRecipeTool>(gatewaySerializerOptions)
-            .WithTools<SearchLibraryTool>(gatewaySerializerOptions)
+            .WithTools<GatewayTools>(gatewaySerializerOptions)
+            .WithTools<AccountsTools>(gatewaySerializerOptions)
+            .WithTools<BooksTools>(gatewaySerializerOptions)
+            .WithTools<RecipesTools>(gatewaySerializerOptions)
+            .WithTools<DiscoveryTools>(gatewaySerializerOptions)
+            .WithTools<SharingTools>(gatewaySerializerOptions)
             .AddAuthorizationFilters()
             .WithRequestFilters(filters =>
             {

@@ -19,30 +19,29 @@ public sealed class RecipeConflictMapper(IRecipesService recipesService)
     /// <param name="conflict">the domain conflict result</param>
     /// <param name="cancellationToken">the cancellation token</param>
     /// <returns>the version-conflict exception, or not-found when unreadable</returns>
-    public async Task<McpToolException> MapAsync(
+    public Task<McpToolException> MapAsync(
         string recipeKey,
         long recipeId,
         long accountUserId,
         ConflictResult conflict,
         CancellationToken cancellationToken
-    )
-    {
-        if (conflict.CurrentConcurrencyTag is { } currentConcurrencyTag)
-        {
-            return McpToolException.VersionConflict("recipe", recipeKey, currentConcurrencyTag);
-        }
-
-        DatabaseResultVariant<SuccessResult<RecipeDao>, NotFoundResult> current =
-            await recipesService.GetRecipeAsync(recipeId, accountUserId, cancellationToken);
-        return current.Result switch
-        {
-            SuccessResult<RecipeDao> success => McpToolException.VersionConflict(
-                "recipe",
-                recipeKey,
-                success.Value.ConcurrencyTag
-            ),
-            NotFoundResult => McpToolException.NotFound("Recipe was not found."),
-            _ => throw new InvalidOperationException("Unexpected get recipe result."),
-        };
-    }
+    ) =>
+        McpConflictMapper.MapAsync(
+            "recipe",
+            recipeKey,
+            "Recipe was not found.",
+            conflict,
+            async ct =>
+            {
+                DatabaseResultVariant<SuccessResult<RecipeDao>, NotFoundResult> current =
+                    await recipesService.GetRecipeAsync(recipeId, accountUserId, ct);
+                return current.Result switch
+                {
+                    SuccessResult<RecipeDao> success => success.Value.ConcurrencyTag,
+                    NotFoundResult => null,
+                    _ => throw new InvalidOperationException("Unexpected get recipe result."),
+                };
+            },
+            cancellationToken
+        );
 }

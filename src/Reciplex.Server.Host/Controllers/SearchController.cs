@@ -51,24 +51,21 @@ public class SearchController(
     {
         int max = maxNullable ?? 10;
         int offset = offsetNullable ?? 0;
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
-        {
-            return TypedResults.BadRequest();
-        }
-
-        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
-            userId,
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
             Scopes.BooksRead,
             ct
         );
-        if (access == RequestAccessResult.MissingScope)
+        if (userAccess.Access == RequestAccessResult.MissingScope)
         {
             return TypedResults.Forbid();
         }
-        if (access != RequestAccessResult.Allowed)
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.BadRequest();
         }
+        long userId = userAccess.UserId;
 
         if (searchString is not null && searchString.Length > 100)
         {
@@ -110,8 +107,8 @@ public class SearchController(
         {
             foreach (string bookIdKey in bookIdKeys)
             {
-                long? bookId = stringIdProvider.AsLong(bookIdKey);
-                if (bookId is null || bookId < 0)
+                long? bookId = stringIdProvider.AsNonNegativeLong(bookIdKey);
+                if (bookId is null)
                 {
                     return TypedResults.BadRequest();
                 }

@@ -19,30 +19,29 @@ public sealed class BookConflictMapper(IRecipeBooksService recipeBooksService)
     /// <param name="conflict">the domain conflict result</param>
     /// <param name="cancellationToken">the cancellation token</param>
     /// <returns>the version-conflict exception, or not-found when unreadable</returns>
-    public async Task<McpToolException> MapAsync(
+    public Task<McpToolException> MapAsync(
         string bookKey,
         long bookId,
         long accountUserId,
         ConflictResult conflict,
         CancellationToken cancellationToken
-    )
-    {
-        if (conflict.CurrentConcurrencyTag is { } currentConcurrencyTag)
-        {
-            return McpToolException.VersionConflict("book", bookKey, currentConcurrencyTag);
-        }
-
-        DatabaseResultVariant<SuccessResult<RecipeBookDao>, NotFoundResult> current =
-            await recipeBooksService.GetRecipeBookAsync(bookId, accountUserId, cancellationToken);
-        return current.Result switch
-        {
-            SuccessResult<RecipeBookDao> success => McpToolException.VersionConflict(
-                "book",
-                bookKey,
-                success.Value.ConcurrencyTag
-            ),
-            NotFoundResult => McpToolException.NotFound("Book was not found."),
-            _ => throw new InvalidOperationException("Unexpected get book result."),
-        };
-    }
+    ) =>
+        McpConflictMapper.MapAsync(
+            "book",
+            bookKey,
+            "Book was not found.",
+            conflict,
+            async ct =>
+            {
+                DatabaseResultVariant<SuccessResult<RecipeBookDao>, NotFoundResult> current =
+                    await recipeBooksService.GetRecipeBookAsync(bookId, accountUserId, ct);
+                return current.Result switch
+                {
+                    SuccessResult<RecipeBookDao> success => success.Value.ConcurrencyTag,
+                    NotFoundResult => null,
+                    _ => throw new InvalidOperationException("Unexpected get book result."),
+                };
+            },
+            cancellationToken
+        );
 }

@@ -17,32 +17,27 @@ public sealed class AccountConflictMapper(IUsersService usersService)
     /// <param name="conflict">the domain conflict result</param>
     /// <param name="cancellationToken">the cancellation token</param>
     /// <returns>the version-conflict exception, or not-found when unreadable</returns>
-    public async Task<McpToolException> MapAsync(
+    public Task<McpToolException> MapAsync(
         McpAccountResolver.ResolvedAccount resolvedAccount,
         ConflictResult conflict,
         CancellationToken cancellationToken
-    )
-    {
-        if (conflict.CurrentConcurrencyTag is { } currentConcurrencyTag)
-        {
-            return McpToolException.VersionConflict(
-                "account",
-                resolvedAccount.AccountKey,
-                currentConcurrencyTag
-            );
-        }
-
-        DatabaseResultVariant<SuccessResult<UserDao>, UserNotFoundResult> current =
-            await usersService.GetUserAsync(resolvedAccount.UserId, cancellationToken);
-        return current.Result switch
-        {
-            SuccessResult<UserDao> success => McpToolException.VersionConflict(
-                "account",
-                resolvedAccount.AccountKey,
-                success.Value.ConcurrencyTag
-            ),
-            UserNotFoundResult => McpToolException.NotFound("Account was not found."),
-            _ => throw new InvalidOperationException("Unexpected get account result."),
-        };
-    }
+    ) =>
+        McpConflictMapper.MapAsync(
+            "account",
+            resolvedAccount.AccountKey,
+            "Account was not found.",
+            conflict,
+            async ct =>
+            {
+                DatabaseResultVariant<SuccessResult<UserDao>, UserNotFoundResult> current =
+                    await usersService.GetUserAsync(resolvedAccount.UserId, ct);
+                return current.Result switch
+                {
+                    SuccessResult<UserDao> success => success.Value.ConcurrencyTag,
+                    UserNotFoundResult => null,
+                    _ => throw new InvalidOperationException("Unexpected get account result."),
+                };
+            },
+            cancellationToken
+        );
 }

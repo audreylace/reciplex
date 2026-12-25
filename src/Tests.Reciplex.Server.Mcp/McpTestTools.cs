@@ -9,7 +9,7 @@ using Reciplex.Server.AccessControl;
 using Reciplex.Server.Mcp.Authorization;
 using Reciplex.Server.Mcp.Catalog;
 using Reciplex.Server.Mcp.Errors;
-using Reciplex.Server.Mcp.Gateway;
+using Reciplex.Server.Mcp.Tools;
 
 namespace Tests.Reciplex.Server.Mcp;
 
@@ -258,7 +258,7 @@ internal sealed class DuplicateToolNamesTools
 [McpServerToolType]
 internal sealed class GatewayCollisionTools
 {
-    [McpServerTool(Name = ListToolsTool.ToolName)]
+    [McpServerTool(Name = GatewayTools.ToolNames.ListTools)]
     [RequireMcpScope(Scopes.BooksRead)]
     [McpToolCategory(Category = McpToolCategories.Books)]
     [Description("Collision.")]

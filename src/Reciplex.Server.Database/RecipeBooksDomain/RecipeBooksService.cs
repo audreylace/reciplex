@@ -30,6 +30,21 @@ internal sealed class RecipeBooksService(
 ) : IRecipeBooksService
 {
     /// <summary>
+    /// Number of attempts for share access reads and mutations
+    /// </summary>
+    private const int ShareAccessRetryAttempts = 5;
+
+    /// <summary>
+    /// Kind of access entry transition to apply
+    /// </summary>
+    private enum ShareAccessTransition
+    {
+        Approve,
+        Deny,
+        Revoke,
+    }
+
+    /// <summary>
     /// Bounded channel used like a conditional variable
     /// </summary>
     private readonly Channel<long> _bookDeletionSignal = Channel.CreateBounded<long>(
@@ -424,12 +439,16 @@ internal sealed class RecipeBooksService(
             var row in dbContext
                 .RecipeBookAccessEntries.AsNoTracking()
                 .ScopeToBook(bookId)
+                .OrderBy(u => u.Id)
                 .Select(u => new
                 {
+                    u.Id,
                     u.UserFk,
                     u.MayViewBook,
                     u.MayEditBook,
                     u.Reviewed,
+                    u.Created,
+                    u.ConcurrencyTag,
                     u.User!.DisplayName,
                 })
                 .AsAsyncEnumerable()
@@ -439,12 +458,15 @@ internal sealed class RecipeBooksService(
             result.Add(
                 new()
                 {
+                    Id = row.Id,
                     UserId = row.UserFk,
                     BookId = bookId,
                     MayEditBook = row.MayEditBook,
                     MayViewBook = row.MayViewBook,
                     UserDisplayName = row.DisplayName,
                     Reviewed = row.Reviewed,
+                    Created = row.Created,
+                    ConcurrencyTag = row.ConcurrencyTag,
                 }
             );
         }
@@ -575,7 +597,10 @@ internal sealed class RecipeBooksService(
 
         if (queryResult.PermissionFlags.OwnsBook)
         {
-            return ShareValidationUserOwnsBook();
+            return MakeValidationError(
+                "bookKey",
+                "Book owners already have access; use get_book to inspect the book."
+            );
         }
 
         RecipeBookDbObject bookDbObject = queryResult.Book;
@@ -622,68 +647,77 @@ internal sealed class RecipeBooksService(
             );
         }
 
-        await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
-
-        BookWithMaterializedPermissions? queryResult =
-            await dbContext.GetBookWithUserPermissionsAsync(bookId, userId, ct);
-
-        if (queryResult is null)
+        for (int attempt = 0; attempt < ShareAccessRetryAttempts; attempt++)
         {
-            return new NotFoundResult();
-        }
+            await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
 
-        if (queryResult.PermissionFlags.OwnsBook)
-        {
-            return ShareValidationUserOwnsBook();
-        }
+            BookWithMaterializedPermissions? queryResult =
+                await dbContext.GetBookWithUserPermissionsAsync(bookId, userId, ct);
 
-        if (queryResult.AccessEntry is not null)
-        {
-            // owner said user gets no access which means pretend it does not exist
-            if (queryResult.AccessEntry.Reviewed && !queryResult.AccessEntry.MayViewBook)
+            if (queryResult is null)
             {
                 return new NotFoundResult();
             }
 
-            // no-op - return existing state
+            if (queryResult.PermissionFlags.OwnsBook)
+            {
+                return ShareValidationUserOwnsBook();
+            }
+
+            if (queryResult.AccessEntry is not null)
+            {
+                // owner said user gets no access which means pretend it does not exist
+                if (queryResult.AccessEntry.Reviewed && !queryResult.AccessEntry.MayViewBook)
+                {
+                    return new NotFoundResult();
+                }
+
+                // no-op - return existing state
+                return new SuccessResult<RecipeBookAccessRequestStatus>(
+                    new RecipeBookAccessRequestStatus(
+                        bookId,
+                        queryResult.Book,
+                        queryResult.AccessEntry
+                    )
+                );
+            }
+
+            // share key has to match to send a request
+            if (
+                string.IsNullOrWhiteSpace(queryResult.Book.ShareKey)
+                || queryResult.Book.ShareKey != shareKey
+            )
+            {
+                return new NotFoundResult();
+            }
+
+            long now = clock.NowUtcUnixSeconds();
+            AdditionalBookUserAccessDbObject newEntry = new()
+            {
+                LastModified = now,
+                Created = now,
+                RecipeBookFk = bookId,
+                UserFk = userId,
+                Reviewed = false,
+                ConcurrencyTag = concurrencyTagProvider.NextTag(),
+            };
+            dbContext.Add(newEntry);
+
+            try
+            {
+                await dbContext.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                continue;
+            }
+
             return new SuccessResult<RecipeBookAccessRequestStatus>(
-                new RecipeBookAccessRequestStatus(bookId, queryResult.Book, queryResult.AccessEntry)
+                new RecipeBookAccessRequestStatus(bookId, queryResult.Book, newEntry)
             );
         }
 
-        // share key has to match to send a request
-        if (
-            string.IsNullOrWhiteSpace(queryResult.Book.ShareKey)
-            || queryResult.Book.ShareKey != shareKey
-        )
-        {
-            return new NotFoundResult();
-        }
-
-        long now = clock.NowUtcUnixSeconds();
-        AdditionalBookUserAccessDbObject newEntry = new()
-        {
-            LastModified = now,
-            Created = now,
-            RecipeBookFk = bookId,
-            UserFk = userId,
-            Reviewed = false,
-            ConcurrencyTag = concurrencyTagProvider.NextTag(),
-        };
-        dbContext.Add(newEntry);
-
-        try
-        {
-            await dbContext.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException)
-        {
-            return new ConflictResult();
-        }
-
-        return new SuccessResult<RecipeBookAccessRequestStatus>(
-            new RecipeBookAccessRequestStatus(bookId, queryResult.Book, newEntry)
-        );
+        return new ConflictResult();
     }
 
     /// <inheritdoc />
@@ -696,44 +730,287 @@ internal sealed class RecipeBooksService(
         >
     > WithdrawShareAccessAsync(long bookId, long userId, CancellationToken ct)
     {
-        await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
-
-        BookWithMaterializedPermissions? queryResult =
-            await dbContext.GetBookWithUserPermissionsAsync(bookId, userId, ct, withTracking: true);
-
-        if (queryResult is null)
+        for (int attempt = 0; attempt < ShareAccessRetryAttempts; attempt++)
         {
-            return new NotFoundResult();
+            await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
+
+            BookWithMaterializedPermissions? queryResult =
+                await dbContext.GetBookWithUserPermissionsAsync(
+                    bookId,
+                    userId,
+                    ct,
+                    withTracking: true
+                );
+
+            if (queryResult is null)
+            {
+                return new NotFoundResult();
+            }
+
+            if (queryResult.PermissionFlags.OwnsBook)
+            {
+                return ShareValidationUserOwnsBook();
+            }
+
+            if (
+                queryResult.AccessEntry is null
+                // block users from removing their access entry if owner specifically gave
+                // them no permissions. Do this to prevent abuse. Otherwise they can delete
+                // their entry and resubmit again and again harassing owner.
+                || (queryResult.AccessEntry.Reviewed && !queryResult.AccessEntry.MayViewBook)
+            )
+            {
+                return new NotFoundResult();
+            }
+
+            dbContext.Remove(queryResult.AccessEntry);
+
+            try
+            {
+                await dbContext.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                continue;
+            }
+            return new EmptySuccessResult();
         }
 
-        if (queryResult.PermissionFlags.OwnsBook)
-        {
-            return ShareValidationUserOwnsBook();
-        }
-
-        if (
-            queryResult.AccessEntry is null
-            // block users from removing their access entry if owner specifically gave
-            // them no permissions. Do this to prevent abuse. Otherwise they can delete
-            // their entry and resubmit again and again harassing owner.
-            || (queryResult.AccessEntry.Reviewed && !queryResult.AccessEntry.MayViewBook)
-        )
-        {
-            return new NotFoundResult();
-        }
-
-        dbContext.Remove(queryResult.AccessEntry);
-
-        try
-        {
-            await dbContext.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException)
-        {
-            return new ConflictResult();
-        }
-        return new EmptySuccessResult();
+        return new ConflictResult();
     }
+
+    /// <inheritdoc />
+    public async Task<
+        DatabaseResultVariant<
+            SuccessResult<RecipeBookUserPermissionsDao>,
+            NotFoundResult,
+            ForbiddenResult,
+            ConflictResult
+        >
+    > ApproveShareAccessAsync(
+        long bookId,
+        long userId,
+        long collaboratorId,
+        bool mayEdit,
+        CancellationToken ct
+    )
+    {
+        var result = await TransitionShareAccessAsync(
+            bookId,
+            userId,
+            collaboratorId,
+            ShareAccessTransition.Approve,
+            mayEdit,
+            ct
+        );
+
+        return result.Result switch
+        {
+            SuccessResult<RecipeBookUserPermissionsDao> success => success,
+            NotFoundResult => new NotFoundResult(),
+            ForbiddenResult => new ForbiddenResult(),
+            ConflictResult => new ConflictResult(),
+            _ => throw new InvalidOperationException("Unexpected approve share access result."),
+        };
+    }
+
+    /// <inheritdoc />
+    public async Task<
+        DatabaseResultVariant<
+            SuccessResult<RecipeBookUserPermissionsDao>,
+            NotFoundResult,
+            ForbiddenResult,
+            ConflictResult
+        >
+    > DenyShareAccessAsync(long bookId, long userId, long collaboratorId, CancellationToken ct)
+    {
+        var result = await TransitionShareAccessAsync(
+            bookId,
+            userId,
+            collaboratorId,
+            ShareAccessTransition.Deny,
+            mayEdit: false,
+            ct
+        );
+
+        return result.Result switch
+        {
+            SuccessResult<RecipeBookUserPermissionsDao> success => success,
+            NotFoundResult => new NotFoundResult(),
+            ForbiddenResult => new ForbiddenResult(),
+            ConflictResult => new ConflictResult(),
+            _ => throw new InvalidOperationException("Unexpected deny share access result."),
+        };
+    }
+
+    /// <inheritdoc />
+    public async Task<
+        DatabaseResultVariant<EmptySuccessResult, NotFoundResult, ForbiddenResult, ConflictResult>
+    > RevokeShareAccessAsync(long bookId, long userId, long collaboratorId, CancellationToken ct)
+    {
+        var result = await TransitionShareAccessAsync(
+            bookId,
+            userId,
+            collaboratorId,
+            ShareAccessTransition.Revoke,
+            mayEdit: false,
+            ct
+        );
+
+        return result.Result switch
+        {
+            EmptySuccessResult success => success,
+            NotFoundResult => new NotFoundResult(),
+            ForbiddenResult => new ForbiddenResult(),
+            ConflictResult => new ConflictResult(),
+            _ => throw new InvalidOperationException("Unexpected revoke share access result."),
+        };
+    }
+
+    /// <summary>
+    /// Applies an access-entry transition with a bounded read-modify-write retry loop
+    /// </summary>
+    /// <param name="bookId">the id of the book</param>
+    /// <param name="actorUserId">the id of the user performing the action</param>
+    /// <param name="collaboratorId">the id of the user whose entry is being changed</param>
+    /// <param name="transition">the transition to apply</param>
+    /// <param name="mayEdit">whether the entry grants edit access when approving</param>
+    /// <param name="ct">token to stop the async operation</param>
+    /// <returns>the transition outcome</returns>
+    private async Task<
+        DatabaseResultVariant<
+            SuccessResult<RecipeBookUserPermissionsDao>,
+            EmptySuccessResult,
+            NotFoundResult,
+            ForbiddenResult,
+            ConflictResult
+        >
+    > TransitionShareAccessAsync(
+        long bookId,
+        long actorUserId,
+        long collaboratorId,
+        ShareAccessTransition transition,
+        bool mayEdit,
+        CancellationToken ct
+    )
+    {
+        for (int attempt = 0; attempt < ShareAccessRetryAttempts; attempt++)
+        {
+            await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
+
+            BookWithMaterializedPermissions? bookQuery =
+                await dbContext.GetBookWithUserPermissionsAsync(bookId, actorUserId, ct);
+
+            if (bookQuery is null || !bookQuery.PermissionFlags.MayViewBook)
+            {
+                return new NotFoundResult();
+            }
+
+            if (!bookQuery.PermissionFlags.MayManageAccess)
+            {
+                return new ForbiddenResult();
+            }
+
+            if (bookQuery.Book.OwnerFk == collaboratorId)
+            {
+                return new NotFoundResult();
+            }
+
+            AdditionalBookUserAccessDbObject? entry = await dbContext
+                .RecipeBookAccessEntries.ScopeToBook(bookId)
+                .WithUserId(collaboratorId)
+                .Include(e => e.User)
+                .FirstOrDefaultAsync(ct);
+
+            if (entry is null)
+            {
+                return new NotFoundResult();
+            }
+
+            long now = clock.NowUtcUnixSeconds();
+            if (transition == ShareAccessTransition.Revoke)
+            {
+                dbContext.Remove(entry);
+            }
+            else
+            {
+                entry.Reviewed = true;
+                switch (transition)
+                {
+                    case ShareAccessTransition.Approve:
+                        entry.MayViewBook = true;
+                        entry.MayEditBook = mayEdit;
+                        break;
+                    case ShareAccessTransition.Deny:
+                        entry.MayViewBook = false;
+                        entry.MayEditBook = false;
+                        break;
+                    default:
+                        throw new InvalidOperationException("Unexpected share access transition.");
+                }
+
+                entry.LastModified = now;
+                entry.ConcurrencyTag = concurrencyTagProvider.NextTag();
+            }
+
+            try
+            {
+                await dbContext.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                continue;
+            }
+
+            if (transition == ShareAccessTransition.Revoke)
+            {
+                return new EmptySuccessResult();
+            }
+
+            return new SuccessResult<RecipeBookUserPermissionsDao>(
+                ToPermissionsDao(
+                    bookId,
+                    entry.Id,
+                    entry.UserFk,
+                    entry.MayViewBook,
+                    entry.MayEditBook,
+                    entry.Reviewed,
+                    entry.Created,
+                    entry.ConcurrencyTag,
+                    entry.User?.DisplayName ?? ""
+                )
+            );
+        }
+
+        return new ConflictResult();
+    }
+
+    /// <summary>
+    /// Converts an access entry into its data access object
+    /// </summary>
+    private static RecipeBookUserPermissionsDao ToPermissionsDao(
+        long bookId,
+        long entryId,
+        long userId,
+        bool mayViewBook,
+        bool mayEditBook,
+        bool reviewed,
+        long created,
+        string concurrencyTag,
+        string displayName
+    ) =>
+        new()
+        {
+            Id = entryId,
+            UserId = userId,
+            BookId = bookId,
+            MayViewBook = mayViewBook,
+            MayEditBook = mayEditBook,
+            Reviewed = reviewed,
+            Created = created,
+            ConcurrencyTag = concurrencyTag,
+            UserDisplayName = displayName,
+        };
 
     /// <summary>
     /// Helper method to mark a book as dirty

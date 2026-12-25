@@ -42,29 +42,26 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
         CancellationToken cancellationToken
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        if (stringIdProvider.AsNonNegativeLong(recipeKey) is not long recipeId)
         {
             return TypedResults.NotFound();
         }
 
-        if (stringIdProvider.AsLong(recipeKey) is not long recipeId || recipeId < 0)
-        {
-            return TypedResults.NotFound();
-        }
-
-        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
-            userId,
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
             Scopes.BooksRead,
             cancellationToken
         );
-        if (access == RequestAccessResult.MissingScope)
+        if (userAccess.Access == RequestAccessResult.MissingScope)
         {
             return TypedResults.Forbid();
         }
-        if (access != RequestAccessResult.Allowed)
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<SuccessResult<RecipeDao>, Database.Results.NotFoundResult> result =
             await recipeService.GetRecipeAsync(recipeId, userId, cancellationToken);
@@ -102,29 +99,26 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
         CancellationToken cancellationToken
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        if (stringIdProvider.AsNonNegativeLong(recipeKey) is not long recipeId)
         {
             return TypedResults.NotFound();
         }
 
-        if (stringIdProvider.AsLong(recipeKey) is not long recipeId || recipeId < 0)
-        {
-            return TypedResults.NotFound();
-        }
-
-        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
-            userId,
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
             Scopes.BooksWrite,
             cancellationToken
         );
-        if (access == RequestAccessResult.MissingScope)
+        if (userAccess.Access == RequestAccessResult.MissingScope)
         {
             return TypedResults.Forbid();
         }
-        if (access != RequestAccessResult.Allowed)
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<
             EmptySuccessResult,
@@ -188,29 +182,26 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
         CancellationToken cancellationToken
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        if (stringIdProvider.AsNonNegativeLong(recipeKey) is not long recipeId)
         {
             return TypedResults.NotFound();
         }
 
-        if (stringIdProvider.AsLong(recipeKey) is not long recipeId || recipeId < 0)
-        {
-            return TypedResults.NotFound();
-        }
-
-        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
-            userId,
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
             Scopes.BooksWrite,
             cancellationToken
         );
-        if (access == RequestAccessResult.MissingScope)
+        if (userAccess.Access == RequestAccessResult.MissingScope)
         {
             return TypedResults.Forbid();
         }
-        if (access != RequestAccessResult.Allowed)
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<
             SuccessResult<RecipeDao>,
@@ -273,29 +264,26 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
         CancellationToken cancellationToken
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
+        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
         {
             return TypedResults.NotFound();
         }
 
-        if (stringIdProvider.AsLong(bookKey) is not long bookId || bookId < 0)
-        {
-            return TypedResults.NotFound();
-        }
-
-        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
-            userId,
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
             Scopes.BooksWrite,
             cancellationToken
         );
-        if (access == RequestAccessResult.MissingScope)
+        if (userAccess.Access == RequestAccessResult.MissingScope)
         {
             return TypedResults.Forbid();
         }
-        if (access != RequestAccessResult.Allowed)
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
+        long userId = userAccess.UserId;
 
         DatabaseResultVariant<
             SuccessResult<RecipeDao>,
@@ -354,30 +342,27 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
         [FromQuery(Name = "page-size")] int pageSize = 50
     )
     {
-        if (stringIdProvider.AsLong(userKey) is not long userId || userId < 0)
-        {
-            return TypedResults.NotFound();
-        }
-
-        RequestAccessResult access = await HttpContext.RequestHasAccessToUserKey(
-            userId,
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
             Scopes.BooksRead,
             cancellationToken
         );
-        if (access == RequestAccessResult.MissingScope)
+        if (userAccess.Access == RequestAccessResult.MissingScope)
         {
             return TypedResults.Forbid();
         }
-        if (access != RequestAccessResult.Allowed)
+        if (userAccess.Access != RequestAccessResult.Allowed)
         {
             return TypedResults.NotFound();
         }
+        long userId = userAccess.UserId;
 
         long? afterId = null;
         if (!string.IsNullOrWhiteSpace(afterIdString))
         {
-            afterId = stringIdProvider.AsLong(afterIdString);
-            if (afterId is null || afterId < 0)
+            afterId = stringIdProvider.AsNonNegativeLong(afterIdString);
+            if (afterId is null)
             {
                 return TypedResults.BadRequest();
             }
@@ -386,8 +371,8 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
         long? beforeId = null;
         if (!string.IsNullOrWhiteSpace(beforeIdString))
         {
-            beforeId = stringIdProvider.AsLong(beforeIdString);
-            if (beforeId is null || beforeId < 0)
+            beforeId = stringIdProvider.AsNonNegativeLong(beforeIdString);
+            if (beforeId is null)
             {
                 return TypedResults.BadRequest();
             }
@@ -396,8 +381,8 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
         long? bookId = null;
         if (!string.IsNullOrWhiteSpace(bookIdString))
         {
-            bookId = stringIdProvider.AsLong(bookIdString);
-            if (bookId is null || bookId < 0)
+            bookId = stringIdProvider.AsNonNegativeLong(bookIdString);
+            if (bookId is null)
             {
                 return TypedResults.BadRequest();
             }

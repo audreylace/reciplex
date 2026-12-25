@@ -2,7 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Server;
 using Reciplex.Server.AccessControl;
 using Reciplex.Server.Mcp.Catalog;
-using Reciplex.Server.Mcp.Gateway;
+using Reciplex.Server.Mcp.Tools;
 
 namespace Tests.Reciplex.Server.Mcp.Catalog;
 
@@ -19,7 +19,11 @@ public sealed class McpToolCatalogTests
 
         string[] gatewayNames = [.. catalog.GatewayTools.Select(tool => tool.ProtocolTool.Name)];
         Assert.Equal(
-            [GetToolTool.ToolName, InvokeToolTool.ToolName, ListToolsTool.ToolName],
+            [
+                GatewayTools.ToolNames.GetTool,
+                GatewayTools.ToolNames.InvokeTool,
+                GatewayTools.ToolNames.ListTools,
+            ],
             gatewayNames
         );
         foreach (string gatewayName in gatewayNames)

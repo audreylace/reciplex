@@ -1,0 +1,301 @@
+using System.ComponentModel;
+using System.Security.Claims;
+using FluentValidation;
+using FluentValidation.Results;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+using Reciplex.Server.AccessControl;
+using Reciplex.Server.AccessControl.Authorization;
+using Reciplex.Server.Database.Results;
+using Reciplex.Server.Database.UsersDomain;
+using Reciplex.Server.Mcp.Accounts;
+using Reciplex.Server.Mcp.Authorization;
+using Reciplex.Server.Mcp.Catalog;
+using Reciplex.Server.Mcp.Errors;
+using Reciplex.Server.Mcp.Models;
+using Reciplex.Server.Mcp.Validation;
+
+namespace Reciplex.Server.Mcp.Tools;
+
+/// <summary>
+/// Tools for managing local accounts for the authenticated identity.
+/// </summary>
+/// <param name="usersService">the user domain service</param>
+/// <param name="accountResolver">resolves the target account</param>
+/// <param name="accountConflictMapper">maps stale account mutations to version conflicts</param>
+/// <param name="accountMapper">maps user domain objects to account summaries</param>
+[McpServerToolType]
+public sealed class AccountsTools(
+    IUsersService usersService,
+    McpAccountResolver accountResolver,
+    AccountConflictMapper accountConflictMapper,
+    McpAccountMapper accountMapper
+)
+{
+    /// <summary>
+    /// Tool names for the account tools.
+    /// </summary>
+    public static class ToolNames
+    {
+        /// <summary>
+        /// The tool name for listing the caller's local accounts.
+        /// </summary>
+        public const string ListMyAccounts = "list_my_accounts";
+
+        /// <summary>
+        /// The tool name for creating a local account.
+        /// </summary>
+        public const string CreateAccount = "create_account";
+
+        /// <summary>
+        /// The tool name for updating a local account.
+        /// </summary>
+        public const string UpdateAccount = "update_account";
+
+        /// <summary>
+        /// The tool name for deleting a local account.
+        /// </summary>
+        public const string DeleteAccount = "delete_account";
+    }
+
+    /// <summary>
+    /// Lists local accounts belonging to the authenticated identity, with versions.
+    /// </summary>
+    /// <param name="context">the current request context</param>
+    /// <param name="user">the authenticated caller</param>
+    /// <param name="ct">the cancellation token</param>
+    /// <returns>the account summaries</returns>
+    [McpServerTool(
+        Name = ToolNames.ListMyAccounts,
+        Title = "List my accounts",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false,
+        UseStructuredContent = true
+    )]
+    [RequireMcpScope(Scopes.UsersRead)]
+    [McpToolCategory(Category = McpToolCategories.Accounts)]
+    [Description(
+        "List local accounts belonging to the authenticated identity, with versions. Accounts are returned oldest first; an empty list means no local account exists yet."
+    )]
+    public async Task<IReadOnlyList<AccountSummary>> ListMyAccountsAsync(
+        RequestContext<CallToolRequestParams> context,
+        ClaimsPrincipal user,
+        CancellationToken ct
+    )
+    {
+        McpArgumentValidator.RejectUnknownArguments(context);
+
+        (string authority, string subject) = user.RequireOpenIdConnectCredentials();
+
+        List<UserDao> users = await usersService.GetUsersBySubjectAsync(authority, subject, ct);
+
+        return [.. users.Select(accountMapper.Map)];
+    }
+
+    /// <summary>
+    /// Creates a new local account for the authenticated identity.
+    /// </summary>
+    /// <param name="context">the current request context</param>
+    /// <param name="user">the authenticated caller</param>
+    /// <param name="displayName">the account display name</param>
+    /// <param name="cancellationToken">the cancellation token</param>
+    /// <returns>the created account summary</returns>
+    [McpServerTool(
+        Name = ToolNames.CreateAccount,
+        Title = "Create account",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = false,
+        OpenWorld = false,
+        UseStructuredContent = true
+    )]
+    [RequireMcpScope(Scopes.UsersRead, Scopes.UsersWrite)]
+    [McpToolCategory(Category = McpToolCategories.Accounts)]
+    [Description("Create a new account for the authenticated identity.")]
+    public async Task<AccountSummary> CreateAccountAsync(
+        RequestContext<CallToolRequestParams> context,
+        ClaimsPrincipal user,
+        [Description("Account display name (1-64 characters).")] string displayName,
+        CancellationToken cancellationToken = default
+    )
+    {
+        McpArgumentValidator.RejectUnknownArguments(context, "displayName");
+
+        (string authority, string subject) = user.RequireOpenIdConnectCredentials();
+        CreateUserArgs args = new()
+        {
+            DisplayName = displayName,
+            Authority = authority,
+            Subject = subject,
+        };
+
+        DatabaseResultVariant<SuccessResult<UserDao>, ValidationFailureResult> result =
+            await usersService.CreateUserAsync(args, cancellationToken);
+
+        return result.Result switch
+        {
+            SuccessResult<UserDao> success => accountMapper.Map(success.Value),
+            ValidationFailureResult failure => throw McpArgumentValidator.ToValidationException(
+                failure
+            ),
+            _ => throw new InvalidOperationException("Unexpected create account result."),
+        };
+    }
+
+    /// <summary>
+    /// Updates a local account's display name under its observed version.
+    /// </summary>
+    /// <param name="context">the current request context</param>
+    /// <param name="user">the authenticated caller</param>
+    /// <param name="version">the observed account version</param>
+    /// <param name="displayName">the new display name</param>
+    /// <param name="account">the optional explicit account key</param>
+    /// <param name="cancellationToken">the cancellation token</param>
+    /// <returns>the updated account summary</returns>
+    [McpServerTool(
+        Name = ToolNames.UpdateAccount,
+        Title = "Update account",
+        ReadOnly = false,
+        Destructive = false,
+        Idempotent = false,
+        OpenWorld = false,
+        UseStructuredContent = true
+    )]
+    [RequireMcpScope(Scopes.UsersRead, Scopes.UsersWrite)]
+    [McpToolCategory(Category = McpToolCategories.Accounts)]
+    [Description("Update a local account's display name under its observed version.")]
+    public async Task<AccountSummary> UpdateAccountAsync(
+        RequestContext<CallToolRequestParams> context,
+        ClaimsPrincipal user,
+        [Description("Observed account version.")] string version,
+        [Description("New account display name (1-64 characters).")] string displayName,
+        [Description("Optional account key; inferred when the caller has one account.")]
+            string? account = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        McpArgumentValidator.RejectUnknownArguments(context, "version", "displayName", "account");
+        UpdateUserArgs args = new() { DisplayName = displayName };
+        ValidationResult displayNameValidation = await new UpdateUserArgsValidator().ValidateAsync(
+            args,
+            cancellationToken
+        );
+        McpArgumentValidator.ThrowIfInvalid(displayNameValidation);
+        McpArgumentValidator.ThrowIfInvalid(
+            await new VersionValidator().ValidateAsync(version, cancellationToken)
+        );
+        McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
+            user,
+            account,
+            cancellationToken
+        );
+
+        DatabaseResultVariant<
+            SuccessResult<UserDao>,
+            ValidationFailureResult,
+            UserNotFoundResult,
+            ConflictResult
+        > result = await usersService.UpdateUserAsync(
+            resolvedAccount.UserId,
+            version,
+            args,
+            cancellationToken
+        );
+
+        return result.Result switch
+        {
+            SuccessResult<UserDao> success => accountMapper.Map(success.Value),
+            ValidationFailureResult failure => throw McpArgumentValidator.ToValidationException(
+                failure
+            ),
+            UserNotFoundResult => throw McpToolException.NotFound("Account was not found."),
+            ConflictResult conflict => throw await accountConflictMapper.MapAsync(
+                resolvedAccount,
+                conflict,
+                cancellationToken
+            ),
+            _ => throw new InvalidOperationException("Unexpected update account result."),
+        };
+    }
+
+    /// <summary>
+    /// Queues a local account and its owned content for deletion.
+    /// </summary>
+    /// <param name="context">the current request context</param>
+    /// <param name="user">the authenticated caller</param>
+    /// <param name="version">the observed account version</param>
+    /// <param name="displayName">the current account display name</param>
+    /// <param name="account">the optional explicit account key</param>
+    /// <param name="cancellationToken">the cancellation token</param>
+    [McpServerTool(
+        Name = ToolNames.DeleteAccount,
+        Title = "Delete account",
+        ReadOnly = false,
+        Destructive = true,
+        Idempotent = false,
+        OpenWorld = false
+    )]
+    [RequireMcpScope(Scopes.UsersRead, Scopes.UsersWrite)]
+    [McpToolCategory(Category = McpToolCategories.Accounts)]
+    [Description(
+        "Queue a local account and its owned content for deletion; requires the account display name and observed version."
+    )]
+    public async Task DeleteAccountAsync(
+        RequestContext<CallToolRequestParams> context,
+        ClaimsPrincipal user,
+        [Description("Observed account version.")] string version,
+        [Description("Current account display name to confirm deletion.")] string displayName,
+        [Description("Optional account key; inferred when the caller has one account.")]
+            string? account = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        McpArgumentValidator.RejectUnknownArguments(context, "version", "displayName", "account");
+        McpArgumentValidator.ThrowIfInvalid(
+            await new VersionValidator().ValidateAsync(version, cancellationToken)
+        );
+        UpdateUserArgs displayNameArgs = new() { DisplayName = displayName };
+        McpArgumentValidator.ThrowIfInvalid(
+            await new UpdateUserArgsValidator().ValidateAsync(displayNameArgs, cancellationToken)
+        );
+        McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
+            user,
+            account,
+            cancellationToken
+        );
+        InlineValidator<string> displayNameMatchValidator = [];
+        displayNameMatchValidator
+            .RuleFor(value => value)
+            .Equal(resolvedAccount.DisplayName)
+            .WithMessage("Account display name does not match the resolved account.")
+            .OverridePropertyName("displayName");
+        McpArgumentValidator.ThrowIfInvalid(
+            await displayNameMatchValidator.ValidateAsync(displayName, cancellationToken)
+        );
+
+        DatabaseResultVariant<EmptySuccessResult, ConflictResult, UserNotFoundResult> result =
+            await usersService.QueueUserDeleteAsync(
+                resolvedAccount.UserId,
+                version,
+                cancellationToken
+            );
+
+        switch (result.Result)
+        {
+            case EmptySuccessResult:
+                return;
+            case UserNotFoundResult:
+                throw McpToolException.NotFound("Account was not found.");
+            case ConflictResult conflict:
+                throw await accountConflictMapper.MapAsync(
+                    resolvedAccount,
+                    conflict,
+                    cancellationToken
+                );
+            default:
+                throw new InvalidOperationException("Unexpected delete account result.");
+        }
+    }
+}

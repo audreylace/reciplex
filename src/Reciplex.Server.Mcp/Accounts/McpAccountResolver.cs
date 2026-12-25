@@ -33,7 +33,7 @@ public sealed class McpAccountResolver(
         (string authority, string subject) = user.RequireOpenIdConnectCredentials();
         if (account is not null)
         {
-            if (stringIdProvider.AsLong(account) is not long accountId || accountId < 0)
+            if (stringIdProvider.AsNonNegativeLong(account) is not long accountId)
             {
                 throw McpToolException.NotFound("Account was not found.");
             }

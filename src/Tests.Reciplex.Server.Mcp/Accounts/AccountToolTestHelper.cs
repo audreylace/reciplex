@@ -6,7 +6,7 @@ using Reciplex.Server.AccessControl;
 using Reciplex.Server.Database.Results;
 using Reciplex.Server.Database.UsersDomain;
 using Reciplex.Server.Mcp;
-using Reciplex.Server.Mcp.Gateway;
+using Reciplex.Server.Mcp.Tools;
 
 namespace Tests.Reciplex.Server.Mcp.Accounts;
 
@@ -21,7 +21,7 @@ internal static class AccountToolTestHelper
     ) =>
         CallGatewayAsync(
             client,
-            InvokeToolTool.ToolName,
+            GatewayTools.ToolNames.InvokeTool,
             new Dictionary<string, object?> { ["name"] = toolName, ["arguments"] = arguments }
         );
 
