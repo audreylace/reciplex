@@ -326,7 +326,7 @@ public sealed class GatewayTools(
     [Description(
         "List all workflow tools permitted for the current caller without searching; returns compact summaries with pagination and no schemas."
     )]
-    public async Task<ToolListPage> ListToolsAsync(
+    public async Task<Page<ToolSummary>> ListToolsAsync(
         RequestContext<CallToolRequestParams> context,
         [Description("Optional category filter.")] string? category = null,
         [Description("Page size from 1 to 50; defaults to 25.")] int? limit = DefaultLimit,
@@ -388,6 +388,6 @@ public sealed class GatewayTools(
         ];
 
         string? nextCursor = startIndex + items.Count < visible.Count ? items[^1].Name : null;
-        return new ToolListPage { Items = items, NextCursor = nextCursor };
+        return new Page<ToolSummary> { Items = items, NextCursor = nextCursor };
     }
 }
