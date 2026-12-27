@@ -162,7 +162,7 @@ function handleCommand(
   }
 
   return {
-    value: commandTokens.tokens.map((t) => t.image).join(),
+    value: commandTokens.tokens.map((t) => t.image).join(""),
     type: "text",
   };
 }
