@@ -8,7 +8,7 @@ namespace Reciplex.Server.Mcp.Search;
 /// <summary>
 /// Loads workflow tool metadata into an in-memory SQLite FTS5 index and searches it.
 /// </summary>
-public sealed class McpToolSearchIndex : IAsyncDisposable
+public sealed partial class McpToolSearchIndex : IAsyncDisposable
 {
     /// <summary>
     /// The FTS5 schema for the workflow tool metadata.
@@ -228,7 +228,7 @@ public sealed class McpToolSearchIndex : IAsyncDisposable
     /// <returns>the FTS5 match expression, or an empty string when there are no tokens</returns>
     private static string BuildMatchExpression(string query)
     {
-        MatchCollection tokens = Regex.Matches(query, @"[\p{L}\p{N}]+");
+        MatchCollection tokens = QueryMatchRegex.Matches(query);
         if (tokens.Count == 0)
         {
             return string.Empty;
@@ -245,8 +245,9 @@ public sealed class McpToolSearchIndex : IAsyncDisposable
     private static string NormalizeNameQuery(string query) =>
         string.Join(
             ' ',
-            Regex
-                .Matches(query, @"[\p{L}\p{N}]+")
-                .Select(static token => token.Value.ToLowerInvariant())
+            QueryMatchRegex.Matches(query).Select(static token => token.Value.ToLowerInvariant())
         );
+
+    [GeneratedRegex(@"[\p{L}\p{N}]+")]
+    private static partial Regex QueryMatchRegex { get; }
 }
