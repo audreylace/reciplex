@@ -1,8 +1,11 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Security.Claims;
 using FluentValidation;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using NodaTime;
+using NodaTime.Text;
 using Reciplex.Server.Abstractions.StringIdProvider;
 using Reciplex.Server.AccessControl;
 using Reciplex.Server.Database;
@@ -11,7 +14,6 @@ using Reciplex.Server.Database.Results;
 using Reciplex.Server.Mcp.Authorization;
 using Reciplex.Server.Mcp.Catalog;
 using Reciplex.Server.Mcp.Errors;
-using Reciplex.Server.Mcp.Mappers;
 using Reciplex.Server.Mcp.Models;
 using Reciplex.Server.Mcp.Validation;
 
@@ -22,15 +24,15 @@ namespace Reciplex.Server.Mcp.Tools;
 /// </summary>
 /// <param name="recipeBooksService">the recipe books domain service</param>
 /// <param name="stringIdProvider">maps ids to opaque keys</param>
+/// <param name="publicUrlBuilder">builds public share URLs</param>
 /// <param name="accountResolver">resolves the target account</param>
-/// <param name="bookMapper">maps books to MCP result shapes</param>
 /// <param name="conflictMapper">maps stale mutations to version-conflict tool errors</param>
 [McpServerToolType]
 public sealed class BooksTools(
     IRecipeBooksService recipeBooksService,
     IStringIdProvider stringIdProvider,
+    McpPublicUrlBuilder publicUrlBuilder,
     McpAccountResolver accountResolver,
-    McpBookMapper bookMapper,
     BookConflictMapper conflictMapper
 )
 {
@@ -177,7 +179,7 @@ public sealed class BooksTools(
                 [
                     .. success
                         .Value.Take(effectiveLimit)
-                        .Select(book => bookMapper.Map(book, resolvedAccount.UserId)),
+                        .Select(book => MapBook(book, resolvedAccount.UserId)),
                 ];
                 return new Page<Book>
                 {
@@ -248,10 +250,7 @@ public sealed class BooksTools(
 
         return result.Result switch
         {
-            SuccessResult<RecipeBookDao> success => bookMapper.Map(
-                success.Value,
-                resolvedAccount.UserId
-            ),
+            SuccessResult<RecipeBookDao> success => MapBook(success.Value, resolvedAccount.UserId),
             NotFoundResult => throw McpToolException.NotFound("Book was not found."),
             _ => throw new InvalidOperationException("Unexpected get book result."),
         };
@@ -306,10 +305,7 @@ public sealed class BooksTools(
 
         return result.Result switch
         {
-            SuccessResult<RecipeBookDao> success => bookMapper.Map(
-                success.Value,
-                resolvedAccount.UserId
-            ),
+            SuccessResult<RecipeBookDao> success => MapBook(success.Value, resolvedAccount.UserId),
             ValidationFailureResult failure => throw McpArgumentValidator.ToValidationException(
                 failure
             ),
@@ -449,10 +445,7 @@ public sealed class BooksTools(
 
         return updateResult.Result switch
         {
-            SuccessResult<RecipeBookDao> success => bookMapper.Map(
-                success.Value,
-                resolvedAccount.UserId
-            ),
+            SuccessResult<RecipeBookDao> success => MapBook(success.Value, resolvedAccount.UserId),
             NotFoundResult => throw McpToolException.NotFound("Book was not found."),
             ForbiddenResult => throw McpToolException.Forbidden(
                 "You do not have permission to update this book."
@@ -616,10 +609,7 @@ public sealed class BooksTools(
 
         return updateResult.Result switch
         {
-            SuccessResult<RecipeBookDao> success => bookMapper.Map(
-                success.Value,
-                resolvedAccount.UserId
-            ),
+            SuccessResult<RecipeBookDao> success => MapBook(success.Value, resolvedAccount.UserId),
             NotFoundResult => throw McpToolException.NotFound("Book was not found."),
             ForbiddenResult => throw McpToolException.Forbidden(
                 "You do not have permission to manage sharing for this book."
@@ -704,10 +694,7 @@ public sealed class BooksTools(
 
         return updateResult.Result switch
         {
-            SuccessResult<RecipeBookDao> success => bookMapper.Map(
-                success.Value,
-                resolvedAccount.UserId
-            ),
+            SuccessResult<RecipeBookDao> success => MapBook(success.Value, resolvedAccount.UserId),
             NotFoundResult => throw McpToolException.NotFound("Book was not found."),
             ForbiddenResult => throw McpToolException.Forbidden(
                 "You do not have permission to manage sharing for this book."
@@ -725,4 +712,49 @@ public sealed class BooksTools(
             _ => throw new InvalidOperationException("Unexpected disable book share link result."),
         };
     }
+
+    /// <summary>
+    /// Maps a recipe book for the resolved account.
+    /// </summary>
+    /// <param name="book">the book domain object</param>
+    /// <param name="accountUserId">the resolved account's user id</param>
+    /// <returns>the MCP book result</returns>
+    private Book MapBook(RecipeBookDao book, long accountUserId)
+    {
+        string bookKey = stringIdProvider.AsString(book.Id);
+        bool sharingEnabled = !string.IsNullOrWhiteSpace(book.ShareKey);
+        return new Book
+        {
+            BookKey = bookKey,
+            Name = book.Name,
+            ShortDescription = book.ShortDescription,
+            Owned = book.OwningUserId == accountUserId,
+            Permissions = new BookPermissions
+            {
+                MayEdit = book.MayEditBook,
+                MayDelete = book.MayDeleteBook,
+                MayShare = book.MayShareBook,
+                MayManageAccess = book.MayManageAccess,
+            },
+            Sharing = new BookSharing
+            {
+                Enabled = sharingEnabled,
+                ShareUrl =
+                    sharingEnabled && book.MayShareBook
+                        ? publicUrlBuilder.BuildBookInvitationUrl(bookKey, book.ShareKey)
+                        : null,
+            },
+            Version = book.ConcurrencyTag,
+            Created = FormatInstant(book.Created),
+            LastModified = FormatInstant(book.LastModified),
+        };
+    }
+
+    /// <summary>
+    /// Formats a timestamp as an ISO 8601 UTC string.
+    /// </summary>
+    /// <param name="instant">the instant to format</param>
+    /// <returns>the formatted timestamp</returns>
+    private static string FormatInstant(Instant instant) =>
+        instant.ToString(InstantPattern.General.PatternText, CultureInfo.InvariantCulture);
 }

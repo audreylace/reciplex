@@ -10,7 +10,6 @@ using ModelContextProtocol.Server;
 using Reciplex.Server.Mcp.Authorization;
 using Reciplex.Server.Mcp.Catalog;
 using Reciplex.Server.Mcp.Errors;
-using Reciplex.Server.Mcp.Mappers;
 using Reciplex.Server.Mcp.Search;
 using Reciplex.Server.Mcp.Tools;
 
@@ -42,14 +41,9 @@ public static class ServiceCollectionExtensions
         services.AddHostedService<McpToolSearchIndexInitializer>();
         services.AddSingleton<McpAccountResolver>();
         services.AddSingleton<AccountConflictMapper>();
-        services.AddSingleton<McpAccountMapper>();
         services.AddSingleton<McpPublicUrlBuilder>();
-        services.AddSingleton<McpBookMapper>();
         services.AddSingleton<BookConflictMapper>();
-        services.AddSingleton<McpRecipeMapper>();
-        services.AddSingleton<McpSearchMapper>();
         services.AddSingleton<RecipeConflictMapper>();
-        services.AddSingleton<McpSharingMapper>();
         services.AddScoped<McpToolResultMapper>();
 
         JsonSerializerOptions mcpToolSerializerOptions = new(McpJsonUtilities.DefaultOptions)

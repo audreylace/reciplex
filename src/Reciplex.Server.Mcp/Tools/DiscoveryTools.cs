@@ -4,12 +4,13 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Reciplex.Server.Abstractions.StringIdProvider;
 using Reciplex.Server.AccessControl;
+using Reciplex.Server.Database.RecipeBooksDomain;
+using Reciplex.Server.Database.RecipesDomain;
 using Reciplex.Server.Database.Results;
 using Reciplex.Server.Database.SearchIndexDomain;
 using Reciplex.Server.Mcp.Authorization;
 using Reciplex.Server.Mcp.Catalog;
 using Reciplex.Server.Mcp.Errors;
-using Reciplex.Server.Mcp.Mappers;
 using Reciplex.Server.Mcp.Models;
 using Reciplex.Server.Mcp.Validation;
 using Reciplex.Server.SearchExporter;
@@ -22,13 +23,11 @@ namespace Reciplex.Server.Mcp.Tools;
 /// <param name="searchIndexFacade">the search domain facade</param>
 /// <param name="stringIdProvider">maps ids to opaque keys</param>
 /// <param name="accountResolver">resolves the target account</param>
-/// <param name="searchMapper">maps search results to unified MCP items</param>
 [McpServerToolType]
 public sealed class DiscoveryTools(
     ISearchIndexFacade searchIndexFacade,
     IStringIdProvider stringIdProvider,
-    McpAccountResolver accountResolver,
-    McpSearchMapper searchMapper
+    McpAccountResolver accountResolver
 )
 {
     /// <summary>
@@ -195,7 +194,7 @@ public sealed class DiscoveryTools(
     private SearchResultPage MapPage(SearchResultDao searchResult, int limit, int offset)
     {
         bool hasMore = searchResult.Hits.Count > limit;
-        IReadOnlyList<SearchResultItem> items = searchMapper.Map(searchResult, limit);
+        IReadOnlyList<SearchResultItem> items = MapSearchResult(searchResult, limit);
         int nextOffset = offset + limit;
         return new SearchResultPage
         {
@@ -203,5 +202,73 @@ public sealed class DiscoveryTools(
             NextOffset =
                 hasMore && nextOffset <= SearchIndexAsyncArgs.MaxOffset ? nextOffset : null,
         };
+    }
+
+    /// <summary>
+    /// Maps ordered search hits to unified result items.
+    /// </summary>
+    /// <param name="result">the search domain result</param>
+    /// <param name="maxItems">the maximum number of hits to map</param>
+    /// <returns>the mapped items in relevance order</returns>
+    private List<SearchResultItem> MapSearchResult(SearchResultDao result, int maxItems)
+    {
+        Dictionary<long, RecipeListEntryDao> recipes = [];
+        foreach (RecipeListEntryDao recipe in result.Recipes)
+        {
+            recipes[recipe.Id] = recipe;
+        }
+
+        Dictionary<long, RecipeBookConciseDao> books = [];
+        foreach (RecipeBookConciseDao book in result.RecipeBooks)
+        {
+            books[book.Id] = book;
+        }
+
+        List<SearchResultItem> items = [];
+        foreach (SearchIdPointer hit in result.Hits.Take(maxItems))
+        {
+            switch (hit.Kind)
+            {
+                case RecipeBookSearchIndexDocumentKind.Recipe:
+                    if (!recipes.TryGetValue(hit.Id, out RecipeListEntryDao? recipe))
+                    {
+                        throw new InvalidOperationException(
+                            "Search result recipe lookup is missing."
+                        );
+                    }
+
+                    items.Add(
+                        new RecipeSearchResultItem
+                        {
+                            RecipeKey = stringIdProvider.AsString(recipe.Id),
+                            BookKey = stringIdProvider.AsString(recipe.BookId),
+                            Name = recipe.Name,
+                            ShortDescription = recipe.ShortDescription,
+                        }
+                    );
+                    break;
+                case RecipeBookSearchIndexDocumentKind.RecipeBook:
+                    if (!books.TryGetValue(hit.Id, out RecipeBookConciseDao? book))
+                    {
+                        throw new InvalidOperationException(
+                            "Search result book lookup is missing."
+                        );
+                    }
+
+                    items.Add(
+                        new BookSearchResultItem
+                        {
+                            BookKey = stringIdProvider.AsString(book.Id),
+                            Name = book.Name,
+                            ShortDescription = book.ShortDescription,
+                        }
+                    );
+                    break;
+                default:
+                    throw new InvalidOperationException("Unexpected search result kind.");
+            }
+        }
+
+        return items;
     }
 }

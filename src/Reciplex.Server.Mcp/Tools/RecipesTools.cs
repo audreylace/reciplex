@@ -1,8 +1,11 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Security.Claims;
 using FluentValidation.Results;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using NodaTime;
+using NodaTime.Text;
 using Reciplex.Server.Abstractions.StringIdProvider;
 using Reciplex.Server.AccessControl;
 using Reciplex.Server.Database;
@@ -11,7 +14,6 @@ using Reciplex.Server.Database.Results;
 using Reciplex.Server.Mcp.Authorization;
 using Reciplex.Server.Mcp.Catalog;
 using Reciplex.Server.Mcp.Errors;
-using Reciplex.Server.Mcp.Mappers;
 using Reciplex.Server.Mcp.Models;
 using Reciplex.Server.Mcp.Validation;
 
@@ -23,14 +25,12 @@ namespace Reciplex.Server.Mcp.Tools;
 /// <param name="recipesService">the recipes domain service</param>
 /// <param name="stringIdProvider">maps ids to opaque keys</param>
 /// <param name="accountResolver">resolves the target account</param>
-/// <param name="recipeMapper">maps recipes to MCP result shapes</param>
 /// <param name="conflictMapper">maps stale mutations to version-conflict tool errors</param>
 [McpServerToolType]
 public sealed class RecipesTools(
     IRecipesService recipesService,
     IStringIdProvider stringIdProvider,
     McpAccountResolver accountResolver,
-    McpRecipeMapper recipeMapper,
     RecipeConflictMapper conflictMapper
 )
 {
@@ -188,7 +188,7 @@ public sealed class RecipesTools(
                 [
                     .. success
                         .Value.Take(effectiveLimit)
-                        .Select(recipe => recipeMapper.MapSummary(recipe)),
+                        .Select(recipe => MapRecipeSummary(recipe)),
                 ];
                 return new Page<RecipeSummary>
                 {
@@ -256,7 +256,7 @@ public sealed class RecipesTools(
 
         return result.Result switch
         {
-            SuccessResult<RecipeDao> success => recipeMapper.Map(success.Value),
+            SuccessResult<RecipeDao> success => MapRecipe(success.Value),
             NotFoundResult => throw McpToolException.NotFound("Recipe was not found."),
             _ => throw new InvalidOperationException("Unexpected get recipe result."),
         };
@@ -350,7 +350,7 @@ public sealed class RecipesTools(
 
         return result.Result switch
         {
-            SuccessResult<RecipeDao> success => recipeMapper.Map(success.Value),
+            SuccessResult<RecipeDao> success => MapRecipe(success.Value),
             ForbiddenResult => throw McpToolException.Forbidden(
                 "You do not have permission to create recipes in this book."
             ),
@@ -508,7 +508,7 @@ public sealed class RecipesTools(
 
         return updateResult.Result switch
         {
-            SuccessResult<RecipeDao> success => recipeMapper.Map(success.Value),
+            SuccessResult<RecipeDao> success => MapRecipe(success.Value),
             NotFoundResult => throw McpToolException.NotFound("Recipe was not found."),
             ForbiddenResult => throw McpToolException.Forbidden(
                 "You do not have permission to update this recipe."
@@ -607,4 +607,46 @@ public sealed class RecipesTools(
                 throw new InvalidOperationException("Unexpected delete recipe result.");
         }
     }
+
+    /// <summary>
+    /// Maps a recipe for the resolved account.
+    /// </summary>
+    /// <param name="recipe">the recipe domain object</param>
+    /// <returns>the MCP recipe result</returns>
+    private RecipeView MapRecipe(RecipeDao recipe) =>
+        new()
+        {
+            RecipeKey = stringIdProvider.AsString(recipe.Id),
+            BookKey = stringIdProvider.AsString(recipe.BookId),
+            Name = recipe.Name,
+            ShortDescription = recipe.ShortDescription,
+            Details = recipe.Details,
+            Permissions = new RecipePermissions { MayView = true, MayEdit = recipe.MayEdit },
+            Version = recipe.ConcurrencyTag,
+            Created = FormatInstant(recipe.Created),
+            LastModified = FormatInstant(recipe.LastModified),
+        };
+
+    /// <summary>
+    /// Maps a recipe list entry for the resolved account.
+    /// </summary>
+    /// <param name="recipe">the recipe list entry</param>
+    /// <returns>the MCP recipe summary</returns>
+    private RecipeSummary MapRecipeSummary(RecipeListEntryDao recipe) =>
+        new()
+        {
+            RecipeKey = stringIdProvider.AsString(recipe.Id),
+            Name = recipe.Name,
+            ShortDescription = recipe.ShortDescription,
+            BookKey = stringIdProvider.AsString(recipe.BookId),
+            Version = recipe.ConcurrencyTag,
+        };
+
+    /// <summary>
+    /// Formats a timestamp as an ISO 8601 UTC string.
+    /// </summary>
+    /// <param name="instant">the instant to format</param>
+    /// <returns>the formatted timestamp</returns>
+    private static string FormatInstant(Instant instant) =>
+        instant.ToString(InstantPattern.General.PatternText, CultureInfo.InvariantCulture);
 }

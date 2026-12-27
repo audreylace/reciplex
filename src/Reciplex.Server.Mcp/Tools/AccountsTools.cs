@@ -4,6 +4,7 @@ using FluentValidation;
 using FluentValidation.Results;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using Reciplex.Server.Abstractions.StringIdProvider;
 using Reciplex.Server.AccessControl;
 using Reciplex.Server.AccessControl.Authorization;
 using Reciplex.Server.Database.Results;
@@ -11,7 +12,6 @@ using Reciplex.Server.Database.UsersDomain;
 using Reciplex.Server.Mcp.Authorization;
 using Reciplex.Server.Mcp.Catalog;
 using Reciplex.Server.Mcp.Errors;
-using Reciplex.Server.Mcp.Mappers;
 using Reciplex.Server.Mcp.Models;
 using Reciplex.Server.Mcp.Validation;
 
@@ -23,13 +23,13 @@ namespace Reciplex.Server.Mcp.Tools;
 /// <param name="usersService">the user domain service</param>
 /// <param name="accountResolver">resolves the target account</param>
 /// <param name="accountConflictMapper">maps stale account mutations to version conflicts</param>
-/// <param name="accountMapper">maps user domain objects to account summaries</param>
+/// <param name="stringIdProvider">maps user ids to opaque account keys</param>
 [McpServerToolType]
 public sealed class AccountsTools(
     IUsersService usersService,
     McpAccountResolver accountResolver,
     AccountConflictMapper accountConflictMapper,
-    McpAccountMapper accountMapper
+    IStringIdProvider stringIdProvider
 )
 {
     /// <summary>
@@ -91,7 +91,7 @@ public sealed class AccountsTools(
 
         List<UserDao> users = await usersService.GetUsersBySubjectAsync(authority, subject, ct);
 
-        return [.. users.Select(accountMapper.Map)];
+        return [.. users.Select(MapAccount)];
     }
 
     /// <summary>
@@ -136,7 +136,7 @@ public sealed class AccountsTools(
 
         return result.Result switch
         {
-            SuccessResult<UserDao> success => accountMapper.Map(success.Value),
+            SuccessResult<UserDao> success => MapAccount(success.Value),
             ValidationFailureResult failure => throw McpArgumentValidator.ToValidationException(
                 failure
             ),
@@ -204,7 +204,7 @@ public sealed class AccountsTools(
 
         return result.Result switch
         {
-            SuccessResult<UserDao> success => accountMapper.Map(success.Value),
+            SuccessResult<UserDao> success => MapAccount(success.Value),
             ValidationFailureResult failure => throw McpArgumentValidator.ToValidationException(
                 failure
             ),
@@ -294,4 +294,17 @@ public sealed class AccountsTools(
                 throw new InvalidOperationException("Unexpected delete account result.");
         }
     }
+
+    /// <summary>
+    /// Maps a user to its MCP account summary.
+    /// </summary>
+    /// <param name="user">the user domain object</param>
+    /// <returns>the MCP account summary</returns>
+    private AccountSummary MapAccount(UserDao user) =>
+        new()
+        {
+            AccountKey = stringIdProvider.AsString(user.Id),
+            DisplayName = user.DisplayName,
+            Version = user.ConcurrencyTag,
+        };
 }

@@ -9,7 +9,6 @@ using Reciplex.Server.Database.Results;
 using Reciplex.Server.Mcp.Authorization;
 using Reciplex.Server.Mcp.Catalog;
 using Reciplex.Server.Mcp.Errors;
-using Reciplex.Server.Mcp.Mappers;
 using Reciplex.Server.Mcp.Models;
 using Reciplex.Server.Mcp.Validation;
 
@@ -21,13 +20,11 @@ namespace Reciplex.Server.Mcp.Tools;
 /// <param name="recipeBooksService">the recipe books domain service</param>
 /// <param name="stringIdProvider">maps ids to opaque keys</param>
 /// <param name="accountResolver">resolves the target account</param>
-/// <param name="sharingMapper">maps sharing domain data to MCP result shapes</param>
 [McpServerToolType]
 public sealed class SharingTools(
     IRecipeBooksService recipeBooksService,
     IStringIdProvider stringIdProvider,
-    McpAccountResolver accountResolver,
-    McpSharingMapper sharingMapper
+    McpAccountResolver accountResolver
 )
 {
     /// <summary>
@@ -138,9 +135,7 @@ public sealed class SharingTools(
 
         return result.Result switch
         {
-            SuccessResult<RecipeBookAccessRequestStatus> success => sharingMapper.MapAccessStatus(
-                success.Value
-            ),
+            SuccessResult<RecipeBookAccessRequestStatus> success => MapAccessStatus(success.Value),
             NotFoundResult => throw McpToolException.NotFound("Book access was not found."),
             ValidationFailureResult failure => throw McpArgumentValidator.ToValidationException(
                 failure
@@ -218,7 +213,7 @@ public sealed class SharingTools(
         switch (result.Result)
         {
             case SuccessResult<RecipeBookAccessRequestStatus> success:
-                return sharingMapper.MapAccessStatus(success.Value);
+                return MapAccessStatus(success.Value);
             case NotFoundResult:
                 throw McpToolException.NotFound("Book or share link was not found.");
             case ValidationFailureResult failure:
@@ -385,12 +380,12 @@ public sealed class SharingTools(
                 List<AccessEntry> accessEntries = [];
                 foreach (RecipeBookUserPermissionsDao entry in success.Value)
                 {
-                    if (status is not null && McpSharingMapper.MapEntryStatus(entry) != status)
+                    if (status is not null && MapEntryStatus(entry) != status)
                     {
                         continue;
                     }
 
-                    accessEntries.Add(sharingMapper.MapAccessEntry(entry));
+                    accessEntries.Add(MapAccessEntry(entry));
                 }
 
                 return accessEntries;
@@ -491,7 +486,7 @@ public sealed class SharingTools(
         switch (result.Result)
         {
             case SuccessResult<RecipeBookUserPermissionsDao> success:
-                return sharingMapper.MapAccessEntry(success.Value);
+                return MapAccessEntry(success.Value);
             case NotFoundResult:
                 throw McpToolException.NotFound("Access entry was not found.");
             case ForbiddenResult:
@@ -584,7 +579,7 @@ public sealed class SharingTools(
         switch (result.Result)
         {
             case SuccessResult<RecipeBookUserPermissionsDao> success:
-                return sharingMapper.MapAccessEntry(success.Value);
+                return MapAccessEntry(success.Value);
             case NotFoundResult:
                 throw McpToolException.NotFound("Access entry was not found.");
             case ForbiddenResult:
@@ -709,4 +704,50 @@ public sealed class SharingTools(
                     ? "bookKey"
                     : field
         );
+
+    /// <summary>
+    /// Maps a book access request status to the MCP status view.
+    /// </summary>
+    /// <param name="status">the domain status</param>
+    /// <returns>the MCP status view</returns>
+    private AccessStatusView MapAccessStatus(RecipeBookAccessRequestStatus status)
+    {
+        bool isApproved = status.Status == RequestAccessToRecipeBookStatus.Approved;
+        return new AccessStatusView
+        {
+            BookKey = stringIdProvider.AsString(status.BookId),
+            Name = status.Name,
+            ShortDescription = status.ShortDescription,
+            Status = status.Status switch
+            {
+                RequestAccessToRecipeBookStatus.NoRequestInProgress => "no_request",
+                RequestAccessToRecipeBookStatus.Pending => "pending",
+                RequestAccessToRecipeBookStatus.Approved => "approved",
+                _ => throw new InvalidOperationException("Unexpected access request status."),
+            },
+            MayEdit = isApproved ? status.MayEditBook : null,
+        };
+    }
+
+    /// <summary>
+    /// Maps a book access entry to the MCP entry shape.
+    /// </summary>
+    /// <param name="entry">the access entry</param>
+    /// <returns>the MCP access entry</returns>
+    private AccessEntry MapAccessEntry(RecipeBookUserPermissionsDao entry) =>
+        new()
+        {
+            CollaboratorKey = stringIdProvider.AsString(entry.UserId),
+            DisplayName = entry.UserDisplayName,
+            Status = MapEntryStatus(entry),
+            MayEdit = entry.Reviewed && entry.MayViewBook && entry.MayEditBook,
+        };
+
+    /// <summary>
+    /// Derives the access entry status from its review and view permissions.
+    /// </summary>
+    /// <param name="entry">the access entry</param>
+    /// <returns>pending, approved, or denied</returns>
+    private static string MapEntryStatus(RecipeBookUserPermissionsDao entry) =>
+        entry.Reviewed ? (entry.MayViewBook ? "approved" : "denied") : "pending";
 }
