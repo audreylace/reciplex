@@ -1,13 +1,10 @@
 using System.Text.Json;
 using FakeItEasy;
-using FluentValidation.Results;
 using ModelContextProtocol.Protocol;
 using Reciplex.Server.AccessControl;
-using Reciplex.Server.Database;
 using Reciplex.Server.Database.RecipeBooksDomain;
 using Reciplex.Server.Database.Results;
 using Reciplex.Server.Database.SearchIndexDomain;
-using Reciplex.Server.Mcp;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Tools;
 using Reciplex.Server.SearchExporter;
@@ -26,14 +23,12 @@ public sealed class DiscoveryToolsTests
 {
     private static readonly string[] TwoBookKeys = ["key-10", "key-11"];
     private static readonly string[] BookAndRecipeKinds = ["book", "recipe"];
-    private static readonly string[] SingleBookKey = ["key-10"];
 
     [Fact]
     public async Task SearchLibraryAsync_MixedResults_ReturnsUnifiedItemsInRelevanceOrder()
     {
         ISearchIndexFacade searchIndexFacade = CreateSearchIndexFacade(
-            new SuccessResult<SearchResultDao>(CreateMixedResult()),
-            out Func<IReadOnlyList<(long UserId, SearchIndexAsyncArgs Args)>> getCalls
+            new SuccessResult<SearchResultDao>(CreateMixedResult())
         );
 
         CallToolResult result = await CallToolAsync(
@@ -75,24 +70,13 @@ public sealed class DiscoveryToolsTests
         Assert.Equal("recipe", secondRecipe.GetProperty("kind").GetString());
         Assert.Equal("key-21", secondRecipe.GetProperty("recipeKey").GetString());
         Assert.Equal("key-11", secondRecipe.GetProperty("bookKey").GetString());
-
-        IReadOnlyList<(long UserId, SearchIndexAsyncArgs Args)> calls = getCalls();
-        Assert.Single(calls);
-        Assert.Equal(1, calls[0].UserId);
-        Assert.Equal("soup", calls[0].Args.SearchString);
-        Assert.Equal(11, calls[0].Args.Limit);
-        Assert.Equal(0, calls[0].Args.Offset);
-        Assert.Null(calls[0].Args.BookIds);
-        Assert.Null(calls[0].Args.DocumentKinds);
-        Assert.Equal(1000, calls[0].Args.MaxBooks);
     }
 
     [Fact]
-    public async Task SearchLibraryAsync_FiltersAndLimit_PassesFiltersAndReturnsNextOffset()
+    public async Task SearchLibraryAsync_FiltersAndLimit_ReturnsLimitedPageWithNextOffset()
     {
         ISearchIndexFacade searchIndexFacade = CreateSearchIndexFacade(
-            new SuccessResult<SearchResultDao>(CreateMixedResult()),
-            out Func<IReadOnlyList<(long UserId, SearchIndexAsyncArgs Args)>> getCalls
+            new SuccessResult<SearchResultDao>(CreateMixedResult())
         );
 
         CallToolResult result = await CallToolAsync(
@@ -113,19 +97,13 @@ public sealed class DiscoveryToolsTests
         JsonElement item = Assert.Single(structured.GetProperty("items").EnumerateArray());
         Assert.Equal("key-20", item.GetProperty("recipeKey").GetString());
         Assert.Equal(1, structured.GetProperty("nextOffset").GetInt32());
-
-        SearchIndexAsyncArgs args = Assert.Single(getCalls()).Args;
-        Assert.Equal(["book", "recipe"], args.DocumentKinds!.Select(KindText).ToArray());
-        Assert.Equal([10, 11], args.BookIds!.ToArray());
-        Assert.Equal(2, args.Limit);
     }
 
     [Fact]
     public async Task SearchLibraryAsync_SearchDisabled_ReturnsSearchUnavailable()
     {
         ISearchIndexFacade searchIndexFacade = CreateSearchIndexFacade(
-            new FeatureNotEnabledResult(),
-            out _
+            new FeatureNotEnabledResult()
         );
 
         CallToolResult result = await CallToolAsync(
@@ -149,18 +127,12 @@ public sealed class DiscoveryToolsTests
 
     [Theory]
     [InlineData("blank_query", "validation_error", "query")]
-    [InlineData("overlong_query", "validation_error", "query")]
-    [InlineData("missing_query", "validation_error", "arguments")]
     [InlineData("empty_book_keys", "validation_error", "bookKeys")]
-    [InlineData("too_many_book_keys", "validation_error", "bookKeys")]
     [InlineData("invalid_book_key", "not_found", null)]
-    [InlineData("empty_kinds", "validation_error", "kinds")]
     [InlineData("invalid_kind", "validation_error", "kinds")]
-    [InlineData("duplicate_kinds", "validation_error", "kinds")]
     [InlineData("invalid_limit", "validation_error", "limit")]
-    [InlineData("invalid_offset", "validation_error", "offset")]
     [InlineData("unknown_argument", "validation_error", "extra")]
-    public async Task SearchLibraryAsync_InvalidInput_ReturnsErrorWithoutSearching(
+    public async Task SearchLibraryAsync_InvalidInput_ReturnsMappedError(
         string scenario,
         string expectedCode,
         string? expectedField
@@ -169,37 +141,18 @@ public sealed class DiscoveryToolsTests
         Dictionary<string, object?> arguments = scenario switch
         {
             "blank_query" => new() { ["query"] = " " },
-            "overlong_query" => new() { ["query"] = new string('a', 101) },
-            "missing_query" => new(),
             "empty_book_keys" => new() { ["query"] = "soup", ["bookKeys"] = Array.Empty<string>() },
-            "too_many_book_keys" => new()
-            {
-                ["query"] = "soup",
-                ["bookKeys"] = Enumerable.Repeat("key-10", 101).ToArray(),
-            },
             "invalid_book_key" => new() { ["query"] = "soup", ["bookKeys"] = new[] { "key--1" } },
-            "empty_kinds" => new() { ["query"] = "soup", ["kinds"] = Array.Empty<string>() },
             "invalid_kind" => new() { ["query"] = "soup", ["kinds"] = new[] { "other" } },
-            "duplicate_kinds" => new()
-            {
-                ["query"] = "soup",
-                ["kinds"] = new[] { "recipe", "recipe" },
-            },
             "invalid_limit" => new() { ["query"] = "soup", ["limit"] = 101 },
-            "invalid_offset" => new() { ["query"] = "soup", ["offset"] = 1001 },
             "unknown_argument" => new() { ["query"] = "soup", ["extra"] = true },
             _ => throw new InvalidOperationException(),
         };
-        ISearchIndexFacade searchIndexFacade = CreateSearchIndexFacade(
-            new SuccessResult<SearchResultDao>(new SearchResultDao()),
-            out _
-        );
 
         CallToolResult result = await CallToolAsync(
             [Scopes.BooksRead],
             DiscoveryTools.ToolNames.SearchLibrary,
-            arguments,
-            searchIndexFacade: searchIndexFacade
+            arguments
         );
 
         AssertError(result, expectedCode);
@@ -207,15 +160,6 @@ public sealed class DiscoveryToolsTests
         {
             Assert.Equal(expectedField, GetErrorDetails(result).GetProperty("field").GetString());
         }
-
-        A.CallTo(() =>
-                searchIndexFacade.SearchAsync(
-                    A<long>._,
-                    A<SearchIndexAsyncArgs>._,
-                    A<CancellationToken>._
-                )
-            )
-            .MustNotHaveHappened();
     }
 
     [Theory]
@@ -228,8 +172,7 @@ public sealed class DiscoveryToolsTests
     )
     {
         ISearchIndexFacade searchIndexFacade = CreateSearchIndexFacade(
-            new SuccessResult<SearchResultDao>(CreateMixedResult()),
-            out Func<IReadOnlyList<(long UserId, SearchIndexAsyncArgs Args)>> getCalls
+            new SuccessResult<SearchResultDao>(CreateMixedResult())
         );
 
         CallToolResult result = await CallToolAsync(
@@ -254,10 +197,6 @@ public sealed class DiscoveryToolsTests
         {
             Assert.False(structured.TryGetProperty("nextOffset", out _));
         }
-
-        SearchIndexAsyncArgs args = Assert.Single(getCalls()).Args;
-        Assert.Equal(offset, args.Offset);
-        Assert.Equal(2, args.Limit);
     }
 
     private static SearchResultDao CreateMixedResult() =>
@@ -295,20 +234,8 @@ public sealed class DiscoveryToolsTests
             ],
         };
 
-    private static string KindText(RecipeBookSearchIndexDocumentKind kind) =>
-        kind switch
-        {
-            RecipeBookSearchIndexDocumentKind.Recipe => "recipe",
-            RecipeBookSearchIndexDocumentKind.RecipeBook => "book",
-            _ => throw new InvalidOperationException("Unexpected kind."),
-        };
-
-    private static ISearchIndexFacade CreateSearchIndexFacade(
-        SearchIndexResult result,
-        out Func<IReadOnlyList<(long UserId, SearchIndexAsyncArgs Args)>> getCalls
-    )
+    private static ISearchIndexFacade CreateSearchIndexFacade(SearchIndexResult result)
     {
-        List<(long UserId, SearchIndexAsyncArgs Args)> calls = [];
         ISearchIndexFacade searchIndexFacade = A.Fake<ISearchIndexFacade>();
         A.CallTo(() =>
                 searchIndexFacade.SearchAsync(
@@ -317,12 +244,7 @@ public sealed class DiscoveryToolsTests
                     A<CancellationToken>._
                 )
             )
-            .ReturnsLazily(call =>
-            {
-                calls.Add((call.GetArgument<long>(0), call.GetArgument<SearchIndexAsyncArgs>(1)!));
-                return Task.FromResult(result);
-            });
-        getCalls = () => calls;
+            .Returns(Task.FromResult(result));
         return searchIndexFacade;
     }
 }

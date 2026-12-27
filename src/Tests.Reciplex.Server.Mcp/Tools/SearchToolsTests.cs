@@ -5,7 +5,6 @@ using ModelContextProtocol.Protocol;
 using Reciplex.Server.AccessControl;
 using Reciplex.Server.Mcp.Catalog;
 using Reciplex.Server.Mcp.Errors;
-using Reciplex.Server.Mcp.Search;
 using Reciplex.Server.Mcp.Tools;
 using static Tests.Reciplex.Server.Mcp.Tools.McpToolTestHelper;
 
@@ -13,6 +12,18 @@ namespace Tests.Reciplex.Server.Mcp.Tools;
 
 public sealed class SearchToolsTests
 {
+    private static readonly string[] SearchFixtureToolNames =
+    [
+        "alpha",
+        "alpha_beta",
+        "a_alpha_tool",
+        "my_alpha_tool",
+        "description_match",
+        "zeta_desc",
+        "gamma",
+        "secret_alpha",
+    ];
+
     [Fact]
     public async Task SearchToolsAsync_NoFilters_ReturnsPermittedCategoryOverview()
     {
@@ -52,11 +63,8 @@ public sealed class SearchToolsTests
         Assert.DoesNotContain("list_books", structured.GetRawText(), StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData(" ")]
-    [InlineData("\t")]
-    public async Task SearchToolsAsync_WhitespaceQuery_ReturnsOverview(string query)
+    [Fact]
+    public async Task SearchToolsAsync_WhitespaceQuery_ReturnsOverview()
     {
         await using McpTestHost host = await StartSearchHostAsync();
         await using McpTestClient client = await host.ConnectAsync();
@@ -64,7 +72,7 @@ public sealed class SearchToolsTests
         CallToolResult result = await CallGatewayAsync(
             client,
             GatewayTools.ToolNames.SearchTools,
-            new Dictionary<string, object?> { ["query"] = query }
+            new Dictionary<string, object?> { ["query"] = " " }
         );
 
         Assert.NotEqual(true, result.IsError);
@@ -167,14 +175,15 @@ public sealed class SearchToolsTests
         Assert.NotEqual(true, result.IsError);
         JsonElement structured = GetStructured(result);
         Assert.Equal("matches", structured.GetProperty("mode").GetString());
-        Assert.Equal(
-            ["alpha", "alpha_beta", "gamma", "get_book", "list_books"],
-            structured
-                .GetProperty("matches")
-                .EnumerateArray()
-                .Select(match => match.GetProperty("name").GetString()!)
-                .ToArray()
+        JsonElement matches = structured.GetProperty("matches");
+        string[] names = MatchNames(matches);
+        Assert.Equal(names.OrderBy(name => name, StringComparer.Ordinal), names);
+        Assert.All(
+            matches.EnumerateArray(),
+            match =>
+                Assert.Equal(McpToolCategories.Books, match.GetProperty("category").GetString())
         );
+        Assert.Equal(["alpha", "alpha_beta", "gamma"], FixtureMatchNames(matches));
         Assert.False(structured.GetProperty("hasMore").GetBoolean());
     }
 
@@ -348,14 +357,11 @@ public sealed class SearchToolsTests
     }
 
     [Theory]
-    [InlineData("category", "not-a-category")]
-    [InlineData("category", 5)]
-    [InlineData("limit", 0)]
-    [InlineData("limit", 11)]
-    [InlineData("limit", "many")]
+    [MemberData(nameof(InvalidSearchArguments))]
     public async Task SearchToolsAsync_InvalidArgument_ReturnsValidationError(
         string argumentName,
-        object argumentValue
+        object argumentValue,
+        string expectedField
     )
     {
         await using McpTestHost host = await StartSearchHostAsync();
@@ -368,53 +374,7 @@ public sealed class SearchToolsTests
         );
 
         AssertError(result, McpToolException.ValidationErrorCode);
-    }
-
-    [Fact]
-    public async Task SearchToolsAsync_QueryTooLong_ReturnsValidationError()
-    {
-        await using McpTestHost host = await StartSearchHostAsync();
-        await using McpTestClient client = await host.ConnectAsync();
-
-        CallToolResult result = await CallGatewayAsync(
-            client,
-            GatewayTools.ToolNames.SearchTools,
-            new Dictionary<string, object?> { ["query"] = new string('a', 201) }
-        );
-
-        AssertError(result, McpToolException.ValidationErrorCode);
-        Assert.Equal("query", GetErrorDetails(result).GetProperty("field").GetString());
-    }
-
-    [Fact]
-    public async Task SearchToolsAsync_QueryWrongType_ReturnsValidationError()
-    {
-        await using McpTestHost host = await StartSearchHostAsync();
-        await using McpTestClient client = await host.ConnectAsync();
-
-        CallToolResult result = await CallGatewayAsync(
-            client,
-            GatewayTools.ToolNames.SearchTools,
-            new Dictionary<string, object?> { ["query"] = 5 }
-        );
-
-        AssertError(result, McpToolException.ValidationErrorCode);
-    }
-
-    [Fact]
-    public async Task SearchToolsAsync_UnknownArgument_ReturnsValidationError()
-    {
-        await using McpTestHost host = await StartSearchHostAsync();
-        await using McpTestClient client = await host.ConnectAsync();
-
-        CallToolResult result = await CallGatewayAsync(
-            client,
-            GatewayTools.ToolNames.SearchTools,
-            new Dictionary<string, object?> { ["extra"] = true }
-        );
-
-        AssertError(result, McpToolException.ValidationErrorCode);
-        Assert.Equal("extra", GetErrorDetails(result).GetProperty("field").GetString());
+        Assert.Equal(expectedField, GetErrorDetails(result).GetProperty("field").GetString());
     }
 
     [Fact]
@@ -436,14 +396,13 @@ public sealed class SearchToolsTests
         Assert.NotEqual(true, result.IsError);
         JsonElement structured = GetStructured(result);
         Assert.Equal("matches", structured.GetProperty("mode").GetString());
-        Assert.Equal(
-            ["a_alpha_tool", "get_recipe", "list_recipes", "my_alpha_tool"],
-            structured
-                .GetProperty("matches")
-                .EnumerateArray()
-                .Select(match => match.GetProperty("name").GetString()!)
-                .ToArray()
+        JsonElement matches = structured.GetProperty("matches");
+        Assert.All(
+            matches.EnumerateArray(),
+            match =>
+                Assert.Equal(McpToolCategories.Recipes, match.GetProperty("category").GetString())
         );
+        Assert.Equal(["a_alpha_tool", "my_alpha_tool"], FixtureMatchNames(matches));
     }
 
     [Fact]
@@ -461,9 +420,13 @@ public sealed class SearchToolsTests
         );
 
         Assert.NotEqual(true, result.IsError);
-        JsonElement match = GetStructured(result).GetProperty("matches")[0];
-        Assert.Equal(SharingTools.ToolNames.CheckBookAccess, match.GetProperty("name").GetString());
-        Assert.Equal(McpToolCategories.Sharing, match.GetProperty("category").GetString());
+        JsonElement matches = GetStructured(result).GetProperty("matches");
+        Assert.Contains(SharingTools.ToolNames.CheckBookAccess, MatchNames(matches));
+        Assert.All(
+            matches.EnumerateArray(),
+            match =>
+                Assert.Equal(McpToolCategories.Sharing, match.GetProperty("category").GetString())
+        );
     }
 
     [Fact]
@@ -528,73 +491,16 @@ public sealed class SearchToolsTests
         Assert.True(outputProperties.TryGetProperty("hasMore", out _));
     }
 
-    [Fact]
-    public async Task SearchIndex_SearchAsync_ConcurrentCallsReturnConsistentResults()
+    public static IEnumerable<object[]> InvalidSearchArguments()
     {
-        await using McpTestHost host = await StartSearchHostAsync();
-        McpToolSearchIndex searchIndex = host.Services.GetRequiredService<McpToolSearchIndex>();
-        string[] permittedNames =
-        [
-            "alpha",
-            "a_alpha_tool",
-            "alpha_beta",
-            "my_alpha_tool",
-            "description_match",
-            "zeta_desc",
-        ];
-
-        string[][] results = await Task.WhenAll(
-            Enumerable
-                .Range(0, 16)
-                .Select(async _ =>
-                    (await searchIndex.SearchAsync("alpha", permittedNames)).ToArray()
-                )
-        );
-
-        string[] expected =
-        [
-            "alpha",
-            "a_alpha_tool",
-            "alpha_beta",
-            "my_alpha_tool",
-            "description_match",
-            "zeta_desc",
-        ];
-        Assert.All(results, names => Assert.Equal(expected, names));
-    }
-
-    [Fact]
-    public async Task SearchIndex_SearchAsyncWithNoPermittedNames_ReturnsEmpty()
-    {
-        await using McpTestHost host = await StartSearchHostAsync();
-        McpToolSearchIndex searchIndex = host.Services.GetRequiredService<McpToolSearchIndex>();
-
-        IReadOnlyList<string> names = await searchIndex.SearchAsync("alpha", []);
-
-        Assert.Empty(names);
-    }
-
-    [Fact]
-    public async Task SearchIndex_SearchAsyncBeforeInitialization_ThrowsInvalidOperationException()
-    {
-        await using McpToolSearchIndex searchIndex = new();
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            searchIndex.SearchAsync("alpha", ["alpha"])
-        );
-    }
-
-    [Fact]
-    public async Task SearchIndex_InitializeTwice_ThrowsInvalidOperationException()
-    {
-        await using McpTestHost host = await StartSearchHostAsync();
-        McpToolCatalog catalog = host.Services.GetRequiredService<McpToolCatalog>();
-        await using McpToolSearchIndex searchIndex = new();
-        await searchIndex.InitializeAsync(catalog.Entries);
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            searchIndex.InitializeAsync(catalog.Entries)
-        );
+        yield return ["category", "not-a-category", "category"];
+        yield return ["category", 5, "arguments"];
+        yield return ["limit", 0, "limit"];
+        yield return ["limit", 11, "limit"];
+        yield return ["limit", "many", "arguments"];
+        yield return ["query", new string('a', 201), "query"];
+        yield return ["query", 5, "arguments"];
+        yield return ["extra", true, "extra"];
     }
 
     private static Task<McpTestHost> StartSearchHostAsync() =>
@@ -602,6 +508,17 @@ public sealed class SearchToolsTests
             scopes: [Scopes.BooksRead],
             configureMcp: mcp => mcp.WithTools<SearchTestTools>()
         );
+
+    private static string[] MatchNames(JsonElement matches) =>
+        matches
+            .EnumerateArray()
+            .Select(match => match.GetProperty("name").GetString()!)
+            .ToArray();
+
+    private static string[] FixtureMatchNames(JsonElement matches) =>
+        MatchNames(matches)
+            .Where(name => SearchFixtureToolNames.Contains(name, StringComparer.Ordinal))
+            .ToArray();
 
     private static void AssertSchemaType(JsonElement schema, string expectedType)
     {

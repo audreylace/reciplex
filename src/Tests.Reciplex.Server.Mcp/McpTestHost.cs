@@ -98,8 +98,6 @@ internal sealed class McpTestHost : IAsyncDisposable
 
     public IServiceProvider Services => _app.Services;
 
-    public IUsersService UsersService => Services.GetRequiredService<IUsersService>();
-
     public Uri BaseAddress => Client.BaseAddress!;
 
     public static async Task<McpTestHost> StartAsync(

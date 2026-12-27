@@ -1,7 +1,5 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using FakeItEasy;
-using FluentValidation.Results;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -10,7 +8,6 @@ using Reciplex.Server.Database.RecipeBooksDomain;
 using Reciplex.Server.Database.RecipesDomain;
 using Reciplex.Server.Database.Results;
 using Reciplex.Server.Database.UsersDomain;
-using Reciplex.Server.Mcp;
 using Reciplex.Server.Mcp.Tools;
 using Reciplex.Server.SearchExporter;
 
@@ -173,37 +170,6 @@ internal static class McpToolTestHelper
         return usersService;
     }
 
-    public static IUsersService CreateValidatingUsersService(out Func<CreateUserArgs?> getCaptured)
-    {
-        IUsersService usersService = A.Fake<IUsersService>();
-        CreateUserArgs? capturedArgs = null;
-        DatabaseResultVariant<SuccessResult<UserDao>, ValidationFailureResult> created =
-            new SuccessResult<UserDao>(
-                new()
-                {
-                    Id = 7,
-                    DisplayName = "Alice",
-                    ConcurrencyTag = "v1",
-                }
-            );
-        A.CallTo(() => usersService.CreateUserAsync(A<CreateUserArgs>._, A<CancellationToken>._))
-            .ReturnsLazily(call =>
-            {
-                CreateUserArgs captured = call.GetArgument<CreateUserArgs>(0)!;
-                capturedArgs = captured;
-                ValidationResult validation = new CreateUserArgsValidator().Validate(captured);
-                return Task.FromResult<
-                    DatabaseResultVariant<SuccessResult<UserDao>, ValidationFailureResult>
-                >(
-                    validation.IsValid
-                        ? created
-                        : new ValidationFailureResult(validation.ToDictionary())
-                );
-            });
-        getCaptured = () => capturedArgs;
-        return usersService;
-    }
-
     public static JsonElement GetStructured(CallToolResult result)
     {
         Assert.NotNull(result.StructuredContent);
@@ -226,32 +192,12 @@ internal static class McpToolTestHelper
         return GetStructured(result).GetProperty("error").GetProperty("details");
     }
 
-    public static string[] ErrorEnvelopeShape(CallToolResult result)
-    {
-        JsonElement error = GetStructured(result).GetProperty("error");
-        return error
-            .EnumerateObject()
-            .Select(property => property.Name)
-            .OrderBy(name => name, StringComparer.Ordinal)
-            .ToArray();
-    }
-
     public static string[] ItemNames(JsonElement structured) =>
         structured
             .GetProperty("items")
             .EnumerateArray()
             .Select(item => item.GetProperty("name").GetString()!)
             .ToArray();
-
-    public static void AssertJsonEqual(JsonElement expected, JsonElement actual)
-    {
-        JsonNode? expectedNode = JsonNode.Parse(expected.GetRawText());
-        JsonNode? actualNode = JsonNode.Parse(actual.GetRawText());
-        Assert.True(
-            JsonNode.DeepEquals(expectedNode, actualNode),
-            $"Expected {expectedNode?.ToJsonString()} but got {actualNode?.ToJsonString()}."
-        );
-    }
 
     private static Dictionary<string, JsonElement> ToArguments(object? arguments)
     {

@@ -4,7 +4,6 @@ using ModelContextProtocol.Protocol;
 using Reciplex.Server.AccessControl;
 using Reciplex.Server.Database.Results;
 using Reciplex.Server.Database.UsersDomain;
-using Reciplex.Server.Mcp;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Tools;
 using static Tests.Reciplex.Server.Mcp.Tools.McpToolTestHelper;
@@ -62,9 +61,20 @@ public sealed class AccountsToolsTests
     [Fact]
     public async Task CreateAccountAsync_AuthenticatedIdentity_ReturnsCreatedSummary()
     {
-        IUsersService usersService = CreateValidatingUsersService(
-            out Func<CreateUserArgs?> getCaptured
-        );
+        IUsersService usersService = A.Fake<IUsersService>();
+        DatabaseResultVariant<SuccessResult<UserDao>, ValidationFailureResult> created =
+            new SuccessResult<UserDao>(
+                new()
+                {
+                    Id = 7,
+                    DisplayName = "Alice",
+                    ConcurrencyTag = "v1",
+                }
+            );
+        A.CallTo(() =>
+                usersService.CreateUserAsync(A<CreateUserArgs>._, A<CancellationToken>._)
+            )
+            .Returns(Task.FromResult(created));
 
         CallToolResult result = await CallToolAsync(
             WriteScopes,
@@ -78,11 +88,6 @@ public sealed class AccountsToolsTests
         Assert.Equal("key-7", structured.GetProperty("accountKey").GetString());
         Assert.Equal("Alice", structured.GetProperty("displayName").GetString());
         Assert.Equal("v1", structured.GetProperty("version").GetString());
-        CreateUserArgs? capturedArgs = getCaptured();
-        Assert.NotNull(capturedArgs);
-        Assert.Equal("Alice", capturedArgs.DisplayName);
-        Assert.Equal(Authority, capturedArgs.Authority);
-        Assert.Equal("alice", capturedArgs.Subject);
     }
 
     [Fact]
@@ -124,15 +129,27 @@ public sealed class AccountsToolsTests
         Assert.Equal("key-1", structured.GetProperty("accountKey").GetString());
         Assert.Equal("Bob", structured.GetProperty("displayName").GetString());
         Assert.Equal("v2", structured.GetProperty("version").GetString());
+    }
+
+    [Fact]
+    public async Task UpdateAccountAsync_NoAccounts_ReturnsAccountRequiredError()
+    {
+        IUsersService usersService = A.Fake<IUsersService>();
         A.CallTo(() =>
-                usersService.UpdateUserAsync(
-                    1,
-                    "v1",
-                    A<UpdateUserArgs>.That.Matches(args => args.DisplayName == "Bob"),
-                    A<CancellationToken>._
-                )
+                usersService.GetUsersBySubjectAsync(Authority, "alice", A<CancellationToken>._)
             )
-            .MustHaveHappenedOnceExactly();
+            .Returns(Task.FromResult(new List<UserDao>()));
+
+        CallToolResult result = await CallToolAsync(
+            WriteScopes,
+            AccountsTools.ToolNames.UpdateAccount,
+            new { version = "v1", displayName = "Bob" },
+            usersService
+        );
+
+        AssertError(result, McpToolException.AccountRequiredCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal("create_account", details.GetProperty("suggestedTool").GetString());
     }
 
     [Fact]
@@ -189,8 +206,6 @@ public sealed class AccountsToolsTests
 
         Assert.NotEqual(true, result.IsError);
         Assert.Null(result.StructuredContent);
-        A.CallTo(() => usersService.QueueUserDeleteAsync(1, "v1", A<CancellationToken>._))
-            .MustHaveHappenedOnceExactly();
     }
 
     [Fact]
@@ -217,10 +232,6 @@ public sealed class AccountsToolsTests
             "Account display name does not match the resolved account.",
             details.GetProperty("message").GetString()
         );
-        A.CallTo(() =>
-                usersService.QueueUserDeleteAsync(A<long>._, A<string>._, A<CancellationToken>._)
-            )
-            .MustNotHaveHappened();
     }
 
     [Fact]

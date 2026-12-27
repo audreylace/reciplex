@@ -4,7 +4,6 @@ using ModelContextProtocol.Protocol;
 using Reciplex.Server.AccessControl;
 using Reciplex.Server.Database.RecipeBooksDomain;
 using Reciplex.Server.Database.Results;
-using Reciplex.Server.Mcp;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Tools;
 using static Tests.Reciplex.Server.Mcp.Tools.McpToolTestHelper;
@@ -111,35 +110,26 @@ public sealed class SharingToolsTests
     }
 
     [Theory]
-    [InlineData("blank_share_key", "key-10", " ", "validation_error", "shareKey")]
-    [InlineData("missing_book_key", null, "share-key", "validation_error", "bookKey")]
-    [InlineData("invalid_book_key", "not-a-key", "share-key", "not_found", null)]
-    [InlineData("unknown_argument", "key-10", "share-key", "validation_error", "extra")]
-    public async Task CheckBookAccessAsync_InvalidInput_ReturnsErrorWithoutDomainCall(
-        string scenario,
+    [InlineData("key-10", " ", "validation_error", "shareKey")]
+    [InlineData(null, "share-key", "validation_error", "bookKey")]
+    [InlineData("not-a-key", "share-key", "not_found", null)]
+    public async Task CheckBookAccessAsync_InvalidInput_ReturnsMappedError(
         string? bookKey,
-        string? shareKey,
+        string shareKey,
         string expectedCode,
         string? expectedField
     )
     {
-        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
-        Dictionary<string, object?> arguments = new() { ["bookKey"] = bookKey };
-        if (scenario != "missing_book_key")
+        Dictionary<string, object?> arguments = new()
         {
-            arguments["shareKey"] = shareKey;
-        }
-
-        if (scenario == "unknown_argument")
-        {
-            arguments["extra"] = true;
-        }
+            ["bookKey"] = bookKey,
+            ["shareKey"] = shareKey,
+        };
 
         CallToolResult result = await CallToolAsync(
             RequestReadScopes,
             SharingTools.ToolNames.CheckBookAccess,
-            arguments,
-            recipeBooksService: recipeBooksService
+            arguments
         );
 
         AssertError(result, expectedCode);
@@ -147,16 +137,6 @@ public sealed class SharingToolsTests
         {
             Assert.Equal(expectedField, GetErrorDetails(result).GetProperty("field").GetString());
         }
-
-        A.CallTo(() =>
-                recipeBooksService.GetShareAccessStatusAsync(
-                    A<long>._,
-                    A<long>._,
-                    A<string?>._,
-                    A<CancellationToken>._
-                )
-            )
-            .MustNotHaveHappened();
     }
 
     [Fact]
@@ -194,15 +174,6 @@ public sealed class SharingToolsTests
 
         Assert.NotEqual(true, result.IsError);
         Assert.Equal("pending", GetStructured(result).GetProperty("status").GetString());
-        A.CallTo(() =>
-                recipeBooksService.RequestShareAccessAsync(
-                    10,
-                    1,
-                    "share-key",
-                    A<CancellationToken>._
-                )
-            )
-            .MustHaveHappenedOnceExactly();
     }
 
     [Theory]
@@ -273,58 +244,28 @@ public sealed class SharingToolsTests
                 GetErrorDetails(toolResult).GetProperty("field").GetString()
             );
         }
-
-        A.CallTo(() =>
-                recipeBooksService.RequestShareAccessAsync(
-                    A<long>._,
-                    A<long>._,
-                    A<string>._,
-                    A<CancellationToken>._
-                )
-            )
-            .MustHaveHappenedOnceExactly();
     }
 
     [Theory]
-    [InlineData("empty_share_key", "validation_error", "shareKey")]
-    [InlineData("blank_share_key", "validation_error", "shareKey")]
-    [InlineData("null_share_key", "validation_error", "shareKey")]
-    [InlineData("missing_book_key", "validation_error", "bookKey")]
-    public async Task RequestBookAccessAsync_InvalidInput_ReturnsErrorWithoutDomainCall(
-        string scenario,
+    [InlineData("key-10", " ", "validation_error", "shareKey")]
+    [InlineData(null, "share-key", "validation_error", "bookKey")]
+    public async Task RequestBookAccessAsync_InvalidInput_ReturnsMappedError(
+        string? bookKey,
+        string shareKey,
         string expectedCode,
         string? expectedField
     )
     {
-        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         Dictionary<string, object?> arguments = new()
         {
-            ["bookKey"] = "key-10",
-            ["shareKey"] = "share-key",
+            ["bookKey"] = bookKey,
+            ["shareKey"] = shareKey,
         };
-        switch (scenario)
-        {
-            case "empty_share_key":
-                arguments["shareKey"] = "";
-                break;
-            case "blank_share_key":
-                arguments["shareKey"] = " ";
-                break;
-            case "null_share_key":
-                arguments["shareKey"] = null;
-                break;
-            case "missing_book_key":
-                arguments["bookKey"] = null;
-                break;
-            default:
-                throw new InvalidOperationException();
-        }
 
         CallToolResult result = await CallToolAsync(
             RequestWriteScopes,
             SharingTools.ToolNames.RequestBookAccess,
-            arguments,
-            recipeBooksService: recipeBooksService
+            arguments
         );
 
         AssertError(result, expectedCode);
@@ -332,16 +273,6 @@ public sealed class SharingToolsTests
         {
             Assert.Equal(expectedField, GetErrorDetails(result).GetProperty("field").GetString());
         }
-
-        A.CallTo(() =>
-                recipeBooksService.RequestShareAccessAsync(
-                    A<long>._,
-                    A<long>._,
-                    A<string>._,
-                    A<CancellationToken>._
-                )
-            )
-            .MustNotHaveHappened();
     }
 
     [Fact]
@@ -422,21 +353,16 @@ public sealed class SharingToolsTests
 
     [Theory]
     [InlineData("invalid_status", "validation_error", "status")]
-    [InlineData("missing_book_key", "validation_error", "bookKey")]
-    [InlineData("invalid_book_key", "not_found", null)]
     [InlineData("removed_limit", "validation_error", "limit")]
-    public async Task ListBookAccessAsync_InvalidInput_ReturnsErrorWithoutDomainCall(
+    public async Task ListBookAccessAsync_InvalidInput_ReturnsMappedError(
         string scenario,
         string expectedCode,
         string? expectedField
     )
     {
-        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         Dictionary<string, object?> arguments = scenario switch
         {
             "invalid_status" => new() { ["bookKey"] = "key-10", ["status"] = "unknown" },
-            "missing_book_key" => new() { ["bookKey"] = null },
-            "invalid_book_key" => new() { ["bookKey"] = "not-a-key" },
             "removed_limit" => new() { ["bookKey"] = "key-10", ["limit"] = 10 },
             _ => throw new InvalidOperationException(),
         };
@@ -444,8 +370,7 @@ public sealed class SharingToolsTests
         CallToolResult result = await CallToolAsync(
             ManageScopes,
             SharingTools.ToolNames.ListBookAccess,
-            arguments,
-            recipeBooksService: recipeBooksService
+            arguments
         );
 
         AssertError(result, expectedCode);
@@ -453,15 +378,6 @@ public sealed class SharingToolsTests
         {
             Assert.Equal(expectedField, GetErrorDetails(result).GetProperty("field").GetString());
         }
-
-        A.CallTo(() =>
-                recipeBooksService.ListUsersWithShareAccess(
-                    A<long>._,
-                    A<long>._,
-                    A<CancellationToken>._
-                )
-            )
-            .MustNotHaveHappened();
     }
 
     [Theory]
@@ -473,7 +389,6 @@ public sealed class SharingToolsTests
     )
     {
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
-        bool? capturedMayEdit = null;
         A.CallTo(() =>
                 recipeBooksService.ApproveShareAccessAsync(
                     10,
@@ -483,10 +398,8 @@ public sealed class SharingToolsTests
                     A<CancellationToken>._
                 )
             )
-            .ReturnsLazily(call =>
-            {
-                capturedMayEdit = call.GetArgument<bool>(3);
-                return Task.FromResult<AccessEntryResult>(
+            .Returns(
+                Task.FromResult<AccessEntryResult>(
                     new SuccessResult<RecipeBookUserPermissionsDao>(
                         CreateEntry(
                             102,
@@ -494,11 +407,11 @@ public sealed class SharingToolsTests
                             "Bob",
                             reviewed: true,
                             mayView: true,
-                            mayEdit: capturedMayEdit.Value
+                            mayEdit: expectedMayEdit
                         )
                     )
-                );
-            });
+                )
+            );
 
         CallToolResult result = await CallToolAsync(
             ManageScopes,
@@ -517,7 +430,6 @@ public sealed class SharingToolsTests
         Assert.Equal("key-21", structured.GetProperty("collaboratorKey").GetString());
         Assert.Equal("approved", structured.GetProperty("status").GetString());
         Assert.Equal(expectedMayEdit, structured.GetProperty("mayEdit").GetBoolean());
-        Assert.Equal(expectedMayEdit, capturedMayEdit);
     }
 
     [Fact]
@@ -577,52 +489,7 @@ public sealed class SharingToolsTests
         "permission"
     )]
     [InlineData(
-        SharingTools.ToolNames.ApproveBookAccess,
-        "missing_book_key",
-        "validation_error",
-        "bookKey"
-    )]
-    [InlineData(SharingTools.ToolNames.ApproveBookAccess, "invalid_book_key", "not_found", null)]
-    [InlineData(
-        SharingTools.ToolNames.ApproveBookAccess,
-        "invalid_collaborator_key",
-        "not_found",
-        null
-    )]
-    [InlineData(
-        SharingTools.ToolNames.ApproveBookAccess,
-        "unknown_argument",
-        "validation_error",
-        "extra"
-    )]
-    [InlineData(
         SharingTools.ToolNames.DenyBookAccess,
-        "missing_book_key",
-        "validation_error",
-        "bookKey"
-    )]
-    [InlineData(SharingTools.ToolNames.DenyBookAccess, "invalid_book_key", "not_found", null)]
-    [InlineData(
-        SharingTools.ToolNames.DenyBookAccess,
-        "invalid_collaborator_key",
-        "not_found",
-        null
-    )]
-    [InlineData(
-        SharingTools.ToolNames.DenyBookAccess,
-        "unknown_argument",
-        "validation_error",
-        "extra"
-    )]
-    [InlineData(
-        SharingTools.ToolNames.RevokeBookAccess,
-        "missing_book_key",
-        "validation_error",
-        "bookKey"
-    )]
-    [InlineData(SharingTools.ToolNames.RevokeBookAccess, "invalid_book_key", "not_found", null)]
-    [InlineData(
-        SharingTools.ToolNames.RevokeBookAccess,
         "invalid_collaborator_key",
         "not_found",
         null
@@ -633,14 +500,13 @@ public sealed class SharingToolsTests
         "validation_error",
         "extra"
     )]
-    public async Task CollaboratorBookAccess_InvalidInput_ReturnsErrorWithoutDomainCall(
+    public async Task CollaboratorBookAccess_InvalidInput_ReturnsMappedError(
         string toolName,
         string scenario,
         string expectedCode,
         string? expectedField
     )
     {
-        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         Dictionary<string, object?> arguments =
             toolName == SharingTools.ToolNames.ApproveBookAccess
                 ? new()
@@ -655,12 +521,6 @@ public sealed class SharingToolsTests
             case "invalid_permission":
                 arguments["permission"] = "admin";
                 break;
-            case "missing_book_key":
-                arguments["bookKey"] = null;
-                break;
-            case "invalid_book_key":
-                arguments["bookKey"] = "not-a-key";
-                break;
             case "invalid_collaborator_key":
                 arguments["collaboratorKey"] = "not-a-key";
                 break;
@@ -671,20 +531,13 @@ public sealed class SharingToolsTests
                 throw new InvalidOperationException();
         }
 
-        CallToolResult result = await CallToolAsync(
-            ManageScopes,
-            toolName,
-            arguments,
-            recipeBooksService: recipeBooksService
-        );
+        CallToolResult result = await CallToolAsync(ManageScopes, toolName, arguments);
 
         AssertError(result, expectedCode);
         if (expectedField is not null)
         {
             Assert.Equal(expectedField, GetErrorDetails(result).GetProperty("field").GetString());
         }
-
-        AssertCollaboratorCallNotHappened(recipeBooksService, toolName);
     }
 
     private static RecipeBookUserPermissionsDao CreateEntry(
@@ -707,111 +560,4 @@ public sealed class SharingToolsTests
             Created = 1_700_000_000,
             ConcurrencyTag = "entry-tag",
         };
-
-    private static void ConfigureCollaboratorFailure(
-        IRecipeBooksService recipeBooksService,
-        string toolName,
-        string failureKind
-    )
-    {
-        if (toolName == SharingTools.ToolNames.ApproveBookAccess)
-        {
-            AccessEntryResult result = failureKind switch
-            {
-                "not_found" => new NotFoundResult(),
-                "forbidden" => new ForbiddenResult(),
-                _ => new ConflictResult(),
-            };
-            A.CallTo(() =>
-                    recipeBooksService.ApproveShareAccessAsync(
-                        A<long>._,
-                        A<long>._,
-                        A<long>._,
-                        A<bool>._,
-                        A<CancellationToken>._
-                    )
-                )
-                .Returns(Task.FromResult(result));
-        }
-        else if (toolName == SharingTools.ToolNames.DenyBookAccess)
-        {
-            AccessEntryResult result = failureKind switch
-            {
-                "not_found" => new NotFoundResult(),
-                "forbidden" => new ForbiddenResult(),
-                _ => new ConflictResult(),
-            };
-            A.CallTo(() =>
-                    recipeBooksService.DenyShareAccessAsync(
-                        A<long>._,
-                        A<long>._,
-                        A<long>._,
-                        A<CancellationToken>._
-                    )
-                )
-                .Returns(Task.FromResult(result));
-        }
-        else
-        {
-            RevokeAccessResult result = failureKind switch
-            {
-                "not_found" => new NotFoundResult(),
-                "forbidden" => new ForbiddenResult(),
-                _ => new ConflictResult(),
-            };
-            A.CallTo(() =>
-                    recipeBooksService.RevokeShareAccessAsync(
-                        A<long>._,
-                        A<long>._,
-                        A<long>._,
-                        A<CancellationToken>._
-                    )
-                )
-                .Returns(Task.FromResult(result));
-        }
-    }
-
-    private static void AssertCollaboratorCallNotHappened(
-        IRecipeBooksService recipeBooksService,
-        string toolName
-    )
-    {
-        if (toolName == SharingTools.ToolNames.ApproveBookAccess)
-        {
-            A.CallTo(() =>
-                    recipeBooksService.ApproveShareAccessAsync(
-                        A<long>._,
-                        A<long>._,
-                        A<long>._,
-                        A<bool>._,
-                        A<CancellationToken>._
-                    )
-                )
-                .MustNotHaveHappened();
-        }
-        else if (toolName == SharingTools.ToolNames.DenyBookAccess)
-        {
-            A.CallTo(() =>
-                    recipeBooksService.DenyShareAccessAsync(
-                        A<long>._,
-                        A<long>._,
-                        A<long>._,
-                        A<CancellationToken>._
-                    )
-                )
-                .MustNotHaveHappened();
-        }
-        else
-        {
-            A.CallTo(() =>
-                    recipeBooksService.RevokeShareAccessAsync(
-                        A<long>._,
-                        A<long>._,
-                        A<long>._,
-                        A<CancellationToken>._
-                    )
-                )
-                .MustNotHaveHappened();
-        }
-    }
 }

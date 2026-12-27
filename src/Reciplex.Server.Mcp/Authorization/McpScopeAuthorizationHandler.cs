@@ -22,6 +22,7 @@ public sealed class McpScopeAuthorizationHandler(IHttpContextAccessor httpContex
         List<string> missingScopes = [];
         foreach (IAuthorizationRequirement requirement in context.Requirements)
         {
+            // multiple IAuthorizationHandler run. This handler only care about the `McpScopeRequirement` attribute
             if (requirement is not McpScopeRequirement scopeRequirement)
             {
                 continue;
@@ -33,12 +34,14 @@ public sealed class McpScopeAuthorizationHandler(IHttpContextAccessor httpContex
             }
             else
             {
+                // scopes are collected to populate the WWW-Authenticate http header
                 missingScopes.Add(scopeRequirement.Scope);
             }
         }
 
         if (missingScopes.Count > 0)
         {
+            // inject the scopes into an http context item for middleware to populate WWW-Authenticate header
             httpContextAccessor.HttpContext?.RecordRequiredScopesForChallenge([.. missingScopes]);
         }
 

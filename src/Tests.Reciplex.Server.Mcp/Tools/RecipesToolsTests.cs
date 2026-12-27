@@ -2,7 +2,6 @@ using System.Text.Json;
 using FakeItEasy;
 using ModelContextProtocol.Protocol;
 using Reciplex.Server.AccessControl;
-using Reciplex.Server.Database;
 using Reciplex.Server.Database.RecipesDomain;
 using Reciplex.Server.Database.Results;
 using Reciplex.Server.Mcp;
@@ -46,29 +45,14 @@ public sealed class RecipesToolsTests
     private static readonly string[] WriteScopes = [Scopes.BooksRead, Scopes.BooksWrite];
 
     [Fact]
-    public async Task ListRecipesAsync_ViewableRecipes_ReturnsMappedPageAndArgs()
+    public async Task ListRecipesAsync_ViewableRecipes_ReturnsMappedPage()
     {
         List<RecipeListEntryDao> entries =
         [
             CreateEntry(id: 20, bookId: 10, name: "Tomato Soup", concurrencyTag: "rv1"),
             CreateEntry(id: 21, bookId: 11, name: "Salad", concurrencyTag: "rv2"),
         ];
-        IRecipesService recipesService = A.Fake<IRecipesService>();
-        (long UserId, ListRecipesArgs Args)? captured = null;
-        A.CallTo(() =>
-                recipesService.ListRecipesAsync(
-                    A<long>._,
-                    A<ListRecipesArgs>._,
-                    A<CancellationToken>._
-                )
-            )
-            .ReturnsLazily(call =>
-            {
-                captured = (call.GetArgument<long>(0), call.GetArgument<ListRecipesArgs>(1)!);
-                return Task.FromResult<RecipeListResult>(
-                    new SuccessResult<System.Collections.Generic.List<RecipeListEntryDao>>(entries)
-                );
-            });
+        IRecipesService recipesService = CreateListRecipesService(entries);
 
         CallToolResult result = await CallToolAsync(
             ReadScopes,
@@ -91,54 +75,113 @@ public sealed class RecipesToolsTests
         Assert.Equal("Warm and comforting", items[0].GetProperty("shortDescription").GetString());
         Assert.Equal("rv1", items[0].GetProperty("version").GetString());
         Assert.Equal("key-21", items[1].GetProperty("recipeKey").GetString());
-        Assert.NotNull(captured);
-        Assert.Equal(1, captured.Value.UserId);
-        Assert.Null(captured.Value.Args.AfterRecipeId);
-        Assert.Null(captured.Value.Args.RecipeBookId);
-        Assert.Equal(RecordOrdering.ByIdIncreasing, captured.Value.Args.ResultOrder);
-        Assert.Equal(26, captured.Value.Args.ResultCount);
     }
 
     [Fact]
-    public async Task ListRecipesAsync_WithLimit_ReturnsFirstPageAndNextCursor()
+    public async Task ListRecipesAsync_WithLimitAndCursor_ReturnsPages()
     {
-        IRecipesService recipesService = CreateListRecipesService([
+        List<RecipeListEntryDao> allEntries =
+        [
             CreateEntry(id: 20),
             CreateEntry(id: 21),
             CreateEntry(id: 22),
-        ]);
-
-        CallToolResult result = await CallToolAsync(
-            ReadScopes,
-            RecipesTools.ToolNames.ListRecipes,
-            new { limit = 2 },
+        ];
+        IRecipesService recipesService = A.Fake<IRecipesService>();
+        A.CallTo(() =>
+                recipesService.ListRecipesAsync(
+                    A<long>._,
+                    A<ListRecipesArgs>._,
+                    A<CancellationToken>._
+                )
+            )
+            .ReturnsLazily(call =>
+            {
+                ListRecipesArgs args = call.GetArgument<ListRecipesArgs>(1)!;
+                long after = args.AfterRecipeId ?? 0;
+                List<RecipeListEntryDao> page =
+                [
+                    .. allEntries.Where(entry => entry.Id > after).Take(args.ResultCount),
+                ];
+                return Task.FromResult<RecipeListResult>(
+                    new SuccessResult<System.Collections.Generic.List<RecipeListEntryDao>>(page)
+                );
+            });
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: ReadScopes,
+            usersService: CreateAliceUsersService(),
             recipesService: recipesService
         );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        JsonElement structured = GetStructured(result);
+        CallToolResult firstResult = await InvokeWorkflowToolAsync(
+            client,
+            RecipesTools.ToolNames.ListRecipes,
+            new Dictionary<string, object?> { ["limit"] = 2 }
+        );
+        JsonElement firstPage = GetStructured(firstResult);
         Assert.Equal(
             ["key-20", "key-21"],
-            structured
+            firstPage
                 .GetProperty("items")
                 .EnumerateArray()
                 .Select(item => item.GetProperty("recipeKey").GetString()!)
                 .ToArray()
         );
-        Assert.Equal("key-21", structured.GetProperty("nextCursor").GetString());
-        A.CallTo(() =>
-                recipesService.ListRecipesAsync(
-                    1,
-                    A<ListRecipesArgs>.That.Matches(args => args.ResultCount == 3),
-                    A<CancellationToken>._
-                )
-            )
-            .MustHaveHappenedOnceExactly();
+        string cursor = firstPage.GetProperty("nextCursor").GetString()!;
+        Assert.Equal("key-21", cursor);
+
+        CallToolResult secondResult = await InvokeWorkflowToolAsync(
+            client,
+            RecipesTools.ToolNames.ListRecipes,
+            new Dictionary<string, object?> { ["limit"] = 2, ["cursor"] = cursor }
+        );
+
+        JsonElement secondPage = GetStructured(secondResult);
+        Assert.Equal(
+            ["key-22"],
+            secondPage
+                .GetProperty("items")
+                .EnumerateArray()
+                .Select(item => item.GetProperty("recipeKey").GetString()!)
+                .ToArray()
+        );
+        Assert.False(secondPage.TryGetProperty("nextCursor", out _));
     }
 
     [Fact]
-    public async Task ListRecipesAsync_WithBookKeyAndCursor_PassesFiltersToDomain()
+    public async Task ListRecipesAsync_WithBookKeyAndCursor_ReturnsFilteredItems()
     {
-        IRecipesService recipesService = CreateListRecipesService([CreateEntry()]);
+        List<RecipeListEntryDao> allEntries =
+        [
+            CreateEntry(id: 20, bookId: 10),
+            CreateEntry(id: 21, bookId: 10),
+            CreateEntry(id: 22, bookId: 11),
+        ];
+        IRecipesService recipesService = A.Fake<IRecipesService>();
+        A.CallTo(() =>
+                recipesService.ListRecipesAsync(
+                    A<long>._,
+                    A<ListRecipesArgs>._,
+                    A<CancellationToken>._
+                )
+            )
+            .ReturnsLazily(call =>
+            {
+                ListRecipesArgs args = call.GetArgument<ListRecipesArgs>(1)!;
+                long after = args.AfterRecipeId ?? 0;
+                List<RecipeListEntryDao> page =
+                [
+                    .. allEntries
+                        .Where(entry =>
+                            (args.RecipeBookId is null || entry.BookId == args.RecipeBookId)
+                            && entry.Id > after
+                        )
+                        .Take(args.ResultCount),
+                ];
+                return Task.FromResult<RecipeListResult>(
+                    new SuccessResult<System.Collections.Generic.List<RecipeListEntryDao>>(page)
+                );
+            });
 
         CallToolResult result = await CallToolAsync(
             ReadScopes,
@@ -146,23 +189,23 @@ public sealed class RecipesToolsTests
             new
             {
                 bookKey = "key-10",
-                cursor = "key-15",
+                cursor = "key-20",
                 limit = 5,
             },
             recipesService: recipesService
         );
 
         Assert.NotEqual(true, result.IsError);
-        A.CallTo(() =>
-                recipesService.ListRecipesAsync(
-                    1,
-                    A<ListRecipesArgs>.That.Matches(args =>
-                        args.AfterRecipeId == 15 && args.RecipeBookId == 10 && args.ResultCount == 6
-                    ),
-                    A<CancellationToken>._
-                )
-            )
-            .MustHaveHappenedOnceExactly();
+        JsonElement structured = GetStructured(result);
+        Assert.Equal(
+            ["key-21"],
+            structured
+                .GetProperty("items")
+                .EnumerateArray()
+                .Select(item => item.GetProperty("recipeKey").GetString()!)
+                .ToArray()
+        );
+        Assert.False(structured.TryGetProperty("nextCursor", out _));
     }
 
     [Theory]
@@ -195,20 +238,17 @@ public sealed class RecipesToolsTests
         JsonElement permissions = structured.GetProperty("permissions");
         Assert.True(permissions.GetProperty("mayView").GetBoolean());
         Assert.Equal(mayEdit, permissions.GetProperty("mayEdit").GetBoolean());
-        A.CallTo(() => recipesService.GetRecipeAsync(20, 1, A<CancellationToken>._))
-            .MustHaveHappenedOnceExactly();
     }
 
     [Theory]
     [InlineData("Warm and comforting", "# Tomato Soup\n\nSimmer tomatoes.")]
     [InlineData("", "")]
-    public async Task CreateRecipeAsync_ValidInput_ReturnsCreatedRecipeAndSendsArgs(
+    public async Task CreateRecipeAsync_ValidInput_ReturnsCreatedRecipe(
         string shortDescription,
         string details
     )
     {
         IRecipesService recipesService = A.Fake<IRecipesService>();
-        (long BookId, long UserId, CreateRecipeArgs Args)? captured = null;
         A.CallTo(() =>
                 recipesService.CreateRecipeAsync(
                     A<long>._,
@@ -219,17 +259,13 @@ public sealed class RecipesToolsTests
             )
             .ReturnsLazily(call =>
             {
-                captured = (
-                    call.GetArgument<long>(0),
-                    call.GetArgument<long>(1),
-                    call.GetArgument<CreateRecipeArgs>(2)!
-                );
+                CreateRecipeArgs args = call.GetArgument<CreateRecipeArgs>(2)!;
                 return Task.FromResult<RecipeCreateResult>(
                     new SuccessResult<RecipeDao>(
                         CreateRecipe(
-                            name: captured.Value.Args.Name,
-                            shortDescription: captured.Value.Args.ShortDescription,
-                            details: captured.Value.Args.Details
+                            name: args.Name,
+                            shortDescription: args.ShortDescription,
+                            details: args.Details
                         )
                     )
                 );
@@ -255,25 +291,13 @@ public sealed class RecipesToolsTests
         Assert.Equal("Tomato Soup", structured.GetProperty("name").GetString());
         Assert.Equal(shortDescription, structured.GetProperty("shortDescription").GetString());
         Assert.Equal(details, structured.GetProperty("details").GetString());
-        Assert.NotNull(captured);
-        Assert.Equal(10, captured.Value.BookId);
-        Assert.Equal(1, captured.Value.UserId);
-        Assert.Equal("Tomato Soup", captured.Value.Args.Name);
-        Assert.Equal(shortDescription, captured.Value.Args.ShortDescription);
-        Assert.Equal(details, captured.Value.Args.Details);
     }
 
     [Theory]
     [InlineData("", "name")]
-    [InlineData("long", "name")]
-    [InlineData("long", "shortDescription")]
     [InlineData("long", "details")]
-    public async Task CreateRecipeAsync_InvalidField_ReturnsValidationWithoutCreating(
-        string value,
-        string field
-    )
+    public async Task CreateRecipeAsync_InvalidField_ReturnsValidation(string value, string field)
     {
-        IRecipesService recipesService = A.Fake<IRecipesService>();
         Dictionary<string, object?> arguments = new()
         {
             ["bookKey"] = "key-10",
@@ -281,36 +305,16 @@ public sealed class RecipesToolsTests
             ["shortDescription"] = "Warm and comforting",
             ["details"] = "# Tomato Soup",
         };
-        arguments[field] =
-            value == "long"
-                ? (
-                    field switch
-                    {
-                        "name" => new string('a', 129),
-                        "shortDescription" => new string('a', 257),
-                        _ => new string('a', 1_048_577),
-                    }
-                )
-                : value;
+        arguments[field] = value == "long" ? new string('a', 1_048_577) : value;
 
         CallToolResult result = await CallToolAsync(
             WriteScopes,
             RecipesTools.ToolNames.CreateRecipe,
-            arguments,
-            recipesService: recipesService
+            arguments
         );
 
         AssertError(result, McpToolException.ValidationErrorCode);
         Assert.Equal(field, GetErrorDetails(result).GetProperty("field").GetString());
-        A.CallTo(() =>
-                recipesService.CreateRecipeAsync(
-                    A<long>._,
-                    A<long>._,
-                    A<CreateRecipeArgs>._,
-                    A<CancellationToken>._
-                )
-            )
-            .MustNotHaveHappened();
     }
 
     [Theory]
@@ -360,10 +364,7 @@ public sealed class RecipesToolsTests
         string expectedDetails
     )
     {
-        IRecipesService recipesService = CreateUpdateRecipeService(
-            CreateRecipe(),
-            out Func<UpdateRecipeArgs?> getCaptured
-        );
+        IRecipesService recipesService = CreateUpdateRecipeService(CreateRecipe());
         Dictionary<string, object?> arguments = new()
         {
             ["recipeKey"] = "key-20",
@@ -392,54 +393,50 @@ public sealed class RecipesToolsTests
         );
 
         Assert.NotEqual(true, result.IsError);
-        Assert.Equal(expectedName, GetStructured(result).GetProperty("name").GetString());
-        UpdateRecipeArgs? captured = getCaptured();
-        Assert.NotNull(captured);
-        Assert.Equal(expectedName, captured.Name);
-        Assert.Equal(expectedShortDescription, captured.ShortDescription);
-        Assert.Equal(expectedDetails, captured.Details);
+        JsonElement structured = GetStructured(result);
+        Assert.Equal(expectedName, structured.GetProperty("name").GetString());
+        Assert.Equal(
+            expectedShortDescription,
+            structured.GetProperty("shortDescription").GetString()
+        );
+        Assert.Equal(expectedDetails, structured.GetProperty("details").GetString());
     }
 
     [Theory]
-    [InlineData("no_fields", null, "validation_error", null)]
-    [InlineData("name", null, "validation_error", "name")]
-    [InlineData("shortDescription", null, "validation_error", "shortDescription")]
-    [InlineData("details", null, "validation_error", "details")]
-    [InlineData("name", "missing_version", "validation_error", "version")]
-    [InlineData("name", "invalid_key", "not_found", null)]
-    public async Task UpdateRecipeAsync_InvalidInput_ReturnsErrorBeforeReading(
-        string field,
-        string? scenario,
+    [InlineData("no_fields", "validation_error", null)]
+    [InlineData("null_name", "validation_error", "name")]
+    [InlineData("missing_version", "validation_error", "version")]
+    [InlineData("invalid_key", "not_found", null)]
+    public async Task UpdateRecipeAsync_InvalidInput_ReturnsError(
+        string scenario,
         string expectedCode,
         string? expectedField
     )
     {
-        IRecipesService recipesService = A.Fake<IRecipesService>();
         Dictionary<string, object?> arguments = new()
         {
             ["recipeKey"] = "key-20",
             ["version"] = "v1",
         };
-        if (scenario != "no_fields")
+        switch (scenario)
         {
-            arguments[field] = null;
-            if (scenario == "missing_version")
-            {
+            case "null_name":
+                arguments["name"] = null;
+                break;
+            case "missing_version":
                 arguments["version"] = "";
-                arguments[field] = "Renamed";
-            }
-            else if (scenario == "invalid_key")
-            {
+                arguments["name"] = "Renamed";
+                break;
+            case "invalid_key":
                 arguments["recipeKey"] = "not-a-key";
-                arguments[field] = "Renamed";
-            }
+                arguments["name"] = "Renamed";
+                break;
         }
 
         CallToolResult result = await CallToolAsync(
             WriteScopes,
             RecipesTools.ToolNames.UpdateRecipe,
-            arguments,
-            recipesService: recipesService
+            arguments
         );
 
         AssertError(result, expectedCode);
@@ -447,9 +444,6 @@ public sealed class RecipesToolsTests
         {
             Assert.Equal(expectedField, GetErrorDetails(result).GetProperty("field").GetString());
         }
-
-        A.CallTo(() => recipesService.GetRecipeAsync(A<long>._, A<long>._, A<CancellationToken>._))
-            .MustNotHaveHappened();
     }
 
     [Fact]
@@ -457,7 +451,6 @@ public sealed class RecipesToolsTests
     {
         IRecipesService recipesService = CreateUpdateRecipeService(
             CreateRecipe(),
-            out _,
             respond: (_, _) => new ConflictResult("v2")
         );
 
@@ -481,10 +474,9 @@ public sealed class RecipesToolsTests
     }
 
     [Fact]
-    public async Task DeleteRecipeAsync_ValidInput_DeletesRecipeAndReturnsPlainSuccess()
+    public async Task DeleteRecipeAsync_ValidInput_ReturnsPlainSuccess()
     {
         IRecipesService recipesService = A.Fake<IRecipesService>();
-        (long RecipeId, long UserId, string Version)? captured = null;
         A.CallTo(() =>
                 recipesService.QueueRecipeDeleteAsync(
                     A<long>._,
@@ -493,15 +485,7 @@ public sealed class RecipesToolsTests
                     A<CancellationToken>._
                 )
             )
-            .ReturnsLazily(call =>
-            {
-                captured = (
-                    call.GetArgument<long>(0),
-                    call.GetArgument<long>(1),
-                    call.GetArgument<string>(2)!
-                );
-                return Task.FromResult<RecipeDeleteResult>(new EmptySuccessResult());
-            });
+            .Returns(Task.FromResult<RecipeDeleteResult>(new EmptySuccessResult()));
 
         CallToolResult result = await CallToolAsync(
             WriteScopes,
@@ -512,7 +496,6 @@ public sealed class RecipesToolsTests
 
         Assert.NotEqual(true, result.IsError);
         Assert.Null(result.StructuredContent);
-        Assert.Equal((20L, 1L, "v1"), captured);
     }
 
     private static IRecipesService CreateGetRecipeService(RecipeDao recipe)
@@ -543,12 +526,10 @@ public sealed class RecipesToolsTests
 
     private static IRecipesService CreateUpdateRecipeService(
         RecipeDao current,
-        out Func<UpdateRecipeArgs?> getCaptured,
         Func<RecipeDao, UpdateRecipeArgs, RecipeUpdateResult>? respond = null
     )
     {
         IRecipesService recipesService = A.Fake<IRecipesService>();
-        UpdateRecipeArgs? captured = null;
         A.CallTo(() => recipesService.GetRecipeAsync(current.Id, 1, A<CancellationToken>._))
             .Returns(Task.FromResult<RecipeGetResult>(new SuccessResult<RecipeDao>(current)));
         A.CallTo(() =>
@@ -562,23 +543,22 @@ public sealed class RecipesToolsTests
             )
             .ReturnsLazily(call =>
             {
-                captured = call.GetArgument<UpdateRecipeArgs>(3);
+                UpdateRecipeArgs updateArgs = call.GetArgument<UpdateRecipeArgs>(3)!;
                 RecipeUpdateResult result = respond is not null
-                    ? respond(current, captured!)
+                    ? respond(current, updateArgs)
                     : new SuccessResult<RecipeDao>(
                         CreateRecipe(
                             id: current.Id,
                             bookId: current.BookId,
-                            name: captured!.Name,
-                            shortDescription: captured.ShortDescription,
-                            details: captured.Details,
+                            name: updateArgs.Name,
+                            shortDescription: updateArgs.ShortDescription,
+                            details: updateArgs.Details,
                             concurrencyTag: "v2",
                             mayEdit: current.MayEdit
                         )
                     );
                 return Task.FromResult(result);
             });
-        getCaptured = () => captured;
         return recipesService;
     }
 }

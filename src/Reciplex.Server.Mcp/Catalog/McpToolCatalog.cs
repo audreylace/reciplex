@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Claims;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
@@ -11,6 +12,9 @@ namespace Reciplex.Server.Mcp.Catalog;
 /// </summary>
 public sealed class McpToolCatalog
 {
+    /// <summary>
+    /// Service responsible for evaluating authorization policies
+    /// </summary>
     private readonly IAuthorizationService _authorizationService;
 
     /// <summary>
@@ -103,7 +107,7 @@ public sealed class McpToolCatalog
     /// <param name="name">the tool name</param>
     /// <param name="entry">the matching entry</param>
     /// <returns><c>true</c> when found; otherwise <c>false</c></returns>
-    public bool TryGetEntry(string name, out McpToolEntry entry)
+    private bool TryGetEntry(string name, [NotNullWhen(true)] out McpToolEntry? entry)
     {
         McpToolEntry? match = Entries.FirstOrDefault(entry =>
             string.Equals(entry.Name, name, StringComparison.Ordinal)
@@ -159,7 +163,7 @@ public sealed class McpToolCatalog
     )
     {
         if (
-            TryGetEntry(name, out McpToolEntry entry)
+            TryGetEntry(name, out McpToolEntry? entry)
             && await IsAuthorizedAsync(user, entry.Tool.Metadata, resource)
         )
         {

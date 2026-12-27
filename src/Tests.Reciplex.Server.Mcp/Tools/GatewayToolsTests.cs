@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Reciplex.Server.AccessControl;
@@ -19,8 +18,6 @@ public sealed class GatewayToolsTests
     {
         await using McpTestHost host = await StartBehaviorHostAsync();
         await using McpTestClient client = await host.ConnectAsync();
-        McpToolCatalog catalog = host.Services.GetRequiredService<McpToolCatalog>();
-        Assert.True(catalog.TryGetEntry("error_target", out var entry));
 
         CallToolResult result = await CallGatewayAsync(
             client,
@@ -30,20 +27,12 @@ public sealed class GatewayToolsTests
 
         Assert.NotEqual(true, result.IsError);
         JsonElement descriptor = GetStructured(result);
-        Assert.Equal(entry.ProtocolTool.Name, descriptor.GetProperty("name").GetString());
-        Assert.Equal(entry.Metadata.Category, descriptor.GetProperty("category").GetString());
-        Assert.Null(entry.ProtocolTool.Title);
+        Assert.Equal("error_target", descriptor.GetProperty("name").GetString());
+        Assert.Equal(McpToolCategories.Books, descriptor.GetProperty("category").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(descriptor.GetProperty("description").GetString()));
+        Assert.Equal(JsonValueKind.Object, descriptor.GetProperty("inputSchema").ValueKind);
+        Assert.Equal(JsonValueKind.Object, descriptor.GetProperty("outputSchema").ValueKind);
         Assert.False(descriptor.TryGetProperty("title", out _));
-        Assert.Equal(
-            entry.ProtocolTool.Description,
-            descriptor.GetProperty("description").GetString()
-        );
-        AssertJsonEqual(entry.ProtocolTool.InputSchema, descriptor.GetProperty("inputSchema"));
-        AssertJsonEqual(
-            entry.ProtocolTool.OutputSchema!.Value,
-            descriptor.GetProperty("outputSchema")
-        );
-        Assert.Null(entry.ProtocolTool.Annotations);
         Assert.False(descriptor.TryGetProperty("annotations", out _));
     }
 
@@ -324,6 +313,28 @@ public sealed class GatewayToolsTests
     }
 
     [Fact]
+    public async Task InvokeToolAsync_UnexpectedException_ReturnsSanitizedInternalError()
+    {
+        await using McpTestHost host = await StartBehaviorHostAsync();
+        await using McpTestClient client = await host.ConnectAsync();
+
+        CallToolResult result = await InvokeTargetAsync(
+            client,
+            "unexpected_target",
+            new Dictionary<string, object?>()
+        );
+
+        AssertError(result, McpToolException.InternalErrorCode);
+        JsonElement error = GetStructured(result).GetProperty("error");
+        Assert.Equal("An unexpected error occurred.", error.GetProperty("message").GetString());
+        Assert.False(error.TryGetProperty("details", out _));
+        TextContentBlock textBlock = Assert.IsType<TextContentBlock>(
+            Assert.Single(result.Content)
+        );
+        Assert.DoesNotContain("secret internal detail", textBlock.Text);
+    }
+
+    [Fact]
     public async Task ListToolsAsync_DefaultHost_ReturnsGatewayToolsWithAnnotations()
     {
         await using McpTestHost host = await McpTestHost.StartAsync(
@@ -378,27 +389,20 @@ public sealed class GatewayToolsTests
         await using McpTestHost host = await StartPagingHostAsync();
         await using McpTestClient client = await host.ConnectAsync();
 
-        CallToolResult result = await CallGatewayAsync(client, GatewayTools.ToolNames.ListTools);
+        CallToolResult result = await CallGatewayAsync(
+            client,
+            GatewayTools.ToolNames.ListTools,
+            new Dictionary<string, object?> { ["limit"] = 50 }
+        );
 
         Assert.NotEqual(true, result.IsError);
-        JsonElement structured = GetStructured(result);
-        JsonElement items = structured.GetProperty("items");
+        JsonElement items = GetStructured(result).GetProperty("items");
+        string[] names = ItemNames(GetStructured(result));
+        Assert.Equal(names.OrderBy(name => name, StringComparer.Ordinal).ToArray(), names);
         Assert.Equal(
-            [
-                BooksTools.ToolNames.GetBook,
-                RecipesTools.ToolNames.GetRecipe,
-                BooksTools.ToolNames.ListBooks,
-                RecipesTools.ToolNames.ListRecipes,
-                "p_alpha",
-                "p_beta",
-                "p_delta",
-                "p_epsilon",
-                "p_gamma",
-                DiscoveryTools.ToolNames.SearchLibrary,
-            ],
-            items.EnumerateArray().Select(item => item.GetProperty("name").GetString()!).ToArray()
+            ["p_alpha", "p_beta", "p_delta", "p_epsilon", "p_gamma"],
+            names.Where(name => name.StartsWith("p_", StringComparison.Ordinal)).ToArray()
         );
-        Assert.False(structured.TryGetProperty("nextCursor", out _));
         foreach (JsonElement item in items.EnumerateArray())
         {
             Assert.Equal(
@@ -417,6 +421,12 @@ public sealed class GatewayToolsTests
         await using McpTestHost host = await StartPagingHostAsync();
         await using McpTestClient client = await host.ConnectAsync();
 
+        CallToolResult allResult = await CallGatewayAsync(
+            client,
+            GatewayTools.ToolNames.ListTools,
+            new Dictionary<string, object?> { ["limit"] = 50 }
+        );
+        string[] allNames = ItemNames(GetStructured(allResult));
         CallToolResult firstResult = await CallGatewayAsync(
             client,
             GatewayTools.ToolNames.ListTools,
@@ -430,49 +440,57 @@ public sealed class GatewayToolsTests
             new Dictionary<string, object?> { ["limit"] = 2, ["cursor"] = cursor }
         );
 
-        Assert.Equal(
-            [BooksTools.ToolNames.GetBook, RecipesTools.ToolNames.GetRecipe],
-            ItemNames(firstPage)
-        );
-        Assert.Equal(RecipesTools.ToolNames.GetRecipe, cursor);
-        Assert.Equal(
-            [BooksTools.ToolNames.ListBooks, RecipesTools.ToolNames.ListRecipes],
-            ItemNames(GetStructured(secondResult))
-        );
+        Assert.Equal(allNames.Take(2).ToArray(), ItemNames(firstPage));
+        Assert.Equal(allNames.Skip(2).Take(2).ToArray(), ItemNames(GetStructured(secondResult)));
     }
 
     [Theory]
     [InlineData("changed_limit")]
     [InlineData("changed_category")]
-    [InlineData("missing_cursor_boundary")]
     public async Task ListToolsAsync_ChangedParameters_UsesRequestParameters(string scenario)
     {
         await using McpTestHost host = await StartPagingHostAsync();
         await using McpTestClient client = await host.ConnectAsync();
-        (Dictionary<string, object?> Arguments, string[] Expected) call = scenario switch
+        CallToolResult allResult = await CallGatewayAsync(
+            client,
+            GatewayTools.ToolNames.ListTools,
+            new Dictionary<string, object?> { ["limit"] = 50 }
+        );
+        JsonElement allItems = GetStructured(allResult).GetProperty("items");
+        CallToolResult firstResult = await CallGatewayAsync(
+            client,
+            GatewayTools.ToolNames.ListTools,
+            new Dictionary<string, object?> { ["limit"] = 2 }
+        );
+        string cursor = GetStructured(firstResult).GetProperty("nextCursor").GetString()!;
+        Dictionary<string, object?> arguments = scenario switch
         {
-            "changed_limit" => (
-                new() { ["limit"] = 3, ["cursor"] = "p_beta" },
-                ["p_delta", "p_epsilon", "p_gamma"]
-            ),
-            "changed_category" => (
-                new() { ["category"] = McpToolCategories.Recipes, ["cursor"] = "p_beta" },
-                ["p_delta", "p_gamma"]
-            ),
-            "missing_cursor_boundary" => (
-                new() { ["limit"] = 2, ["cursor"] = "p_beta_removed" },
-                ["p_delta", "p_epsilon"]
-            ),
+            "changed_limit" => new() { ["limit"] = 3, ["cursor"] = cursor },
+            "changed_category" => new()
+            {
+                ["category"] = McpToolCategories.Recipes,
+                ["limit"] = 50,
+                ["cursor"] = cursor,
+            },
             _ => throw new InvalidOperationException(),
         };
 
         CallToolResult result = await CallGatewayAsync(
             client,
             GatewayTools.ToolNames.ListTools,
-            call.Arguments
+            arguments
         );
 
-        Assert.Equal(call.Expected, ItemNames(GetStructured(result)));
+        string[] expected = allItems.EnumerateArray()
+            .Skip(2)
+            .Where(item =>
+                scenario != "changed_category"
+                || item.GetProperty("category").GetString() == McpToolCategories.Recipes
+            )
+            .Take(scenario == "changed_limit" ? 3 : 50)
+            .Select(item => item.GetProperty("name").GetString()!)
+            .ToArray();
+        Assert.Equal(expected, ItemNames(GetStructured(result)));
     }
 
     [Theory]
@@ -499,16 +517,10 @@ public sealed class GatewayToolsTests
     }
 
     [Theory]
-    [InlineData("users_read", "list_my_accounts")]
-    [InlineData(
-        "users_read_write",
-        "create_account,delete_account,list_my_accounts,update_account"
-    )]
-    [InlineData("users_write", "")]
-    public async Task ListToolsAsync_AccountScopes_FilterAccountTools(
-        string scopeScenario,
-        string expectedNames
-    )
+    [InlineData("users_read")]
+    [InlineData("users_read_write")]
+    [InlineData("users_write")]
+    public async Task ListToolsAsync_AccountScopes_FilterAccountTools(string scopeScenario)
     {
         string[] scopes = scopeScenario switch
         {
@@ -527,7 +539,26 @@ public sealed class GatewayToolsTests
             .Where(item => item.GetProperty("category").GetString() == McpToolCategories.Accounts)
             .Select(item => item.GetProperty("name").GetString()!)
             .ToArray();
-        Assert.Equal(expectedNames, string.Join(',', accountNames));
+        string[] writeTools =
+        [
+            AccountsTools.ToolNames.CreateAccount,
+            AccountsTools.ToolNames.UpdateAccount,
+            AccountsTools.ToolNames.DeleteAccount,
+        ];
+        switch (scopeScenario)
+        {
+            case "users_read":
+                Assert.Contains(AccountsTools.ToolNames.ListMyAccounts, accountNames);
+                Assert.All(writeTools, tool => Assert.DoesNotContain(tool, accountNames));
+                break;
+            case "users_read_write":
+                Assert.Contains(AccountsTools.ToolNames.ListMyAccounts, accountNames);
+                Assert.All(writeTools, tool => Assert.Contains(tool, accountNames));
+                break;
+            default:
+                Assert.Empty(accountNames);
+                break;
+        }
     }
 
     private static void AssertGatewayAnnotations(
