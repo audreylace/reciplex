@@ -34,7 +34,7 @@ export function BookSettingLandingPage() {
   const navigate = useNavigate();
 
   if (isError) {
-    <LoadingFailedAlert />;
+    return <LoadingFailedAlert />;
   }
 
   if (isPending) {
@@ -68,6 +68,7 @@ export function BookSettingLandingPage() {
             />
           </ListItemButton>
           <ListItemButton
+            disabled={!data.mayEdit}
             onClick={() => navigate(makeBookDetailsSettingsPath(bookId))}
           >
             <ListItemIcon>
@@ -78,7 +79,10 @@ export function BookSettingLandingPage() {
               secondary="Edit book name and description"
             />
           </ListItemButton>
-          <ListItemButton onClick={() => navigate(makeBookDeletePath(bookId))}>
+          <ListItemButton
+            disabled={!data.mayDelete}
+            onClick={() => navigate(makeBookDeletePath(bookId))}
+          >
             <ListItemIcon>
               <Delete />
             </ListItemIcon>
@@ -88,6 +92,7 @@ export function BookSettingLandingPage() {
             />
           </ListItemButton>
           <ListItemButton
+            disabled={!data.mayManageAccess}
             onClick={() => navigate(makeShareSettingsPath(bookId))}
           >
             <ListItemIcon>
@@ -99,6 +104,7 @@ export function BookSettingLandingPage() {
             />
           </ListItemButton>
           <ListItemButton
+            disabled={!data.mayManageAccess}
             onClick={() => navigate(makeManageAccessPath(bookId))}
           >
             <ListItemIcon>

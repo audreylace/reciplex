@@ -8,7 +8,6 @@ import { useRecipeClientStateContext } from "../../hooks/useRecipeClientStateCon
 import { useEffect, useRef } from "react";
 import { PageHeader } from "../../../core/components/page-header/page-header.component";
 import { BookMenuButton } from "../../components/book-menu-button/book-menu-button.component";
-import { useActiveUserKey } from "../../../auth/hooks/useActiveUser.hook";
 import { SharedRecipeBookIndicator } from "../../components/shared-recipe-book-indicator/shared-recipe-book-indicator.component";
 import { BrowserTitle } from "../../../core/components/browser-title/browser-title.component";
 
@@ -24,7 +23,6 @@ export function ViewRecipeBookPageBody({
   const selectedSize = useRecipeClientStateContext(
     (state) => state.recipeListPageSize,
   );
-  const currentUser = useActiveUserKey();
   const {
     data: book,
     isError: getRecipeBookError,
@@ -116,7 +114,7 @@ export function ViewRecipeBookPageBody({
             bookId={book.id}
             mayEdit={book.mayEdit}
             mayShare={book.mayShare}
-            mayLeave={book.ownerId !== currentUser}
+            mayLeave={book.mayLeave}
             shareKey={book.shareKey}
             bookName={book.name}
           />
@@ -127,7 +125,7 @@ export function ViewRecipeBookPageBody({
         pending={getRecipesPending}
         recipes={recipeList ?? undefined}
         nextLoading={nextRecipeEnabled && nextRecipePending}
-        mayEdit={book.mayEdit ?? false}
+        mayEdit={book.mayEdit}
         next={
           nextRecipeEnabled &&
           nextRecipeSuccess &&

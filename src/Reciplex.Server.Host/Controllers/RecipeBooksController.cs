@@ -75,7 +75,7 @@ public class RecipeBooksController(
         {
             Database.Results.NotFoundResult => TypedResults.NotFound(),
             SuccessResult<RecipeBookDao> { Value: RecipeBookDao book } => TypedResults.Ok(
-                ToJson(book)
+                ToJson(book, userId)
             ),
             _ => throw new NotImplementedException(),
         };
@@ -159,7 +159,7 @@ public class RecipeBooksController(
 
         return updateResult.Result switch
         {
-            SuccessResult<RecipeBookDao> success => TypedResults.Ok(ToJson(success.Value)),
+            SuccessResult<RecipeBookDao> success => TypedResults.Ok(ToJson(success.Value, userId)),
 
             Database.Results.NotFoundResult or ForbiddenResult => TypedResults.NotFound(),
 
@@ -284,7 +284,7 @@ public class RecipeBooksController(
         {
             SuccessResult<RecipeBookDao> success => TypedResults.Created(
                 (string?)null,
-                ToJson(success.Value)
+                ToJson(success.Value, userId)
             ),
             ValidationFailureResult => TypedResults.BadRequest(),
             _ => throw new NotImplementedException(),
@@ -388,7 +388,7 @@ public class RecipeBooksController(
         return result.Result switch
         {
             SuccessResult<List<RecipeBookDao>> success => TypedResults.Ok(
-                success.Value.Select(ToJson)
+                success.Value.Select(book => ToJson(book, userId))
             ),
             ValidationFailureResult validation => TypedResults.BadRequest(),
 
@@ -480,7 +480,7 @@ public class RecipeBooksController(
 
         return result.Result switch
         {
-            SuccessResult<RecipeBookDao> success => TypedResults.Ok(ToJson(success.Value)),
+            SuccessResult<RecipeBookDao> success => TypedResults.Ok(ToJson(success.Value, userId)),
 
             Database.Results.NotFoundResult or ForbiddenResult or UserNotFoundResult =>
                 TypedResults.NotFound(),
@@ -943,8 +943,11 @@ public class RecipeBooksController(
     /// Builds an instance of <see cref="RecipeBookJsonResponse"/>
     /// </summary>
     /// <param name="book">the dao data to convert</param>
-    private RecipeBookJsonResponse ToJson(RecipeBookDao book)
+    /// <param name="userId">the resolved user id</param>
+    private RecipeBookJsonResponse ToJson(RecipeBookDao book, long userId)
     {
+        bool hasBooksWriteScope = HttpContext.User.HasScope(Scopes.BooksWrite);
+        bool mayShare = book.MayShareBook && hasBooksWriteScope;
         return new RecipeBookJsonResponse()
         {
             BookKey = stringIdProvider.AsString(book.Id),
@@ -954,11 +957,13 @@ public class RecipeBooksController(
             Created = book.Created,
             LastModified = book.LastModified,
             ConcurrencyTag = book.ConcurrencyTag,
-            MayEdit = book.MayEditBook && HttpContext.User.HasScope(Scopes.BooksWrite),
-            MayDelete = book.MayDeleteBook,
-            MayShare = book.MayShareBook,
-            MayManageAccess = book.MayManageAccess,
-            ShareKey = book.MayShareBook ? book.ShareKey : null,
+            MayEdit = book.MayEditBook && hasBooksWriteScope,
+            MayDelete = book.MayDeleteBook && hasBooksWriteScope,
+            MayShare = mayShare,
+            MayManageAccess = book.MayManageAccess && hasBooksWriteScope,
+            MayLeave =
+                book.OwningUserId != userId && HttpContext.User.HasScope(Scopes.ShareRequestsWrite),
+            ShareKey = mayShare ? book.ShareKey : null,
         };
     }
 }
