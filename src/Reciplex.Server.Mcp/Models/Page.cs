@@ -11,13 +11,11 @@ public sealed class Page<T>
     /// <summary>
     /// the page items
     /// </summary>
-    [JsonPropertyName("items")]
     public required IReadOnlyList<T> Items { get; init; }
 
     /// <summary>
     /// the next page cursor, omitted on the last page
     /// </summary>
-    [JsonPropertyName("nextCursor")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? NextCursor { get; init; }
 }

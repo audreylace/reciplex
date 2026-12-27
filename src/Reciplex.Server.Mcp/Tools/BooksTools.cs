@@ -1,11 +1,8 @@
 using System.ComponentModel;
-using System.Globalization;
 using System.Security.Claims;
 using FluentValidation;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
-using NodaTime;
-using NodaTime.Text;
 using Reciplex.Server.Abstractions.StringIdProvider;
 using Reciplex.Server.AccessControl;
 using Reciplex.Server.Database;
@@ -762,13 +759,7 @@ public sealed class BooksTools(
             Name = book.Name,
             ShortDescription = book.ShortDescription,
             Owned = book.OwningUserId == accountUserId,
-            Permissions = new BookPermissions
-            {
-                MayEdit = book.MayEditBook,
-                MayDelete = book.MayDeleteBook,
-                MayShare = book.MayShareBook,
-                MayManageAccess = book.MayManageAccess,
-            },
+            MayEdit = book.MayEditBook,
             Sharing = new BookSharing
             {
                 Enabled = sharingEnabled,
@@ -778,16 +769,6 @@ public sealed class BooksTools(
                         : null,
             },
             Version = book.ConcurrencyTag,
-            Created = FormatInstant(book.Created),
-            LastModified = FormatInstant(book.LastModified),
         };
     }
-
-    /// <summary>
-    /// Formats a timestamp as an ISO 8601 UTC string.
-    /// </summary>
-    /// <param name="instant">the instant to format</param>
-    /// <returns>the formatted timestamp</returns>
-    private static string FormatInstant(Instant instant) =>
-        instant.ToString(InstantPattern.General.PatternText, CultureInfo.InvariantCulture);
 }

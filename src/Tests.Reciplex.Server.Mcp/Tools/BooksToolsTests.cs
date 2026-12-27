@@ -218,14 +218,10 @@ public sealed class BooksToolsTests
         Assert.Equal("Alice's Book", structured.GetProperty("name").GetString());
         Assert.Equal("Book description", structured.GetProperty("shortDescription").GetString());
         Assert.True(structured.GetProperty("owned").GetBoolean());
+        Assert.True(structured.GetProperty("mayEdit").GetBoolean());
         Assert.Equal("v1", structured.GetProperty("version").GetString());
-        Assert.Equal("2023-11-14T22:13:20Z", structured.GetProperty("created").GetString());
-        Assert.Equal("2023-11-14T22:15:00Z", structured.GetProperty("lastModified").GetString());
-        JsonElement permissions = structured.GetProperty("permissions");
-        Assert.True(permissions.GetProperty("mayEdit").GetBoolean());
-        Assert.True(permissions.GetProperty("mayDelete").GetBoolean());
-        Assert.True(permissions.GetProperty("mayShare").GetBoolean());
-        Assert.True(permissions.GetProperty("mayManageAccess").GetBoolean());
+        Assert.False(structured.TryGetProperty("created", out _));
+        Assert.False(structured.TryGetProperty("lastModified", out _));
         JsonElement sharing = structured.GetProperty("sharing");
         Assert.True(sharing.GetProperty("enabled").GetBoolean());
         Assert.EndsWith(

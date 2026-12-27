@@ -235,22 +235,20 @@ public sealed class SharingTools(
     /// <param name="bookKey">the opaque book key</param>
     /// <param name="account">the optional explicit account key</param>
     /// <param name="cancellationToken">the cancellation token</param>
-    /// <returns>the withdrawal result</returns>
     [McpServerTool(
         Name = ToolNames.WithdrawBookAccess,
         Title = "Withdraw book access",
         ReadOnly = false,
         Destructive = true,
         Idempotent = false,
-        OpenWorld = false,
-        UseStructuredContent = true
+        OpenWorld = false
     )]
     [RequireMcpScope(Scopes.ShareRequestsWrite)]
     [McpToolCategory(Category = McpToolCategories.Sharing)]
     [Description(
         "Withdraw the resolved account's pending request or approved access to a book immediately."
     )]
-    public async Task<WithdrawBookAccessResult> WithdrawBookAccessAsync(
+    public async Task WithdrawBookAccessAsync(
         RequestContext<CallToolRequestParams> context,
         ClaimsPrincipal user,
         [Description("The opaque book key.")] string bookKey,
@@ -288,11 +286,7 @@ public sealed class SharingTools(
         switch (result.Result)
         {
             case EmptySuccessResult:
-                return new WithdrawBookAccessResult
-                {
-                    BookKey = stringIdProvider.AsString(bookId),
-                    Withdrawn = true,
-                };
+                return;
             case NotFoundResult:
                 throw McpToolException.NotFound("Book access was not found.");
             case ValidationFailureResult failure:
@@ -604,20 +598,18 @@ public sealed class SharingTools(
     /// <param name="collaboratorKey">the opaque collaborator account key</param>
     /// <param name="account">the optional explicit account key</param>
     /// <param name="cancellationToken">the cancellation token</param>
-    /// <returns>the revocation result</returns>
     [McpServerTool(
         Name = ToolNames.RevokeBookAccess,
         Title = "Revoke book access",
         ReadOnly = false,
         Destructive = true,
         Idempotent = false,
-        OpenWorld = false,
-        UseStructuredContent = true
+        OpenWorld = false
     )]
     [RequireMcpScope(Scopes.BooksRead, Scopes.BookAccessManage)]
     [McpToolCategory(Category = McpToolCategories.Sharing)]
     [Description("Revoke and remove any access entry for a collaborator on a book immediately.")]
-    public async Task<RevokeBookAccessResult> RevokeBookAccessAsync(
+    public async Task RevokeBookAccessAsync(
         RequestContext<CallToolRequestParams> context,
         ClaimsPrincipal user,
         [Description("The opaque book key.")] string bookKey,
@@ -670,12 +662,7 @@ public sealed class SharingTools(
         switch (result.Result)
         {
             case EmptySuccessResult:
-                return new RevokeBookAccessResult
-                {
-                    BookKey = stringIdProvider.AsString(bookId),
-                    CollaboratorKey = stringIdProvider.AsString(collaboratorId),
-                    Status = "revoked",
-                };
+                return;
             case NotFoundResult:
                 throw McpToolException.NotFound("Access entry was not found.");
             case ForbiddenResult:
@@ -740,7 +727,7 @@ public sealed class SharingTools(
             CollaboratorKey = stringIdProvider.AsString(entry.UserId),
             DisplayName = entry.UserDisplayName,
             Status = MapEntryStatus(entry),
-            MayEdit = entry.Reviewed && entry.MayViewBook && entry.MayEditBook,
+            MayEdit = entry.Reviewed && entry.MayViewBook ? entry.MayEditBook : null,
         };
 
     /// <summary>

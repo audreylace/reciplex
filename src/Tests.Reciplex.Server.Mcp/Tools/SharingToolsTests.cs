@@ -276,7 +276,7 @@ public sealed class SharingToolsTests
     }
 
     [Fact]
-    public async Task WithdrawBookAccessAsync_Success_ReturnsWithdrawnResult()
+    public async Task WithdrawBookAccessAsync_Success_ReturnsPlainSuccess()
     {
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         A.CallTo(() => recipeBooksService.WithdrawShareAccessAsync(10, 1, A<CancellationToken>._))
@@ -290,9 +290,7 @@ public sealed class SharingToolsTests
         );
 
         Assert.NotEqual(true, result.IsError);
-        JsonElement structured = GetStructured(result);
-        Assert.Equal("key-10", structured.GetProperty("bookKey").GetString());
-        Assert.True(structured.GetProperty("withdrawn").GetBoolean());
+        Assert.Null(result.StructuredContent);
     }
 
     [Theory]
@@ -339,11 +337,13 @@ public sealed class SharingToolsTests
         if (status is null)
         {
             Assert.Equal("pending", items[0].GetProperty("status").GetString());
+            Assert.False(items[0].TryGetProperty("mayEdit", out _));
             Assert.Equal("approved", items[1].GetProperty("status").GetString());
             Assert.Equal("key-22", items[1].GetProperty("collaboratorKey").GetString());
             Assert.Equal("Carol", items[1].GetProperty("displayName").GetString());
             Assert.True(items[1].GetProperty("mayEdit").GetBoolean());
             Assert.Equal("denied", items[2].GetProperty("status").GetString());
+            Assert.False(items[2].TryGetProperty("mayEdit", out _));
         }
         else
         {
@@ -457,11 +457,11 @@ public sealed class SharingToolsTests
         Assert.Equal("key-21", structured.GetProperty("collaboratorKey").GetString());
         Assert.Equal("Bob", structured.GetProperty("displayName").GetString());
         Assert.Equal("denied", structured.GetProperty("status").GetString());
-        Assert.False(structured.GetProperty("mayEdit").GetBoolean());
+        Assert.False(structured.TryGetProperty("mayEdit", out _));
     }
 
     [Fact]
-    public async Task RevokeBookAccessAsync_ExistingEntry_ReturnsRevokedResult()
+    public async Task RevokeBookAccessAsync_ExistingEntry_ReturnsPlainSuccess()
     {
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         A.CallTo(() => recipeBooksService.RevokeShareAccessAsync(10, 1, 21, A<CancellationToken>._))
@@ -475,10 +475,7 @@ public sealed class SharingToolsTests
         );
 
         Assert.NotEqual(true, result.IsError);
-        JsonElement structured = GetStructured(result);
-        Assert.Equal("key-10", structured.GetProperty("bookKey").GetString());
-        Assert.Equal("key-21", structured.GetProperty("collaboratorKey").GetString());
-        Assert.Equal("revoked", structured.GetProperty("status").GetString());
+        Assert.Null(result.StructuredContent);
     }
 
     [Theory]

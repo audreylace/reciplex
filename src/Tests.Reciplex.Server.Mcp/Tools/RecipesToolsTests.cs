@@ -233,11 +233,9 @@ public sealed class RecipesToolsTests
             structured.GetProperty("details").GetString()
         );
         Assert.Equal("v1", structured.GetProperty("version").GetString());
-        Assert.Equal("2023-11-14T22:13:20Z", structured.GetProperty("created").GetString());
-        Assert.Equal("2023-11-14T22:15:00Z", structured.GetProperty("lastModified").GetString());
-        JsonElement permissions = structured.GetProperty("permissions");
-        Assert.True(permissions.GetProperty("mayView").GetBoolean());
-        Assert.Equal(mayEdit, permissions.GetProperty("mayEdit").GetBoolean());
+        Assert.Equal(mayEdit, structured.GetProperty("mayEdit").GetBoolean());
+        Assert.False(structured.TryGetProperty("created", out _));
+        Assert.False(structured.TryGetProperty("lastModified", out _));
     }
 
     [Theory]

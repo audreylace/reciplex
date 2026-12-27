@@ -1,11 +1,8 @@
 using System.ComponentModel;
-using System.Globalization;
 using System.Security.Claims;
 using FluentValidation.Results;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
-using NodaTime;
-using NodaTime.Text;
 using Reciplex.Server.Abstractions.StringIdProvider;
 using Reciplex.Server.AccessControl;
 using Reciplex.Server.Database;
@@ -654,10 +651,8 @@ public sealed class RecipesTools(
             Name = recipe.Name,
             ShortDescription = recipe.ShortDescription,
             Details = recipe.Details,
-            Permissions = new RecipePermissions { MayView = true, MayEdit = recipe.MayEdit },
+            MayEdit = recipe.MayEdit,
             Version = recipe.ConcurrencyTag,
-            Created = FormatInstant(recipe.Created),
-            LastModified = FormatInstant(recipe.LastModified),
         };
 
     /// <summary>
@@ -674,12 +669,4 @@ public sealed class RecipesTools(
             BookKey = stringIdProvider.AsString(recipe.BookId),
             Version = recipe.ConcurrencyTag,
         };
-
-    /// <summary>
-    /// Formats a timestamp as an ISO 8601 UTC string.
-    /// </summary>
-    /// <param name="instant">the instant to format</param>
-    /// <returns>the formatted timestamp</returns>
-    private static string FormatInstant(Instant instant) =>
-        instant.ToString(InstantPattern.General.PatternText, CultureInfo.InvariantCulture);
 }
