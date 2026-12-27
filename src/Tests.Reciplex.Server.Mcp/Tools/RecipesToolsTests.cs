@@ -11,7 +11,7 @@ using Reciplex.Server.Database.UsersDomain;
 using Reciplex.Server.Mcp;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Tools;
-using static Tests.Reciplex.Server.Mcp.Tools.AccountToolTestHelper;
+using static Tests.Reciplex.Server.Mcp.Tools.McpToolTestHelper;
 
 namespace Tests.Reciplex.Server.Mcp.Tools;
 
@@ -31,7 +31,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.CreateRecipe,
             new Dictionary<string, object?>
@@ -83,7 +83,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.CreateRecipe,
             new Dictionary<string, object?>
@@ -140,7 +140,7 @@ public sealed class RecipesToolsTests
                 )
                 : value;
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.CreateRecipe,
             arguments
@@ -188,7 +188,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.CreateRecipe,
             new Dictionary<string, object?>
@@ -218,7 +218,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.CreateRecipe,
             new Dictionary<string, object?>
@@ -245,7 +245,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.CreateRecipe,
             new Dictionary<string, object?>
@@ -263,7 +263,6 @@ public sealed class RecipesToolsTests
     [Theory]
     [InlineData("key-")]
     [InlineData("not-a-key")]
-    [InlineData(" ")]
     [InlineData("key--1")]
     public async Task CreateRecipeAsync_InvalidBookKey_ReturnsNotFoundWithoutCreating(
         string bookKey
@@ -278,7 +277,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.CreateRecipe,
             new Dictionary<string, object?>
@@ -291,6 +290,47 @@ public sealed class RecipesToolsTests
         );
 
         AssertError(result, McpToolException.NotFoundCode);
+        A.CallTo(() =>
+                recipesService.CreateRecipeAsync(
+                    A<long>._,
+                    A<long>._,
+                    A<CreateRecipeArgs>._,
+                    A<CancellationToken>._
+                )
+            )
+            .MustNotHaveHappened();
+    }
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData(null)]
+    public async Task CreateRecipeAsync_MissingBookKey_ReturnsValidationError(string? bookKey)
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        IRecipesService recipesService = A.Fake<IRecipesService>();
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
+            usersService: usersService,
+            recipesService: recipesService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            RecipesTools.ToolNames.CreateRecipe,
+            new Dictionary<string, object?>
+            {
+                ["bookKey"] = bookKey,
+                ["name"] = "Tomato Soup",
+                ["shortDescription"] = "Warm and comforting",
+                ["details"] = "Simmer tomatoes.",
+            }
+        );
+
+        AssertError(result, McpToolException.ValidationErrorCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal("bookKey", details.GetProperty("field").GetString());
+        Assert.Equal("Book key is required.", details.GetProperty("message").GetString());
         A.CallTo(() =>
                 recipesService.CreateRecipeAsync(
                     A<long>._,
@@ -327,7 +367,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.CreateRecipe,
             new Dictionary<string, object?>
@@ -368,7 +408,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.CreateRecipe,
             new Dictionary<string, object?>
@@ -406,7 +446,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.CreateRecipe,
             new Dictionary<string, object?>
@@ -503,7 +543,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.DeleteRecipe,
             new Dictionary<string, object?> { ["recipeKey"] = "key-20", ["version"] = "v1" }
@@ -518,8 +558,12 @@ public sealed class RecipesToolsTests
         Assert.Equal("v1", captured.Value.Version);
     }
 
-    [Fact]
-    public async Task DeleteRecipeAsync_EmptyVersion_ReturnsValidationErrorWithoutDeleting()
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task DeleteRecipeAsync_MissingVersion_ReturnsValidationErrorWithoutDeleting(
+        string? version
+    )
     {
         IUsersService usersService = CreateAliceUsersService();
         IRecipesService recipesService = A.Fake<IRecipesService>();
@@ -530,10 +574,10 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.DeleteRecipe,
-            new Dictionary<string, object?> { ["recipeKey"] = "key-20", ["version"] = "" }
+            new Dictionary<string, object?> { ["recipeKey"] = "key-20", ["version"] = version }
         );
 
         AssertError(result, McpToolException.ValidationErrorCode);
@@ -554,7 +598,6 @@ public sealed class RecipesToolsTests
     [Theory]
     [InlineData("key-")]
     [InlineData("not-a-key")]
-    [InlineData(" ")]
     [InlineData("key--1")]
     public async Task DeleteRecipeAsync_InvalidRecipeKey_ReturnsNotFound(string recipeKey)
     {
@@ -567,13 +610,48 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.DeleteRecipe,
             new Dictionary<string, object?> { ["recipeKey"] = recipeKey, ["version"] = "v1" }
         );
 
         AssertError(result, McpToolException.NotFoundCode);
+        A.CallTo(() =>
+                recipesService.QueueRecipeDeleteAsync(
+                    A<long>._,
+                    A<long>._,
+                    A<string>._,
+                    A<CancellationToken>._
+                )
+            )
+            .MustNotHaveHappened();
+    }
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData(null)]
+    public async Task DeleteRecipeAsync_MissingRecipeKey_ReturnsValidationError(string? recipeKey)
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        IRecipesService recipesService = A.Fake<IRecipesService>();
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
+            usersService: usersService,
+            recipesService: recipesService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            RecipesTools.ToolNames.DeleteRecipe,
+            new Dictionary<string, object?> { ["recipeKey"] = recipeKey, ["version"] = "v1" }
+        );
+
+        AssertError(result, McpToolException.ValidationErrorCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal("recipeKey", details.GetProperty("field").GetString());
+        Assert.Equal("Recipe key is required.", details.GetProperty("message").GetString());
         A.CallTo(() =>
                 recipesService.QueueRecipeDeleteAsync(
                     A<long>._,
@@ -597,7 +675,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.DeleteRecipe,
             new Dictionary<string, object?> { ["recipeKey"] = "key-20", ["version"] = "v1" }
@@ -618,7 +696,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.DeleteRecipe,
             new Dictionary<string, object?> { ["recipeKey"] = "key-20", ["version"] = "v1" }
@@ -642,7 +720,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.DeleteRecipe,
             new Dictionary<string, object?> { ["recipeKey"] = "key-20", ["version"] = "v1" }
@@ -674,7 +752,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.DeleteRecipe,
             new Dictionary<string, object?> { ["recipeKey"] = "key-20", ["version"] = "v1" }
@@ -702,7 +780,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.DeleteRecipe,
             new Dictionary<string, object?> { ["recipeKey"] = "key-20", ["version"] = "v1" }
@@ -723,7 +801,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.DeleteRecipe,
             new Dictionary<string, object?>
@@ -763,7 +841,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.DeleteRecipe,
             new Dictionary<string, object?> { ["recipeKey"] = "key-20", ["version"] = "v1" }
@@ -793,7 +871,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.DeleteRecipe,
             new Dictionary<string, object?> { ["recipeKey"] = "key-20", ["version"] = "v1" }
@@ -886,7 +964,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.GetRecipe,
             new Dictionary<string, object?> { ["recipeKey"] = "key-20" }
@@ -943,7 +1021,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.GetRecipe,
             new Dictionary<string, object?> { ["recipeKey"] = "key-20" }
@@ -971,7 +1049,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.GetRecipe,
             new Dictionary<string, object?> { ["recipeKey"] = "key-20" }
@@ -983,7 +1061,6 @@ public sealed class RecipesToolsTests
     [Theory]
     [InlineData("key-")]
     [InlineData("not-a-key")]
-    [InlineData(" ")]
     [InlineData("key--1")]
     public async Task GetRecipeAsync_InvalidRecipeKey_ReturnsNotFoundWithoutReading(
         string recipeKey
@@ -998,13 +1075,41 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.GetRecipe,
             new Dictionary<string, object?> { ["recipeKey"] = recipeKey }
         );
 
         AssertError(result, McpToolException.NotFoundCode);
+        A.CallTo(() => recipesService.GetRecipeAsync(A<long>._, A<long>._, A<CancellationToken>._))
+            .MustNotHaveHappened();
+    }
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData(null)]
+    public async Task GetRecipeAsync_MissingRecipeKey_ReturnsValidationError(string? recipeKey)
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        IRecipesService recipesService = A.Fake<IRecipesService>();
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.BooksRead],
+            usersService: usersService,
+            recipesService: recipesService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            RecipesTools.ToolNames.GetRecipe,
+            new Dictionary<string, object?> { ["recipeKey"] = recipeKey }
+        );
+
+        AssertError(result, McpToolException.ValidationErrorCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal("recipeKey", details.GetProperty("field").GetString());
+        Assert.Equal("Recipe key is required.", details.GetProperty("message").GetString());
         A.CallTo(() => recipesService.GetRecipeAsync(A<long>._, A<long>._, A<CancellationToken>._))
             .MustNotHaveHappened();
     }
@@ -1034,7 +1139,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.GetRecipe,
             new Dictionary<string, object?> { ["recipeKey"] = "key-20", ["account"] = "key-2" }
@@ -1057,7 +1162,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.GetRecipe,
             new Dictionary<string, object?> { ["recipeKey"] = "key-20", ["extra"] = true }
@@ -1077,7 +1182,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.GetRecipe,
             new Dictionary<string, object?> { ["recipeKey"] = "key-20" }
@@ -1119,7 +1224,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.ListRecipes,
             new Dictionary<string, object?>()
@@ -1173,7 +1278,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.ListRecipes,
             new Dictionary<string, object?> { ["limit"] = 2 }
@@ -1214,7 +1319,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.ListRecipes,
             new Dictionary<string, object?>
@@ -1260,7 +1365,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.ListRecipes,
             new Dictionary<string, object?> { ["bookKey"] = "key-10" }
@@ -1285,7 +1390,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.ListRecipes,
             new Dictionary<string, object?> { ["bookKey"] = bookKey }
@@ -1321,7 +1426,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.ListRecipes,
             new Dictionary<string, object?> { [argumentName] = argumentValue }
@@ -1351,7 +1456,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.ListRecipes,
             new Dictionary<string, object?> { ["extra"] = true }
@@ -1377,7 +1482,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.ListRecipes,
             new Dictionary<string, object?>()
@@ -1408,7 +1513,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.ListRecipes,
             new Dictionary<string, object?>()
@@ -1456,7 +1561,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.UpdateRecipe,
             new Dictionary<string, object?>
@@ -1520,7 +1625,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.UpdateRecipe,
             new Dictionary<string, object?>
@@ -1557,7 +1662,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.UpdateRecipe,
             new Dictionary<string, object?>
@@ -1584,7 +1689,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.UpdateRecipe,
             new Dictionary<string, object?> { ["recipeKey"] = "key-20", ["version"] = "v1" }
@@ -1627,7 +1732,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.UpdateRecipe,
             new Dictionary<string, object?>
@@ -1646,8 +1751,12 @@ public sealed class RecipesToolsTests
             .MustNotHaveHappened();
     }
 
-    [Fact]
-    public async Task UpdateRecipeAsync_EmptyVersion_ReturnsValidationErrorWithoutReading()
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task UpdateRecipeAsync_MissingVersion_ReturnsValidationErrorWithoutReading(
+        string? version
+    )
     {
         IUsersService usersService = CreateAliceUsersService();
         IRecipesService recipesService = A.Fake<IRecipesService>();
@@ -1658,13 +1767,13 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.UpdateRecipe,
             new Dictionary<string, object?>
             {
                 ["recipeKey"] = "key-20",
-                ["version"] = "",
+                ["version"] = version,
                 ["name"] = "Roasted Tomato Soup",
             }
         );
@@ -1717,7 +1826,7 @@ public sealed class RecipesToolsTests
                 )
                 : value;
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.UpdateRecipe,
             arguments
@@ -1753,7 +1862,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.UpdateRecipe,
             new Dictionary<string, object?>
@@ -1780,7 +1889,6 @@ public sealed class RecipesToolsTests
     [Theory]
     [InlineData("key-")]
     [InlineData("not-a-key")]
-    [InlineData(" ")]
     [InlineData("key--1")]
     public async Task UpdateRecipeAsync_InvalidRecipeKey_ReturnsNotFoundWithoutReading(
         string recipeKey
@@ -1795,7 +1903,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.UpdateRecipe,
             new Dictionary<string, object?>
@@ -1807,6 +1915,39 @@ public sealed class RecipesToolsTests
         );
 
         AssertError(result, McpToolException.NotFoundCode);
+        A.CallTo(() => recipesService.GetRecipeAsync(A<long>._, A<long>._, A<CancellationToken>._))
+            .MustNotHaveHappened();
+    }
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData(null)]
+    public async Task UpdateRecipeAsync_MissingRecipeKey_ReturnsValidationError(string? recipeKey)
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        IRecipesService recipesService = A.Fake<IRecipesService>();
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
+            usersService: usersService,
+            recipesService: recipesService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            RecipesTools.ToolNames.UpdateRecipe,
+            new Dictionary<string, object?>
+            {
+                ["recipeKey"] = recipeKey,
+                ["version"] = "v1",
+                ["name"] = "Roasted Tomato Soup",
+            }
+        );
+
+        AssertError(result, McpToolException.ValidationErrorCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal("recipeKey", details.GetProperty("field").GetString());
+        Assert.Equal("Recipe key is required.", details.GetProperty("message").GetString());
         A.CallTo(() => recipesService.GetRecipeAsync(A<long>._, A<long>._, A<CancellationToken>._))
             .MustNotHaveHappened();
     }
@@ -1845,7 +1986,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.UpdateRecipe,
             new Dictionary<string, object?>
@@ -1895,7 +2036,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.UpdateRecipe,
             new Dictionary<string, object?>
@@ -1928,7 +2069,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.UpdateRecipe,
             new Dictionary<string, object?>
@@ -1966,7 +2107,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.UpdateRecipe,
             new Dictionary<string, object?>
@@ -2000,7 +2141,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.UpdateRecipe,
             new Dictionary<string, object?>
@@ -2028,7 +2169,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.UpdateRecipe,
             new Dictionary<string, object?>
@@ -2062,7 +2203,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.UpdateRecipe,
             new Dictionary<string, object?>
@@ -2090,7 +2231,7 @@ public sealed class RecipesToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             RecipesTools.ToolNames.UpdateRecipe,
             new Dictionary<string, object?>

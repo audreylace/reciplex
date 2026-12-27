@@ -224,10 +224,13 @@ public sealed class BooksTools(
     )
     {
         McpArgumentValidator.RejectUnknownArguments(context, "bookKey", "account");
-        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
-        {
-            throw McpToolException.NotFound("Book was not found.");
-        }
+        long bookId = McpArgumentValidator.DecodeRequiredKey(
+            stringIdProvider,
+            bookKey,
+            "bookKey",
+            "Book key",
+            "Book was not found."
+        );
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -385,13 +388,14 @@ public sealed class BooksTools(
             );
         }
 
-        McpArgumentValidator.ThrowIfInvalid(
-            await new VersionValidator().ValidateAsync(version, cancellationToken)
+        VersionValidator.ValidateOrThrow(version);
+        long bookId = McpArgumentValidator.DecodeRequiredKey(
+            stringIdProvider,
+            bookKey,
+            "bookKey",
+            "Book key",
+            "Book was not found."
         );
-        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
-        {
-            throw McpToolException.NotFound("Book was not found.");
-        }
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -497,13 +501,14 @@ public sealed class BooksTools(
     )
     {
         McpArgumentValidator.RejectUnknownArguments(context, "bookKey", "version", "account");
-        McpArgumentValidator.ThrowIfInvalid(
-            await new VersionValidator().ValidateAsync(version, cancellationToken)
+        VersionValidator.ValidateOrThrow(version);
+        long bookId = McpArgumentValidator.DecodeRequiredKey(
+            stringIdProvider,
+            bookKey,
+            "bookKey",
+            "Book key",
+            "Book was not found."
         );
-        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
-        {
-            throw McpToolException.NotFound("Book was not found.");
-        }
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -579,13 +584,14 @@ public sealed class BooksTools(
     )
     {
         McpArgumentValidator.RejectUnknownArguments(context, "bookKey", "version", "account");
-        McpArgumentValidator.ThrowIfInvalid(
-            await new VersionValidator().ValidateAsync(version, cancellationToken)
+        VersionValidator.ValidateOrThrow(version);
+        long bookId = McpArgumentValidator.DecodeRequiredKey(
+            stringIdProvider,
+            bookKey,
+            "bookKey",
+            "Book key",
+            "Book was not found."
         );
-        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
-        {
-            throw McpToolException.NotFound("Book was not found.");
-        }
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -666,13 +672,14 @@ public sealed class BooksTools(
     )
     {
         McpArgumentValidator.RejectUnknownArguments(context, "bookKey", "version", "account");
-        McpArgumentValidator.ThrowIfInvalid(
-            await new VersionValidator().ValidateAsync(version, cancellationToken)
+        VersionValidator.ValidateOrThrow(version);
+        long bookId = McpArgumentValidator.DecodeRequiredKey(
+            stringIdProvider,
+            bookKey,
+            "bookKey",
+            "Book key",
+            "Book was not found."
         );
-        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
-        {
-            throw McpToolException.NotFound("Book was not found.");
-        }
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,

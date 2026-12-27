@@ -28,6 +28,8 @@ public sealed record ContextResult(
 
 public sealed record ScopeResult(string Value);
 
+public sealed record MetaResult(string MetaJson);
+
 [McpServerToolType]
 internal sealed class ScopedTestTools
 {
@@ -110,6 +112,13 @@ internal sealed class ScopeTestTools
     [McpToolCategory(Category = McpToolCategories.Sharing)]
     [Description("Read sharing.")]
     public static ScopeResult ShareRead() => new("share");
+
+    [McpServerTool(Name = "book_split_dual", UseStructuredContent = true)]
+    [RequireMcpScope(Scopes.BooksRead)]
+    [RequireMcpScope(Scopes.BooksWrite)]
+    [McpToolCategory(Category = McpToolCategories.Books)]
+    [Description("Read and write books via separate scope attributes.")]
+    public static ScopeResult BookSplitDual() => new("split-dual");
 }
 
 [McpServerToolType]
@@ -183,15 +192,12 @@ internal sealed class GatewayBehaviorTestTools
     public static string UnexpectedTarget() =>
         throw new InvalidOperationException("secret internal detail");
 
-    [McpServerTool(Name = "cancel_target", UseStructuredContent = true)]
+    [McpServerTool(Name = "meta_target", UseStructuredContent = true)]
     [RequireMcpScope(Scopes.BooksRead)]
     [McpToolCategory(Category = McpToolCategories.Books)]
-    [Description("Cancellation target.")]
-    public static async Task<string> CancelTarget(CancellationToken cancellationToken)
-    {
-        await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-        return "never";
-    }
+    [Description("Meta target.")]
+    public static MetaResult MetaTarget(RequestContext<CallToolRequestParams> context) =>
+        new(context.Params?.Meta?.ToJsonString() ?? string.Empty);
 
     [McpServerTool(Name = "context_target", UseStructuredContent = true)]
     [RequireMcpScope(Scopes.BooksRead)]

@@ -1,4 +1,5 @@
 using FluentValidation;
+using Reciplex.Server.Mcp.Errors;
 
 namespace Reciplex.Server.Mcp.Validation;
 
@@ -16,5 +17,19 @@ internal sealed class VersionValidator : AbstractValidator<string>
             .NotEmpty()
             .WithMessage("Version is required.")
             .OverridePropertyName("version");
+    }
+
+    /// <summary>
+    /// Validates an observed resource version, throwing a validation tool error when it is missing.
+    /// </summary>
+    /// <param name="version">the observed resource version</param>
+    public static void ValidateOrThrow(string? version)
+    {
+        if (version is null)
+        {
+            throw McpToolException.Validation("Version is required.", "version");
+        }
+
+        McpArgumentValidator.ThrowIfInvalid(new VersionValidator().Validate(version));
     }
 }

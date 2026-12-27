@@ -183,9 +183,7 @@ public sealed class AccountsTools(
             cancellationToken
         );
         McpArgumentValidator.ThrowIfInvalid(displayNameValidation);
-        McpArgumentValidator.ThrowIfInvalid(
-            await new VersionValidator().ValidateAsync(version, cancellationToken)
-        );
+        VersionValidator.ValidateOrThrow(version);
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
             account,
@@ -253,9 +251,7 @@ public sealed class AccountsTools(
     )
     {
         McpArgumentValidator.RejectUnknownArguments(context, "version", "displayName", "account");
-        McpArgumentValidator.ThrowIfInvalid(
-            await new VersionValidator().ValidateAsync(version, cancellationToken)
-        );
+        VersionValidator.ValidateOrThrow(version);
         UpdateUserArgs displayNameArgs = new() { DisplayName = displayName };
         McpArgumentValidator.ThrowIfInvalid(
             await new UpdateUserArgsValidator().ValidateAsync(displayNameArgs, cancellationToken)

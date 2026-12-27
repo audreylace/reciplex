@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,6 +29,12 @@ public static class ServiceCollectionExtensions
     {
         services.AddAuthorization();
         services.AddHttpContextAccessor();
+        services
+            .AddAuthentication()
+            .AddScheme<AuthenticationSchemeOptions, McpUnavailableAuthenticationHandler>(
+                McpEndpointExtensions.UnavailableAuthenticationScheme,
+                null
+            );
         services.AddSingleton<IAuthorizationHandler, McpScopeAuthorizationHandler>();
         services.AddSingleton<McpToolCatalog>();
         services.AddSingleton<McpAccountResolver>();
@@ -42,7 +49,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<McpSharingMapper>();
         services.AddScoped<McpToolResultMapper>();
 
-        JsonSerializerOptions gatewaySerializerOptions = new(McpJsonUtilities.DefaultOptions)
+        JsonSerializerOptions mcpToolSerializerOptions = new(McpJsonUtilities.DefaultOptions)
         {
             UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         };
@@ -67,12 +74,12 @@ public static class ServiceCollectionExtensions
                 options.Stateless = true;
                 options.ConfigureSessionOptions = ConfigureSessionOptions;
             })
-            .WithTools<GatewayTools>(gatewaySerializerOptions)
-            .WithTools<AccountsTools>(gatewaySerializerOptions)
-            .WithTools<BooksTools>(gatewaySerializerOptions)
-            .WithTools<RecipesTools>(gatewaySerializerOptions)
-            .WithTools<DiscoveryTools>(gatewaySerializerOptions)
-            .WithTools<SharingTools>(gatewaySerializerOptions)
+            .WithTools<GatewayTools>(mcpToolSerializerOptions)
+            .WithTools<AccountsTools>(mcpToolSerializerOptions)
+            .WithTools<BooksTools>(mcpToolSerializerOptions)
+            .WithTools<RecipesTools>(mcpToolSerializerOptions)
+            .WithTools<DiscoveryTools>(mcpToolSerializerOptions)
+            .WithTools<SharingTools>(mcpToolSerializerOptions)
             .AddAuthorizationFilters()
             .WithRequestFilters(filters =>
             {

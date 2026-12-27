@@ -72,11 +72,6 @@ public sealed class SharingTools(
     }
 
     /// <summary>
-    /// Number of attempts when a concurrent access mutation conflicts.
-    /// </summary>
-    private const int RetryAttempts = 5;
-
-    /// <summary>
     /// Checks the resolved account's access status for a recipe book.
     /// </summary>
     /// <param name="context">the current request context</param>
@@ -116,10 +111,13 @@ public sealed class SharingTools(
             throw McpToolException.Validation("Share key must not be empty.", "shareKey");
         }
 
-        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
-        {
-            throw McpToolException.NotFound("Book was not found.");
-        }
+        long bookId = McpArgumentValidator.DecodeRequiredKey(
+            stringIdProvider,
+            bookKey,
+            "bookKey",
+            "Book key",
+            "Book was not found."
+        );
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -191,10 +189,13 @@ public sealed class SharingTools(
             throw McpToolException.Validation("Share key must not be empty.", "shareKey");
         }
 
-        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
-        {
-            throw McpToolException.NotFound("Book was not found.");
-        }
+        long bookId = McpArgumentValidator.DecodeRequiredKey(
+            stringIdProvider,
+            bookKey,
+            "bookKey",
+            "Book key",
+            "Book was not found."
+        );
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -202,36 +203,33 @@ public sealed class SharingTools(
             cancellationToken
         );
 
-        for (int attempt = 0; attempt < RetryAttempts; attempt++)
+        DatabaseResultVariant<
+            SuccessResult<RecipeBookAccessRequestStatus>,
+            NotFoundResult,
+            ValidationFailureResult,
+            ConflictResult
+        > result = await recipeBooksService.RequestShareAccessAsync(
+            bookId,
+            resolvedAccount.UserId,
+            shareKey,
+            cancellationToken
+        );
+
+        switch (result.Result)
         {
-            DatabaseResultVariant<
-                SuccessResult<RecipeBookAccessRequestStatus>,
-                NotFoundResult,
-                ValidationFailureResult,
-                ConflictResult
-            > result = await recipeBooksService.RequestShareAccessAsync(
-                bookId,
-                resolvedAccount.UserId,
-                shareKey,
-                cancellationToken
-            );
-
-            switch (result.Result)
-            {
-                case SuccessResult<RecipeBookAccessRequestStatus> success:
-                    return sharingMapper.MapAccessStatus(success.Value);
-                case NotFoundResult:
-                    throw McpToolException.NotFound("Book or share link was not found.");
-                case ValidationFailureResult failure:
-                    throw McpArgumentValidator.ToValidationException(failure);
-                case ConflictResult:
-                    continue;
-                default:
-                    throw new InvalidOperationException("Unexpected request book access result.");
-            }
+            case SuccessResult<RecipeBookAccessRequestStatus> success:
+                return sharingMapper.MapAccessStatus(success.Value);
+            case NotFoundResult:
+                throw McpToolException.NotFound("Book or share link was not found.");
+            case ValidationFailureResult failure:
+                throw MapSharingValidationFailure(failure);
+            case ConflictResult:
+                throw new InvalidOperationException(
+                    "Request book access conflicted after bounded domain retries."
+                );
+            default:
+                throw new InvalidOperationException("Unexpected request book access result.");
         }
-
-        throw McpToolException.Internal();
     }
 
     /// <summary>
@@ -267,10 +265,13 @@ public sealed class SharingTools(
     )
     {
         McpArgumentValidator.RejectUnknownArguments(context, "bookKey", "account");
-        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
-        {
-            throw McpToolException.NotFound("Book was not found.");
-        }
+        long bookId = McpArgumentValidator.DecodeRequiredKey(
+            stringIdProvider,
+            bookKey,
+            "bookKey",
+            "Book key",
+            "Book was not found."
+        );
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -278,55 +279,37 @@ public sealed class SharingTools(
             cancellationToken
         );
 
-        for (int attempt = 0; attempt < RetryAttempts; attempt++)
+        DatabaseResultVariant<
+            EmptySuccessResult,
+            NotFoundResult,
+            ValidationFailureResult,
+            ConflictResult
+        > result = await recipeBooksService.WithdrawShareAccessAsync(
+            bookId,
+            resolvedAccount.UserId,
+            cancellationToken
+        );
+
+        switch (result.Result)
         {
-            DatabaseResultVariant<
-                EmptySuccessResult,
-                NotFoundResult,
-                ValidationFailureResult,
-                ConflictResult
-            > result = await recipeBooksService.WithdrawShareAccessAsync(
-                bookId,
-                resolvedAccount.UserId,
-                cancellationToken
-            );
-
-            switch (result.Result)
-            {
-                case EmptySuccessResult:
-                    return new WithdrawBookAccessResult
-                    {
-                        BookKey = stringIdProvider.AsString(bookId),
-                        Withdrawn = true,
-                    };
-                case NotFoundResult:
-                    throw McpToolException.NotFound("Book access was not found.");
-                case ValidationFailureResult failure:
-                    throw McpArgumentValidator.ToValidationException(failure);
-                case ConflictResult:
-                    continue;
-                default:
-                    throw new InvalidOperationException("Unexpected withdraw book access result.");
-            }
+            case EmptySuccessResult:
+                return new WithdrawBookAccessResult
+                {
+                    BookKey = stringIdProvider.AsString(bookId),
+                    Withdrawn = true,
+                };
+            case NotFoundResult:
+                throw McpToolException.NotFound("Book access was not found.");
+            case ValidationFailureResult failure:
+                throw MapSharingValidationFailure(failure);
+            case ConflictResult:
+                throw new InvalidOperationException(
+                    "Withdraw book access conflicted after bounded domain retries."
+                );
+            default:
+                throw new InvalidOperationException("Unexpected withdraw book access result.");
         }
-
-        throw McpToolException.Internal();
     }
-
-    /// <summary>
-    /// The default page size when the caller omits the limit.
-    /// </summary>
-    private const int DefaultLimit = 25;
-
-    /// <summary>
-    /// The minimum allowed page size.
-    /// </summary>
-    private const int MinLimit = 1;
-
-    /// <summary>
-    /// The maximum allowed page size.
-    /// </summary>
-    private const int MaxLimit = 100;
 
     /// <summary>
     /// Lists access entries for a recipe book in creation order.
@@ -335,11 +318,9 @@ public sealed class SharingTools(
     /// <param name="user">the authenticated caller</param>
     /// <param name="bookKey">the opaque book key</param>
     /// <param name="status">the optional status filter: pending, approved, or denied</param>
-    /// <param name="limit">page size from 1 to 100, default 25</param>
-    /// <param name="cursor">continuation token from the last returned collaborator key</param>
     /// <param name="account">the optional explicit account key</param>
     /// <param name="cancellationToken">the cancellation token</param>
-    /// <returns>the access entry page</returns>
+    /// <returns>the access entries</returns>
     [McpServerTool(
         Name = ToolNames.ListBookAccess,
         Title = "List book access",
@@ -354,27 +335,18 @@ public sealed class SharingTools(
     [Description(
         "List a book's access entries in creation order, optionally filtered by status, for owners who can manage access."
     )]
-    public async Task<Page<AccessEntry>> ListBookAccessAsync(
+    public async Task<IReadOnlyList<AccessEntry>> ListBookAccessAsync(
         RequestContext<CallToolRequestParams> context,
         ClaimsPrincipal user,
         [Description("The opaque book key.")] string bookKey,
         [Description("Optional status filter: pending, approved, or denied.")]
             string? status = null,
-        [Description("Page size from 1 to 100; defaults to 25.")] int? limit = DefaultLimit,
-        [Description("Continuation token returned by a previous page.")] string? cursor = null,
         [Description("Optional account key; inferred when the caller has one account.")]
             string? account = null,
         CancellationToken cancellationToken = default
     )
     {
-        McpArgumentValidator.RejectUnknownArguments(
-            context,
-            "bookKey",
-            "status",
-            "limit",
-            "cursor",
-            "account"
-        );
+        McpArgumentValidator.RejectUnknownArguments(context, "bookKey", "status", "account");
         if (status is not null && status is not ("pending" or "approved" or "denied"))
         {
             throw McpToolException.Validation(
@@ -383,35 +355,13 @@ public sealed class SharingTools(
             );
         }
 
-        int effectiveLimit = limit ?? DefaultLimit;
-        if (effectiveLimit is < MinLimit or > MaxLimit)
-        {
-            throw McpToolException.Validation(
-                $"Limit must be between {MinLimit} and {MaxLimit}.",
-                "limit"
-            );
-        }
-
-        long? afterCursor = null;
-        if (cursor is not null)
-        {
-            if (string.IsNullOrWhiteSpace(cursor))
-            {
-                throw McpToolException.Validation("Cursor must not be empty.", "cursor");
-            }
-
-            if (stringIdProvider.AsNonNegativeLong(cursor) is not long decodedUserId)
-            {
-                throw McpToolException.Validation("Cursor is invalid.", "cursor");
-            }
-
-            afterCursor = decodedUserId;
-        }
-
-        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
-        {
-            throw McpToolException.NotFound("Book was not found.");
-        }
+        long bookId = McpArgumentValidator.DecodeRequiredKey(
+            stringIdProvider,
+            bookKey,
+            "bookKey",
+            "Book key",
+            "Book was not found."
+        );
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -432,48 +382,18 @@ public sealed class SharingTools(
         switch (result.Result)
         {
             case SuccessResult<List<RecipeBookUserPermissionsDao>> success:
-                List<RecipeBookUserPermissionsDao> entries = success.Value;
-                int startIndex = 0;
-                if (afterCursor is long cursorValue)
+                List<AccessEntry> accessEntries = [];
+                foreach (RecipeBookUserPermissionsDao entry in success.Value)
                 {
-                    int cursorIndex = entries.FindIndex(entry => entry.UserId == cursorValue);
-                    if (cursorIndex < 0)
-                    {
-                        cursorIndex = entries.FindIndex(entry => entry.Id == cursorValue);
-                    }
-
-                    if (cursorIndex < 0)
-                    {
-                        throw McpToolException.Validation("Cursor is invalid.", "cursor");
-                    }
-
-                    startIndex = cursorIndex + 1;
-                }
-
-                List<AccessEntry> pageItems = [];
-                bool hasMore = false;
-                for (int index = startIndex; index < entries.Count; index++)
-                {
-                    RecipeBookUserPermissionsDao entry = entries[index];
                     if (status is not null && McpSharingMapper.MapEntryStatus(entry) != status)
                     {
                         continue;
                     }
 
-                    if (pageItems.Count == effectiveLimit)
-                    {
-                        hasMore = true;
-                        break;
-                    }
-
-                    pageItems.Add(sharingMapper.MapAccessEntry(entry));
+                    accessEntries.Add(sharingMapper.MapAccessEntry(entry));
                 }
 
-                return new Page<AccessEntry>
-                {
-                    Items = pageItems,
-                    NextCursor = hasMore ? pageItems[^1].CollaboratorKey : null,
-                };
+                return accessEntries;
             case NotFoundResult:
                 throw McpToolException.NotFound("Book was not found.");
             case ForbiddenResult:
@@ -533,15 +453,21 @@ public sealed class SharingTools(
             throw McpToolException.Validation("Permission must be view or edit.", "permission");
         }
 
-        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
-        {
-            throw McpToolException.NotFound("Book was not found.");
-        }
+        long bookId = McpArgumentValidator.DecodeRequiredKey(
+            stringIdProvider,
+            bookKey,
+            "bookKey",
+            "Book key",
+            "Book was not found."
+        );
 
-        if (stringIdProvider.AsNonNegativeLong(collaboratorKey) is not long collaboratorId)
-        {
-            throw McpToolException.NotFound("Access entry was not found.");
-        }
+        long collaboratorId = McpArgumentValidator.DecodeRequiredKey(
+            stringIdProvider,
+            collaboratorKey,
+            "collaboratorKey",
+            "Collaborator key",
+            "Access entry was not found."
+        );
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -549,39 +475,36 @@ public sealed class SharingTools(
             cancellationToken
         );
 
-        for (int attempt = 0; attempt < RetryAttempts; attempt++)
+        DatabaseResultVariant<
+            SuccessResult<RecipeBookUserPermissionsDao>,
+            NotFoundResult,
+            ForbiddenResult,
+            ConflictResult
+        > result = await recipeBooksService.ApproveShareAccessAsync(
+            bookId,
+            resolvedAccount.UserId,
+            collaboratorId,
+            permission == "edit",
+            cancellationToken
+        );
+
+        switch (result.Result)
         {
-            DatabaseResultVariant<
-                SuccessResult<RecipeBookUserPermissionsDao>,
-                NotFoundResult,
-                ForbiddenResult,
-                ConflictResult
-            > result = await recipeBooksService.ApproveShareAccessAsync(
-                bookId,
-                resolvedAccount.UserId,
-                collaboratorId,
-                permission == "edit",
-                cancellationToken
-            );
-
-            switch (result.Result)
-            {
-                case SuccessResult<RecipeBookUserPermissionsDao> success:
-                    return sharingMapper.MapAccessEntry(success.Value);
-                case NotFoundResult:
-                    throw McpToolException.NotFound("Access entry was not found.");
-                case ForbiddenResult:
-                    throw McpToolException.Forbidden(
-                        "You do not have permission to manage access to this book."
-                    );
-                case ConflictResult:
-                    continue;
-                default:
-                    throw new InvalidOperationException("Unexpected approve book access result.");
-            }
+            case SuccessResult<RecipeBookUserPermissionsDao> success:
+                return sharingMapper.MapAccessEntry(success.Value);
+            case NotFoundResult:
+                throw McpToolException.NotFound("Access entry was not found.");
+            case ForbiddenResult:
+                throw McpToolException.Forbidden(
+                    "You do not have permission to manage access to this book."
+                );
+            case ConflictResult:
+                throw new InvalidOperationException(
+                    "Approve book access conflicted after bounded domain retries."
+                );
+            default:
+                throw new InvalidOperationException("Unexpected approve book access result.");
         }
-
-        throw McpToolException.Internal();
     }
 
     /// <summary>
@@ -624,15 +547,21 @@ public sealed class SharingTools(
             "collaboratorKey",
             "account"
         );
-        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
-        {
-            throw McpToolException.NotFound("Book was not found.");
-        }
+        long bookId = McpArgumentValidator.DecodeRequiredKey(
+            stringIdProvider,
+            bookKey,
+            "bookKey",
+            "Book key",
+            "Book was not found."
+        );
 
-        if (stringIdProvider.AsNonNegativeLong(collaboratorKey) is not long collaboratorId)
-        {
-            throw McpToolException.NotFound("Access entry was not found.");
-        }
+        long collaboratorId = McpArgumentValidator.DecodeRequiredKey(
+            stringIdProvider,
+            collaboratorKey,
+            "collaboratorKey",
+            "Collaborator key",
+            "Access entry was not found."
+        );
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -640,38 +569,35 @@ public sealed class SharingTools(
             cancellationToken
         );
 
-        for (int attempt = 0; attempt < RetryAttempts; attempt++)
+        DatabaseResultVariant<
+            SuccessResult<RecipeBookUserPermissionsDao>,
+            NotFoundResult,
+            ForbiddenResult,
+            ConflictResult
+        > result = await recipeBooksService.DenyShareAccessAsync(
+            bookId,
+            resolvedAccount.UserId,
+            collaboratorId,
+            cancellationToken
+        );
+
+        switch (result.Result)
         {
-            DatabaseResultVariant<
-                SuccessResult<RecipeBookUserPermissionsDao>,
-                NotFoundResult,
-                ForbiddenResult,
-                ConflictResult
-            > result = await recipeBooksService.DenyShareAccessAsync(
-                bookId,
-                resolvedAccount.UserId,
-                collaboratorId,
-                cancellationToken
-            );
-
-            switch (result.Result)
-            {
-                case SuccessResult<RecipeBookUserPermissionsDao> success:
-                    return sharingMapper.MapAccessEntry(success.Value);
-                case NotFoundResult:
-                    throw McpToolException.NotFound("Access entry was not found.");
-                case ForbiddenResult:
-                    throw McpToolException.Forbidden(
-                        "You do not have permission to manage access to this book."
-                    );
-                case ConflictResult:
-                    continue;
-                default:
-                    throw new InvalidOperationException("Unexpected deny book access result.");
-            }
+            case SuccessResult<RecipeBookUserPermissionsDao> success:
+                return sharingMapper.MapAccessEntry(success.Value);
+            case NotFoundResult:
+                throw McpToolException.NotFound("Access entry was not found.");
+            case ForbiddenResult:
+                throw McpToolException.Forbidden(
+                    "You do not have permission to manage access to this book."
+                );
+            case ConflictResult:
+                throw new InvalidOperationException(
+                    "Deny book access conflicted after bounded domain retries."
+                );
+            default:
+                throw new InvalidOperationException("Unexpected deny book access result.");
         }
-
-        throw McpToolException.Internal();
     }
 
     /// <summary>
@@ -712,15 +638,21 @@ public sealed class SharingTools(
             "collaboratorKey",
             "account"
         );
-        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
-        {
-            throw McpToolException.NotFound("Book was not found.");
-        }
+        long bookId = McpArgumentValidator.DecodeRequiredKey(
+            stringIdProvider,
+            bookKey,
+            "bookKey",
+            "Book key",
+            "Book was not found."
+        );
 
-        if (stringIdProvider.AsNonNegativeLong(collaboratorKey) is not long collaboratorId)
-        {
-            throw McpToolException.NotFound("Access entry was not found.");
-        }
+        long collaboratorId = McpArgumentValidator.DecodeRequiredKey(
+            stringIdProvider,
+            collaboratorKey,
+            "collaboratorKey",
+            "Collaborator key",
+            "Access entry was not found."
+        );
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -728,42 +660,53 @@ public sealed class SharingTools(
             cancellationToken
         );
 
-        for (int attempt = 0; attempt < RetryAttempts; attempt++)
+        DatabaseResultVariant<
+            EmptySuccessResult,
+            NotFoundResult,
+            ForbiddenResult,
+            ConflictResult
+        > result = await recipeBooksService.RevokeShareAccessAsync(
+            bookId,
+            resolvedAccount.UserId,
+            collaboratorId,
+            cancellationToken
+        );
+
+        switch (result.Result)
         {
-            DatabaseResultVariant<
-                EmptySuccessResult,
-                NotFoundResult,
-                ForbiddenResult,
-                ConflictResult
-            > result = await recipeBooksService.RevokeShareAccessAsync(
-                bookId,
-                resolvedAccount.UserId,
-                collaboratorId,
-                cancellationToken
-            );
-
-            switch (result.Result)
-            {
-                case EmptySuccessResult:
-                    return new RevokeBookAccessResult
-                    {
-                        BookKey = stringIdProvider.AsString(bookId),
-                        CollaboratorKey = stringIdProvider.AsString(collaboratorId),
-                        Status = "revoked",
-                    };
-                case NotFoundResult:
-                    throw McpToolException.NotFound("Access entry was not found.");
-                case ForbiddenResult:
-                    throw McpToolException.Forbidden(
-                        "You do not have permission to manage access to this book."
-                    );
-                case ConflictResult:
-                    continue;
-                default:
-                    throw new InvalidOperationException("Unexpected revoke book access result.");
-            }
+            case EmptySuccessResult:
+                return new RevokeBookAccessResult
+                {
+                    BookKey = stringIdProvider.AsString(bookId),
+                    CollaboratorKey = stringIdProvider.AsString(collaboratorId),
+                    Status = "revoked",
+                };
+            case NotFoundResult:
+                throw McpToolException.NotFound("Access entry was not found.");
+            case ForbiddenResult:
+                throw McpToolException.Forbidden(
+                    "You do not have permission to manage access to this book."
+                );
+            case ConflictResult:
+                throw new InvalidOperationException(
+                    "Revoke book access conflicted after bounded domain retries."
+                );
+            default:
+                throw new InvalidOperationException("Unexpected revoke book access result.");
         }
-
-        throw McpToolException.Internal();
     }
+
+    /// <summary>
+    /// Maps sharing validation failures, replacing the REST-only owner field with an MCP input field.
+    /// </summary>
+    /// <param name="failure">the domain validation failure</param>
+    /// <returns>the validation tool exception</returns>
+    private static McpToolException MapSharingValidationFailure(ValidationFailureResult failure) =>
+        McpArgumentValidator.ToValidationException(
+            failure,
+            static field =>
+                string.Equals(field, "userKey", StringComparison.OrdinalIgnoreCase)
+                    ? "bookKey"
+                    : field
+        );
 }

@@ -182,18 +182,15 @@ public sealed class McpToolCatalog
         object? resource
     )
     {
-        if (
-            metadata.Any(static item => item is IAllowAnonymous)
-            || !McpToolValidator.HasAuthorizationRequirements(metadata)
-        )
+        if (!McpToolValidator.HasMcpScopeRequirements(metadata))
         {
-            return true;
+            return false;
         }
 
         AuthorizationPolicy? policy = await CombinePolicyAsync(metadata);
         if (policy is null)
         {
-            return true;
+            return false;
         }
 
         ClaimsPrincipal principal = user ?? new ClaimsPrincipal(new ClaimsIdentity());

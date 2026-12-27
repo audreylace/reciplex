@@ -2,6 +2,7 @@ using System.Text.Json;
 using FluentValidation.Results;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using Reciplex.Server.Abstractions.StringIdProvider;
 using Reciplex.Server.Database.Results;
 using Reciplex.Server.Mcp.Errors;
 
@@ -53,14 +54,49 @@ internal static class McpArgumentValidator
     }
 
     /// <summary>
+    /// Decodes a required key argument, rejecting null or blank values before decoding.
+    /// </summary>
+    /// <param name="stringIdProvider">the key decoder</param>
+    /// <param name="key">the required key argument</param>
+    /// <param name="field">the argument field name</param>
+    /// <param name="label">the human-readable key label</param>
+    /// <param name="notFoundMessage">the message when the key does not decode</param>
+    /// <returns>the decoded non-negative id</returns>
+    public static long DecodeRequiredKey(
+        IStringIdProvider stringIdProvider,
+        string? key,
+        string field,
+        string label,
+        string notFoundMessage
+    )
+    {
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            throw McpToolException.Validation($"{label} is required.", field);
+        }
+
+        if (stringIdProvider.AsNonNegativeLong(key) is not long id)
+        {
+            throw McpToolException.NotFound(notFoundMessage);
+        }
+
+        return id;
+    }
+
+    /// <summary>
     /// Converts a domain validation failure to a validation tool error.
     /// </summary>
     /// <param name="validationFailure">the domain validation failure</param>
+    /// <param name="mapField">optional field name mapper</param>
     /// <returns>the validation tool exception</returns>
-    public static McpToolException ToValidationException(ValidationFailureResult validationFailure)
+    public static McpToolException ToValidationException(
+        ValidationFailureResult validationFailure,
+        Func<string, string>? mapField = null
+    )
     {
         KeyValuePair<string, string[]> error = validationFailure.Errors.First();
-        return ToValidationException(error.Key, error.Value[0]);
+        string field = mapField is null ? error.Key : mapField(error.Key);
+        return ToValidationException(field, error.Value[0]);
     }
 
     /// <summary>

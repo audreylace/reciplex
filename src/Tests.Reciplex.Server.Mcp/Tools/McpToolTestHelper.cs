@@ -1,7 +1,10 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using FakeItEasy;
 using FluentValidation.Results;
+using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 using Reciplex.Server.AccessControl;
 using Reciplex.Server.Database.Results;
 using Reciplex.Server.Database.UsersDomain;
@@ -10,11 +13,11 @@ using Reciplex.Server.Mcp.Tools;
 
 namespace Tests.Reciplex.Server.Mcp.Tools;
 
-internal static class AccountToolTestHelper
+internal static class McpToolTestHelper
 {
     public const string Authority = "https://issuer.test";
 
-    public static Task<CallToolResult> InvokeAccountToolAsync(
+    public static Task<CallToolResult> InvokeWorkflowToolAsync(
         McpTestClient client,
         string toolName,
         Dictionary<string, object?> arguments
@@ -28,7 +31,8 @@ internal static class AccountToolTestHelper
     public static async Task<CallToolResult> CallGatewayAsync(
         McpTestClient client,
         string name,
-        IReadOnlyDictionary<string, object?>? arguments = null
+        IReadOnlyDictionary<string, object?>? arguments = null,
+        CancellationToken cancellationToken = default
     )
     {
         CallToolRequestParams parameters = new()
@@ -36,8 +40,43 @@ internal static class AccountToolTestHelper
             Name = name,
             Arguments = ToArguments(arguments),
         };
-        return await client.Client.CallToolAsync(parameters);
+        return await client.Client.CallToolAsync(parameters, cancellationToken);
     }
+
+    public static Task<CallToolResult> InvokeTargetAsync(
+        McpTestClient client,
+        string targetName,
+        Dictionary<string, object?> targetArguments,
+        CancellationToken cancellationToken = default
+    ) =>
+        CallGatewayAsync(
+            client,
+            GatewayTools.ToolNames.InvokeTool,
+            new Dictionary<string, object?>
+            {
+                ["name"] = targetName,
+                ["arguments"] = targetArguments,
+            },
+            cancellationToken
+        );
+
+    public static Task<McpTestHost> StartPagingHostAsync() =>
+        McpTestHost.StartAsync(
+            scopes: [Scopes.BooksRead],
+            configureMcp: mcp => mcp.WithTools<PagingTestTools>()
+        );
+
+    public static Task<McpTestHost> StartScopeHostAsync(string[] scopes) =>
+        McpTestHost.StartAsync(
+            scopes: scopes,
+            configureMcp: mcp => mcp.WithTools<ScopeTestTools>()
+        );
+
+    public static Task<McpTestHost> StartBehaviorHostAsync() =>
+        McpTestHost.StartAsync(
+            scopes: [Scopes.BooksRead],
+            configureMcp: mcp => mcp.WithTools<GatewayBehaviorTestTools>()
+        );
 
     public static IUsersService CreateAliceUsersService()
     {
@@ -112,6 +151,33 @@ internal static class AccountToolTestHelper
     {
         Assert.True(result.IsError);
         return GetStructured(result).GetProperty("error").GetProperty("details");
+    }
+
+    public static string[] ErrorEnvelopeShape(CallToolResult result)
+    {
+        JsonElement error = GetStructured(result).GetProperty("error");
+        return error
+            .EnumerateObject()
+            .Select(property => property.Name)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    public static string[] ItemNames(JsonElement structured) =>
+        structured
+            .GetProperty("items")
+            .EnumerateArray()
+            .Select(item => item.GetProperty("name").GetString()!)
+            .ToArray();
+
+    public static void AssertJsonEqual(JsonElement expected, JsonElement actual)
+    {
+        JsonNode? expectedNode = JsonNode.Parse(expected.GetRawText());
+        JsonNode? actualNode = JsonNode.Parse(actual.GetRawText());
+        Assert.True(
+            JsonNode.DeepEquals(expectedNode, actualNode),
+            $"Expected {expectedNode?.ToJsonString()} but got {actualNode?.ToJsonString()}."
+        );
     }
 
     private static Dictionary<string, JsonElement> ToArguments(

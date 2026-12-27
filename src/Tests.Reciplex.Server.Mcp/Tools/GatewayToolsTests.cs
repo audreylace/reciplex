@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -7,7 +8,7 @@ using Reciplex.Server.Mcp;
 using Reciplex.Server.Mcp.Catalog;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Tools;
-using static Tests.Reciplex.Server.Mcp.Tools.McpGatewayTestHelper;
+using static Tests.Reciplex.Server.Mcp.Tools.McpToolTestHelper;
 
 namespace Tests.Reciplex.Server.Mcp.Tools;
 
@@ -31,7 +32,8 @@ public sealed class GatewayToolsTests
         JsonElement descriptor = GetStructured(result);
         Assert.Equal(entry.ProtocolTool.Name, descriptor.GetProperty("name").GetString());
         Assert.Equal(entry.Metadata.Category, descriptor.GetProperty("category").GetString());
-        Assert.Equal(entry.ProtocolTool.Title, descriptor.GetProperty("title").GetString());
+        Assert.Null(entry.ProtocolTool.Title);
+        Assert.False(descriptor.TryGetProperty("title", out _));
         Assert.Equal(
             entry.ProtocolTool.Description,
             descriptor.GetProperty("description").GetString()
@@ -39,10 +41,124 @@ public sealed class GatewayToolsTests
         AssertJsonEqual(entry.ProtocolTool.InputSchema, descriptor.GetProperty("inputSchema"));
         Assert.True(descriptor.TryGetProperty("outputSchema", out JsonElement outputSchema));
         AssertJsonEqual(entry.ProtocolTool.OutputSchema!.Value, outputSchema);
-        AssertJsonEqual(
-            JsonSerializer.SerializeToElement(entry.ProtocolTool.Annotations),
-            descriptor.GetProperty("annotations")
+        Assert.Null(entry.ProtocolTool.Annotations);
+        Assert.False(descriptor.TryGetProperty("annotations", out _));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetToolAsync_MissingOrNullName_ReturnsValidationError(bool explicitNull)
+    {
+        await using McpTestHost host = await StartBehaviorHostAsync();
+        await using McpTestClient client = await host.ConnectAsync();
+        Dictionary<string, object?> arguments = explicitNull
+            ? new Dictionary<string, object?> { ["name"] = null }
+            : new Dictionary<string, object?>();
+
+        CallToolResult result = await CallGatewayAsync(
+            client,
+            GatewayTools.ToolNames.GetTool,
+            arguments
         );
+
+        AssertError(result, McpToolException.ValidationErrorCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal(explicitNull ? "name" : "arguments", details.GetProperty("field").GetString());
+        Assert.Equal(
+            explicitNull ? "Tool name is required." : "Invalid arguments.",
+            details.GetProperty("message").GetString()
+        );
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InvokeToolAsync_MissingOrNullName_ReturnsValidationError(bool explicitNull)
+    {
+        await using McpTestHost host = await StartBehaviorHostAsync();
+        await using McpTestClient client = await host.ConnectAsync();
+        Dictionary<string, object?> arguments = new()
+        {
+            ["arguments"] = new Dictionary<string, object?>(),
+        };
+        if (explicitNull)
+        {
+            arguments["name"] = null;
+        }
+
+        CallToolResult result = await CallGatewayAsync(
+            client,
+            GatewayTools.ToolNames.InvokeTool,
+            arguments
+        );
+
+        AssertError(result, McpToolException.ValidationErrorCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal(explicitNull ? "name" : "arguments", details.GetProperty("field").GetString());
+        Assert.Equal(
+            explicitNull ? "Tool name is required." : "Invalid arguments.",
+            details.GetProperty("message").GetString()
+        );
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InvokeToolAsync_MissingOrNullArguments_ReturnsValidationError(
+        bool explicitNull
+    )
+    {
+        await using McpTestHost host = await StartBehaviorHostAsync();
+        await using McpTestClient client = await host.ConnectAsync();
+        Dictionary<string, object?> arguments = new() { ["name"] = "validate_target" };
+        if (explicitNull)
+        {
+            arguments["arguments"] = null;
+        }
+
+        CallToolResult result = await CallGatewayAsync(
+            client,
+            GatewayTools.ToolNames.InvokeTool,
+            arguments
+        );
+
+        AssertError(result, McpToolException.ValidationErrorCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal("arguments", details.GetProperty("field").GetString());
+        Assert.Equal(
+            explicitNull ? "Arguments must be an object." : "Invalid arguments.",
+            details.GetProperty("message").GetString()
+        );
+    }
+
+    [Fact]
+    public async Task InvokeToolAsync_WithMeta_ForwardsMetaToTargetTool()
+    {
+        await using McpTestHost host = await StartBehaviorHostAsync();
+        await using McpTestClient client = await host.ConnectAsync();
+
+        CallToolResult result = await client.Client.CallToolAsync(
+            new CallToolRequestParams
+            {
+                Name = GatewayTools.ToolNames.InvokeTool,
+                Arguments = new Dictionary<string, JsonElement>
+                {
+                    ["name"] = JsonSerializer.SerializeToElement("meta_target"),
+                    ["arguments"] = JsonSerializer.SerializeToElement(
+                        new Dictionary<string, object?>()
+                    ),
+                },
+                Meta = new JsonObject { ["traceId"] = "trace-123" },
+            }
+        );
+
+        Assert.NotEqual(true, result.IsError);
+        JsonElement structured = GetStructured(result);
+        using JsonDocument meta = JsonDocument.Parse(
+            structured.GetProperty("metaJson").GetString()!
+        );
+        Assert.Equal("trace-123", meta.RootElement.GetProperty("traceId").GetString());
     }
 
     [Fact]
@@ -337,6 +453,54 @@ public sealed class GatewayToolsTests
     }
 
     [Fact]
+    public async Task InvokeToolAsync_WithSplitDualScopeAttributes_InvokesDualScopedTool()
+    {
+        await using McpTestHost host = await StartScopeHostAsync([
+            Scopes.BooksRead,
+            Scopes.BooksWrite,
+        ]);
+        await using McpTestClient client = await host.ConnectAsync();
+
+        CallToolResult result = await CallGatewayAsync(
+            client,
+            GatewayTools.ToolNames.InvokeTool,
+            new Dictionary<string, object?>
+            {
+                ["name"] = "book_split_dual",
+                ["arguments"] = new Dictionary<string, object?>(),
+            }
+        );
+
+        Assert.NotEqual(true, result.IsError);
+        Assert.Equal("split-dual", GetStructured(result).GetProperty("value").GetString());
+    }
+
+    [Fact]
+    public async Task GetToolAsync_SplitDualScopeAttributes_RequiresBothScopes()
+    {
+        await using McpTestHost readOnlyHost = await StartScopeHostAsync([Scopes.BooksRead]);
+        await using McpTestClient readOnlyClient = await readOnlyHost.ConnectAsync();
+        CallToolResult hidden = await CallGatewayAsync(
+            readOnlyClient,
+            GatewayTools.ToolNames.GetTool,
+            new Dictionary<string, object?> { ["name"] = "book_split_dual" }
+        );
+        AssertError(hidden, McpToolException.UnknownToolCode);
+
+        await using McpTestHost bothHost = await StartScopeHostAsync([
+            Scopes.BooksRead,
+            Scopes.BooksWrite,
+        ]);
+        await using McpTestClient bothClient = await bothHost.ConnectAsync();
+        CallToolResult visible = await CallGatewayAsync(
+            bothClient,
+            GatewayTools.ToolNames.GetTool,
+            new Dictionary<string, object?> { ["name"] = "book_split_dual" }
+        );
+        Assert.NotEqual(true, visible.IsError);
+    }
+
+    [Fact]
     public async Task InvokeToolAsync_ContextTarget_PreservesInjectedContext()
     {
         await using McpTestHost host = await StartBehaviorHostAsync();
@@ -540,23 +704,6 @@ public sealed class GatewayToolsTests
         Assert.DoesNotContain(
             "secret internal detail",
             ((TextContentBlock)Assert.Single(result.Content)).Text
-        );
-    }
-
-    [Fact]
-    public async Task InvokeToolAsync_CancelledCall_PropagatesOperationCanceledException()
-    {
-        await using McpTestHost host = await StartBehaviorHostAsync();
-        await using McpTestClient client = await host.ConnectAsync();
-        using CancellationTokenSource cancellation = new(TimeSpan.FromMilliseconds(500));
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
-            await InvokeTargetAsync(
-                client,
-                "cancel_target",
-                new Dictionary<string, object?>(),
-                cancellation.Token
-            )
         );
     }
 
@@ -859,6 +1006,7 @@ public sealed class GatewayToolsTests
                 "book_dual",
                 "book_read",
                 "book_read_secret",
+                "book_split_dual",
                 "book_write",
                 "create_book",
                 "create_recipe",

@@ -233,10 +233,13 @@ public sealed class RecipesTools(
     )
     {
         McpArgumentValidator.RejectUnknownArguments(context, "recipeKey", "account");
-        if (stringIdProvider.AsNonNegativeLong(recipeKey) is not long recipeId)
-        {
-            throw McpToolException.NotFound("Recipe was not found.");
-        }
+        long recipeId = McpArgumentValidator.DecodeRequiredKey(
+            stringIdProvider,
+            recipeKey,
+            "recipeKey",
+            "Recipe key",
+            "Recipe was not found."
+        );
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -314,10 +317,13 @@ public sealed class RecipesTools(
             cancellationToken
         );
         McpArgumentValidator.ThrowIfInvalid(validationResult);
-        if (stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId)
-        {
-            throw McpToolException.NotFound("Book was not found.");
-        }
+        long bookId = McpArgumentValidator.DecodeRequiredKey(
+            stringIdProvider,
+            bookKey,
+            "bookKey",
+            "Book key",
+            "Book was not found."
+        );
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -433,13 +439,14 @@ public sealed class RecipesTools(
             throw McpToolException.Validation("Details must not be null.", "details");
         }
 
-        McpArgumentValidator.ThrowIfInvalid(
-            await new VersionValidator().ValidateAsync(version, cancellationToken)
+        VersionValidator.ValidateOrThrow(version);
+        long recipeId = McpArgumentValidator.DecodeRequiredKey(
+            stringIdProvider,
+            recipeKey,
+            "recipeKey",
+            "Recipe key",
+            "Recipe was not found."
         );
-        if (stringIdProvider.AsNonNegativeLong(recipeKey) is not long recipeId)
-        {
-            throw McpToolException.NotFound("Recipe was not found.");
-        }
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -544,13 +551,14 @@ public sealed class RecipesTools(
     )
     {
         McpArgumentValidator.RejectUnknownArguments(context, "recipeKey", "version", "account");
-        McpArgumentValidator.ThrowIfInvalid(
-            await new VersionValidator().ValidateAsync(version, cancellationToken)
+        VersionValidator.ValidateOrThrow(version);
+        long recipeId = McpArgumentValidator.DecodeRequiredKey(
+            stringIdProvider,
+            recipeKey,
+            "recipeKey",
+            "Recipe key",
+            "Recipe was not found."
         );
-        if (stringIdProvider.AsNonNegativeLong(recipeKey) is not long recipeId)
-        {
-            throw McpToolException.NotFound("Recipe was not found.");
-        }
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,

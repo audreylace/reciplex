@@ -12,7 +12,7 @@ using Reciplex.Server.Database.UsersDomain;
 using Reciplex.Server.Mcp;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Tools;
-using static Tests.Reciplex.Server.Mcp.Tools.AccountToolTestHelper;
+using static Tests.Reciplex.Server.Mcp.Tools.McpToolTestHelper;
 
 namespace Tests.Reciplex.Server.Mcp.Tools;
 
@@ -32,7 +32,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.CreateBook,
             new Dictionary<string, object?>
@@ -59,7 +59,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.CreateBook,
             new Dictionary<string, object?>
@@ -120,7 +120,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.CreateBook,
             new Dictionary<string, object?> { ["name"] = "Alice's Book", ["shortDescription"] = "" }
@@ -158,7 +158,7 @@ public sealed class BooksToolsTests
                 ? (field == "name" ? new string('a', 129) : new string('a', 257))
                 : value;
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.CreateBook,
             arguments
@@ -192,7 +192,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.CreateBook,
             new Dictionary<string, object?>
@@ -220,7 +220,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.CreateBook,
             new Dictionary<string, object?>
@@ -271,7 +271,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.CreateBook,
             new Dictionary<string, object?>
@@ -309,7 +309,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.CreateBook,
             new Dictionary<string, object?>
@@ -355,7 +355,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.CreateBook,
             new Dictionary<string, object?>
@@ -387,7 +387,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.CreateBook,
             new Dictionary<string, object?>
@@ -489,7 +489,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DeleteBook,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -504,8 +504,12 @@ public sealed class BooksToolsTests
         Assert.Equal("v1", captured.Value.Version);
     }
 
-    [Fact]
-    public async Task DeleteBookAsync_EmptyVersion_ReturnsValidationErrorWithoutDeleting()
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task DeleteBookAsync_MissingVersion_ReturnsValidationErrorWithoutDeleting(
+        string? version
+    )
     {
         IUsersService usersService = CreateAliceUsersService();
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
@@ -516,10 +520,10 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DeleteBook,
-            new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "" }
+            new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = version }
         );
 
         AssertError(result, McpToolException.ValidationErrorCode);
@@ -540,7 +544,7 @@ public sealed class BooksToolsTests
     [Theory]
     [InlineData("key-")]
     [InlineData("not-a-key")]
-    [InlineData(" ")]
+    [InlineData("key--1")]
     public async Task DeleteBookAsync_InvalidBookKey_ReturnsNotFound(string bookKey)
     {
         IUsersService usersService = CreateAliceUsersService();
@@ -552,13 +556,48 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DeleteBook,
             new Dictionary<string, object?> { ["bookKey"] = bookKey, ["version"] = "v1" }
         );
 
         AssertError(result, McpToolException.NotFoundCode);
+        A.CallTo(() =>
+                recipeBooksService.QueueRecipeBookDeleteAsync(
+                    A<long>._,
+                    A<long>._,
+                    A<string>._,
+                    A<CancellationToken>._
+                )
+            )
+            .MustNotHaveHappened();
+    }
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData(null)]
+    public async Task DeleteBookAsync_MissingBookKey_ReturnsValidationError(string? bookKey)
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
+            usersService: usersService,
+            recipeBooksService: recipeBooksService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            BooksTools.ToolNames.DeleteBook,
+            new Dictionary<string, object?> { ["bookKey"] = bookKey, ["version"] = "v1" }
+        );
+
+        AssertError(result, McpToolException.ValidationErrorCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal("bookKey", details.GetProperty("field").GetString());
+        Assert.Equal("Book key is required.", details.GetProperty("message").GetString());
         A.CallTo(() =>
                 recipeBooksService.QueueRecipeBookDeleteAsync(
                     A<long>._,
@@ -585,7 +624,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DeleteBook,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -609,7 +648,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DeleteBook,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -640,7 +679,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DeleteBook,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -699,7 +738,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DeleteBook,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -740,7 +779,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DeleteBook,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -762,7 +801,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DeleteBook,
             new Dictionary<string, object?>
@@ -814,7 +853,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DeleteBook,
             new Dictionary<string, object?>
@@ -851,7 +890,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DeleteBook,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -894,7 +933,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DeleteBook,
             new Dictionary<string, object?>
@@ -927,7 +966,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DeleteBook,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -974,7 +1013,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DeleteBook,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -1027,7 +1066,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DisableBookShareLink,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -1061,7 +1100,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DisableBookShareLink,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -1084,8 +1123,12 @@ public sealed class BooksToolsTests
         Assert.Equal(BookShareKeyUpdateKind.Clear, captured.Value.Kind);
     }
 
-    [Fact]
-    public async Task DisableBookShareLinkAsync_EmptyVersion_ReturnsValidationErrorWithoutUpdating()
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task DisableBookShareLinkAsync_MissingVersion_ReturnsValidationErrorWithoutUpdating(
+        string? version
+    )
     {
         IUsersService usersService = CreateAliceUsersService();
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
@@ -1096,10 +1139,10 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DisableBookShareLink,
-            new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "" }
+            new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = version }
         );
 
         AssertError(result, McpToolException.ValidationErrorCode);
@@ -1121,7 +1164,7 @@ public sealed class BooksToolsTests
     [Theory]
     [InlineData("key-")]
     [InlineData("not-a-key")]
-    [InlineData(" ")]
+    [InlineData("key--1")]
     public async Task DisableBookShareLinkAsync_InvalidBookKey_ReturnsNotFound(string bookKey)
     {
         IUsersService usersService = CreateAliceUsersService();
@@ -1133,13 +1176,51 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DisableBookShareLink,
             new Dictionary<string, object?> { ["bookKey"] = bookKey, ["version"] = "v1" }
         );
 
         AssertError(result, McpToolException.NotFoundCode);
+        A.CallTo(() =>
+                recipeBooksService.UpdateShareKeyAsync(
+                    A<long>._,
+                    A<long>._,
+                    A<string>._,
+                    A<BookShareKeyUpdateKind>._,
+                    A<CancellationToken>._
+                )
+            )
+            .MustNotHaveHappened();
+    }
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData(null)]
+    public async Task DisableBookShareLinkAsync_MissingBookKey_ReturnsValidationError(
+        string? bookKey
+    )
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
+            usersService: usersService,
+            recipeBooksService: recipeBooksService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            BooksTools.ToolNames.DisableBookShareLink,
+            new Dictionary<string, object?> { ["bookKey"] = bookKey, ["version"] = "v1" }
+        );
+
+        AssertError(result, McpToolException.ValidationErrorCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal("bookKey", details.GetProperty("field").GetString());
+        Assert.Equal("Book key is required.", details.GetProperty("message").GetString());
         A.CallTo(() =>
                 recipeBooksService.UpdateShareKeyAsync(
                     A<long>._,
@@ -1164,7 +1245,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DisableBookShareLink,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -1188,7 +1269,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DisableBookShareLink,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -1212,7 +1293,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DisableBookShareLink,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -1263,7 +1344,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DisableBookShareLink,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -1271,6 +1352,63 @@ public sealed class BooksToolsTests
 
         AssertError(result, McpToolException.VersionConflictCode);
         Assert.Equal("v2", GetErrorDetails(result).GetProperty("currentVersion").GetString());
+        A.CallTo(() => recipeBooksService.GetRecipeBookAsync(10, 1, A<CancellationToken>._))
+            .MustHaveHappenedOnceExactly();
+    }
+
+    [Fact]
+    public async Task DisableBookShareLinkAsync_ValidationFailure_ReturnsValidationError()
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        IRecipeBooksService recipeBooksService = CreateShareKeyService(
+            new ValidationFailureResult(
+                new Dictionary<string, string[]> { ["ConcurrencyTag"] = ["Version is invalid."] }
+            ),
+            out _
+        );
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
+            usersService: usersService,
+            recipeBooksService: recipeBooksService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            BooksTools.ToolNames.DisableBookShareLink,
+            new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
+        );
+
+        AssertError(result, McpToolException.ValidationErrorCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal("concurrencyTag", details.GetProperty("field").GetString());
+        Assert.Equal("Version is invalid.", details.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task DisableBookShareLinkAsync_ConflictWithoutTagAndUnreadableBook_ReturnsNotFound()
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        IRecipeBooksService recipeBooksService = CreateShareKeyService(new ConflictResult(), out _);
+        DatabaseResultVariant<SuccessResult<RecipeBookDao>, NotFoundResult> missing =
+            new NotFoundResult();
+        A.CallTo(() => recipeBooksService.GetRecipeBookAsync(10, 1, A<CancellationToken>._))
+            .Returns(Task.FromResult(missing));
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
+            usersService: usersService,
+            recipeBooksService: recipeBooksService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            BooksTools.ToolNames.DisableBookShareLink,
+            new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
+        );
+
+        AssertError(result, McpToolException.NotFoundCode);
+        Assert.False(GetStructured(result).GetProperty("error").TryGetProperty("details", out _));
         A.CallTo(() => recipeBooksService.GetRecipeBookAsync(10, 1, A<CancellationToken>._))
             .MustHaveHappenedOnceExactly();
     }
@@ -1287,7 +1425,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DisableBookShareLink,
             new Dictionary<string, object?>
@@ -1347,7 +1485,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DisableBookShareLink,
             new Dictionary<string, object?>
@@ -1385,7 +1523,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DisableBookShareLink,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -1408,7 +1546,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.DisableBookShareLink,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -1532,7 +1670,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.GetBook,
             new Dictionary<string, object?> { ["bookKey"] = "key-10" }
@@ -1597,7 +1735,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.GetBook,
             new Dictionary<string, object?> { ["bookKey"] = "key-11" }
@@ -1629,7 +1767,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.GetBook,
             new Dictionary<string, object?> { ["bookKey"] = "key-10" }
@@ -1673,7 +1811,7 @@ public sealed class BooksToolsTests
             }
         );
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.GetBook,
             new Dictionary<string, object?> { ["bookKey"] = "key-10" }
@@ -1702,7 +1840,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.GetBook,
             new Dictionary<string, object?> { ["bookKey"] = "key-10" }
@@ -1714,7 +1852,7 @@ public sealed class BooksToolsTests
     [Theory]
     [InlineData("key-")]
     [InlineData("not-a-key")]
-    [InlineData(" ")]
+    [InlineData("key--1")]
     public async Task GetBookAsync_InvalidBookKey_ReturnsNotFound(string bookKey)
     {
         IUsersService usersService = CreateAliceUsersService();
@@ -1726,13 +1864,43 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.GetBook,
             new Dictionary<string, object?> { ["bookKey"] = bookKey }
         );
 
         AssertError(result, McpToolException.NotFoundCode);
+        A.CallTo(() =>
+                recipeBooksService.GetRecipeBookAsync(A<long>._, A<long>._, A<CancellationToken>._)
+            )
+            .MustNotHaveHappened();
+    }
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData(null)]
+    public async Task GetBookAsync_MissingBookKey_ReturnsValidationError(string? bookKey)
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.BooksRead],
+            usersService: usersService,
+            recipeBooksService: recipeBooksService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            BooksTools.ToolNames.GetBook,
+            new Dictionary<string, object?> { ["bookKey"] = bookKey }
+        );
+
+        AssertError(result, McpToolException.ValidationErrorCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal("bookKey", details.GetProperty("field").GetString());
+        Assert.Equal("Book key is required.", details.GetProperty("message").GetString());
         A.CallTo(() =>
                 recipeBooksService.GetRecipeBookAsync(A<long>._, A<long>._, A<CancellationToken>._)
             )
@@ -1766,7 +1934,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.GetBook,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["account"] = "key-2" }
@@ -1794,7 +1962,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.GetBook,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["extra"] = true }
@@ -1820,7 +1988,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.GetBook,
             new Dictionary<string, object?> { ["bookKey"] = "key-10" }
@@ -1858,7 +2026,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.GetBook,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["account"] = "key-99" }
@@ -1881,7 +2049,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.GetBook,
             new Dictionary<string, object?> { ["bookKey"] = "key-10" }
@@ -1987,7 +2155,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.ListBooks,
             new Dictionary<string, object?>()
@@ -2095,7 +2263,7 @@ public sealed class BooksToolsTests
             }
         );
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.ListBooks,
             new Dictionary<string, object?>()
@@ -2153,7 +2321,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult firstResult = await InvokeAccountToolAsync(
+        CallToolResult firstResult = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.ListBooks,
             new Dictionary<string, object?> { ["limit"] = 2 }
@@ -2170,7 +2338,7 @@ public sealed class BooksToolsTests
         string cursor = firstPage.GetProperty("nextCursor").GetString()!;
         Assert.Equal("key-2", cursor);
 
-        CallToolResult secondResult = await InvokeAccountToolAsync(
+        CallToolResult secondResult = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.ListBooks,
             new Dictionary<string, object?> { ["limit"] = 2, ["cursor"] = cursor }
@@ -2215,7 +2383,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.ListBooks,
             new Dictionary<string, object?> { ["limit"] = 2 }
@@ -2245,7 +2413,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.ListBooks,
             new Dictionary<string, object?> { [argumentName] = argumentValue }
@@ -2273,7 +2441,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.ListBooks,
             new Dictionary<string, object?> { ["extra"] = true }
@@ -2299,7 +2467,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.ListBooks,
             new Dictionary<string, object?>()
@@ -2352,7 +2520,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.ListBooks,
             new Dictionary<string, object?>()
@@ -2383,7 +2551,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.ListBooks,
             new Dictionary<string, object?> { ["account"] = "key-99" }
@@ -2435,7 +2603,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.ListBooks,
             new Dictionary<string, object?> { ["account"] = "key-2" }
@@ -2467,7 +2635,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.ListBooks,
             new Dictionary<string, object?>()
@@ -2502,7 +2670,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.RotateBookShareLink,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -2536,7 +2704,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.RotateBookShareLink,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -2562,8 +2730,12 @@ public sealed class BooksToolsTests
         Assert.Equal(BookShareKeyUpdateKind.Regenerate, captured.Value.Kind);
     }
 
-    [Fact]
-    public async Task RotateBookShareLinkAsync_EmptyVersion_ReturnsValidationErrorWithoutUpdating()
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task RotateBookShareLinkAsync_MissingVersion_ReturnsValidationErrorWithoutUpdating(
+        string? version
+    )
     {
         IUsersService usersService = CreateAliceUsersService();
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
@@ -2574,10 +2746,10 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.RotateBookShareLink,
-            new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "" }
+            new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = version }
         );
 
         AssertError(result, McpToolException.ValidationErrorCode);
@@ -2599,7 +2771,7 @@ public sealed class BooksToolsTests
     [Theory]
     [InlineData("key-")]
     [InlineData("not-a-key")]
-    [InlineData(" ")]
+    [InlineData("key--1")]
     public async Task RotateBookShareLinkAsync_InvalidBookKey_ReturnsNotFound(string bookKey)
     {
         IUsersService usersService = CreateAliceUsersService();
@@ -2611,13 +2783,51 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.RotateBookShareLink,
             new Dictionary<string, object?> { ["bookKey"] = bookKey, ["version"] = "v1" }
         );
 
         AssertError(result, McpToolException.NotFoundCode);
+        A.CallTo(() =>
+                recipeBooksService.UpdateShareKeyAsync(
+                    A<long>._,
+                    A<long>._,
+                    A<string>._,
+                    A<BookShareKeyUpdateKind>._,
+                    A<CancellationToken>._
+                )
+            )
+            .MustNotHaveHappened();
+    }
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData(null)]
+    public async Task RotateBookShareLinkAsync_MissingBookKey_ReturnsValidationError(
+        string? bookKey
+    )
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
+            usersService: usersService,
+            recipeBooksService: recipeBooksService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            BooksTools.ToolNames.RotateBookShareLink,
+            new Dictionary<string, object?> { ["bookKey"] = bookKey, ["version"] = "v1" }
+        );
+
+        AssertError(result, McpToolException.ValidationErrorCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal("bookKey", details.GetProperty("field").GetString());
+        Assert.Equal("Book key is required.", details.GetProperty("message").GetString());
         A.CallTo(() =>
                 recipeBooksService.UpdateShareKeyAsync(
                     A<long>._,
@@ -2642,7 +2852,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.RotateBookShareLink,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -2666,7 +2876,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.RotateBookShareLink,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -2690,7 +2900,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.RotateBookShareLink,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -2741,7 +2951,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.RotateBookShareLink,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -2749,6 +2959,63 @@ public sealed class BooksToolsTests
 
         AssertError(result, McpToolException.VersionConflictCode);
         Assert.Equal("v2", GetErrorDetails(result).GetProperty("currentVersion").GetString());
+        A.CallTo(() => recipeBooksService.GetRecipeBookAsync(10, 1, A<CancellationToken>._))
+            .MustHaveHappenedOnceExactly();
+    }
+
+    [Fact]
+    public async Task RotateBookShareLinkAsync_ValidationFailure_ReturnsValidationError()
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        IRecipeBooksService recipeBooksService = CreateShareKeyService(
+            new ValidationFailureResult(
+                new Dictionary<string, string[]> { ["ConcurrencyTag"] = ["Version is invalid."] }
+            ),
+            out _
+        );
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
+            usersService: usersService,
+            recipeBooksService: recipeBooksService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            BooksTools.ToolNames.RotateBookShareLink,
+            new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
+        );
+
+        AssertError(result, McpToolException.ValidationErrorCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal("concurrencyTag", details.GetProperty("field").GetString());
+        Assert.Equal("Version is invalid.", details.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task RotateBookShareLinkAsync_ConflictWithoutTagAndUnreadableBook_ReturnsNotFound()
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        IRecipeBooksService recipeBooksService = CreateShareKeyService(new ConflictResult(), out _);
+        DatabaseResultVariant<SuccessResult<RecipeBookDao>, NotFoundResult> missing =
+            new NotFoundResult();
+        A.CallTo(() => recipeBooksService.GetRecipeBookAsync(10, 1, A<CancellationToken>._))
+            .Returns(Task.FromResult(missing));
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
+            usersService: usersService,
+            recipeBooksService: recipeBooksService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            BooksTools.ToolNames.RotateBookShareLink,
+            new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
+        );
+
+        AssertError(result, McpToolException.NotFoundCode);
+        Assert.False(GetStructured(result).GetProperty("error").TryGetProperty("details", out _));
         A.CallTo(() => recipeBooksService.GetRecipeBookAsync(10, 1, A<CancellationToken>._))
             .MustHaveHappenedOnceExactly();
     }
@@ -2765,7 +3032,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.RotateBookShareLink,
             new Dictionary<string, object?>
@@ -2825,7 +3092,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.RotateBookShareLink,
             new Dictionary<string, object?>
@@ -2863,7 +3130,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.RotateBookShareLink,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -2886,7 +3153,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.RotateBookShareLink,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -2933,7 +3200,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.UpdateBook,
             new Dictionary<string, object?>
@@ -2963,7 +3230,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.UpdateBook,
             new Dictionary<string, object?>
@@ -3025,7 +3292,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.UpdateBook,
             new Dictionary<string, object?>
@@ -3062,7 +3329,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.UpdateBook,
             new Dictionary<string, object?>
@@ -3100,7 +3367,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.UpdateBook,
             new Dictionary<string, object?>
@@ -3130,7 +3397,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.UpdateBook,
             new Dictionary<string, object?> { ["bookKey"] = "key-10", ["version"] = "v1" }
@@ -3173,7 +3440,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.UpdateBook,
             new Dictionary<string, object?>
@@ -3194,8 +3461,12 @@ public sealed class BooksToolsTests
             .MustNotHaveHappened();
     }
 
-    [Fact]
-    public async Task UpdateBookAsync_EmptyVersion_ReturnsValidationErrorWithoutReadingBook()
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task UpdateBookAsync_MissingVersion_ReturnsValidationErrorWithoutReadingBook(
+        string? version
+    )
     {
         IUsersService usersService = CreateAliceUsersService();
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
@@ -3206,13 +3477,13 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.UpdateBook,
             new Dictionary<string, object?>
             {
                 ["bookKey"] = "key-10",
-                ["version"] = "",
+                ["version"] = version,
                 ["name"] = "Renamed Book",
             }
         );
@@ -3263,7 +3534,7 @@ public sealed class BooksToolsTests
                 )
                 : value;
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.UpdateBook,
             arguments
@@ -3298,7 +3569,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.UpdateBook,
             new Dictionary<string, object?>
@@ -3324,7 +3595,7 @@ public sealed class BooksToolsTests
     [Theory]
     [InlineData("key-")]
     [InlineData("not-a-key")]
-    [InlineData(" ")]
+    [InlineData("key--1")]
     public async Task UpdateBookAsync_InvalidBookKey_ReturnsNotFound(string bookKey)
     {
         IUsersService usersService = CreateAliceUsersService();
@@ -3336,7 +3607,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.UpdateBook,
             new Dictionary<string, object?>
@@ -3348,6 +3619,41 @@ public sealed class BooksToolsTests
         );
 
         AssertError(result, McpToolException.NotFoundCode);
+        A.CallTo(() =>
+                recipeBooksService.GetRecipeBookAsync(A<long>._, A<long>._, A<CancellationToken>._)
+            )
+            .MustNotHaveHappened();
+    }
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData(null)]
+    public async Task UpdateBookAsync_MissingBookKey_ReturnsValidationError(string? bookKey)
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
+            usersService: usersService,
+            recipeBooksService: recipeBooksService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            BooksTools.ToolNames.UpdateBook,
+            new Dictionary<string, object?>
+            {
+                ["bookKey"] = bookKey,
+                ["version"] = "v1",
+                ["name"] = "Renamed Book",
+            }
+        );
+
+        AssertError(result, McpToolException.ValidationErrorCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal("bookKey", details.GetProperty("field").GetString());
+        Assert.Equal("Book key is required.", details.GetProperty("message").GetString());
         A.CallTo(() =>
                 recipeBooksService.GetRecipeBookAsync(A<long>._, A<long>._, A<CancellationToken>._)
             )
@@ -3387,7 +3693,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.UpdateBook,
             new Dictionary<string, object?>
@@ -3430,7 +3736,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.UpdateBook,
             new Dictionary<string, object?>
@@ -3442,6 +3748,61 @@ public sealed class BooksToolsTests
         );
 
         AssertError(result, McpToolException.NotFoundCode);
+    }
+
+    [Fact]
+    public async Task UpdateBookAsync_DomainValidationFailure_ReturnsValidationError()
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        RecipeBookDao book = CreateUpdateBook();
+        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
+        DatabaseResultVariant<SuccessResult<RecipeBookDao>, NotFoundResult> current =
+            new SuccessResult<RecipeBookDao>(book);
+        A.CallTo(() => recipeBooksService.GetRecipeBookAsync(10, 1, A<CancellationToken>._))
+            .Returns(Task.FromResult(current));
+        DatabaseResultVariant<
+            SuccessResult<RecipeBookDao>,
+            NotFoundResult,
+            ForbiddenResult,
+            ValidationFailureResult,
+            ConflictResult
+        > invalid = new ValidationFailureResult(
+            new Dictionary<string, string[]>
+            {
+                ["ShortDescription"] = ["Short description is invalid."],
+            }
+        );
+        A.CallTo(() =>
+                recipeBooksService.UpdateRecipeBookAsync(
+                    10,
+                    1,
+                    A<UpdateRecipeBookArgs>._,
+                    A<CancellationToken>._
+                )
+            )
+            .Returns(Task.FromResult(invalid));
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
+            usersService: usersService,
+            recipeBooksService: recipeBooksService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            BooksTools.ToolNames.UpdateBook,
+            new Dictionary<string, object?>
+            {
+                ["bookKey"] = "key-10",
+                ["version"] = "v1",
+                ["name"] = "Renamed Book",
+            }
+        );
+
+        AssertError(result, McpToolException.ValidationErrorCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal("shortDescription", details.GetProperty("field").GetString());
+        Assert.Equal("Short description is invalid.", details.GetProperty("message").GetString());
     }
 
     [Fact]
@@ -3457,7 +3818,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.UpdateBook,
             new Dictionary<string, object?>
@@ -3516,7 +3877,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.UpdateBook,
             new Dictionary<string, object?>
@@ -3574,7 +3935,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.UpdateBook,
             new Dictionary<string, object?>
@@ -3601,7 +3962,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.UpdateBook,
             new Dictionary<string, object?>
@@ -3651,7 +4012,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.UpdateBook,
             new Dictionary<string, object?>
@@ -3690,7 +4051,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.UpdateBook,
             new Dictionary<string, object?>
@@ -3733,7 +4094,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.UpdateBook,
             new Dictionary<string, object?>
@@ -3762,7 +4123,7 @@ public sealed class BooksToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             BooksTools.ToolNames.UpdateBook,
             new Dictionary<string, object?>
@@ -3810,27 +4171,7 @@ public sealed class BooksToolsTests
                     call.GetArgument<UpdateRecipeBookArgs>(2)
                     ?? throw new InvalidOperationException("Expected update book arguments.");
                 captured = (bookId, userId, args);
-                List<ValidationFailure> failures = [];
-                if (string.IsNullOrWhiteSpace(args.Name))
-                {
-                    failures.Add(new("Name", "Book name is required."));
-                }
-                else if (args.Name.Length > RecipeBookDbObject.NameMaxLength)
-                {
-                    failures.Add(new("Name", "Book name is too long."));
-                }
-
-                if (args.ShortDescription.Length > RecipeBookDbObject.ShortDescriptionMaxLength)
-                {
-                    failures.Add(new("ShortDescription", "Book short description is too long."));
-                }
-
-                if (string.IsNullOrEmpty(args.ConcurrencyTag))
-                {
-                    failures.Add(new("ConcurrencyTag", "Version is required."));
-                }
-
-                ValidationResult validation = new(failures);
+                ValidationResult validation = new UpdateRecipeBookArgsValidator().Validate(args);
                 DatabaseResultVariant<
                     SuccessResult<RecipeBookDao>,
                     NotFoundResult,

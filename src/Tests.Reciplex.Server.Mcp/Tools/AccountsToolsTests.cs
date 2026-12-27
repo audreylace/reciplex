@@ -7,7 +7,7 @@ using Reciplex.Server.Database.UsersDomain;
 using Reciplex.Server.Mcp;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Tools;
-using static Tests.Reciplex.Server.Mcp.Tools.AccountToolTestHelper;
+using static Tests.Reciplex.Server.Mcp.Tools.McpToolTestHelper;
 
 namespace Tests.Reciplex.Server.Mcp.Tools;
 
@@ -42,7 +42,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient alice = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             alice,
             AccountsTools.ToolNames.ListMyAccounts,
             new Dictionary<string, object?>()
@@ -73,7 +73,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient bob = await host.ConnectAsync(subject: "bob");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             bob,
             AccountsTools.ToolNames.ListMyAccounts,
             new Dictionary<string, object?>()
@@ -93,7 +93,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync();
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.ListMyAccounts,
             new Dictionary<string, object?>()
@@ -117,7 +117,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.ListMyAccounts,
             new Dictionary<string, object?> { [argumentName] = "unexpected" }
@@ -139,7 +139,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.CreateAccount,
             new Dictionary<string, object?> { ["displayName"] = "Alice" }
@@ -167,7 +167,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.CreateAccount,
             new Dictionary<string, object?> { ["displayName"] = " " }
@@ -187,7 +187,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.CreateAccount,
             new Dictionary<string, object?> { ["displayName"] = new string('a', 65) }
@@ -206,7 +206,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.CreateAccount,
             new Dictionary<string, object?> { ["displayName"] = "Alice", ["account"] = "key-1" }
@@ -232,7 +232,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync();
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.CreateAccount,
             new Dictionary<string, object?> { ["displayName"] = "Alice" }
@@ -254,7 +254,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync();
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.CreateAccount,
             new Dictionary<string, object?> { ["displayName"] = "Alice" }
@@ -273,7 +273,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.CreateAccount,
             new Dictionary<string, object?> { ["displayName"] = "Alice" }
@@ -325,7 +325,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.UpdateAccount,
             new Dictionary<string, object?> { ["version"] = "v1", ["displayName"] = "Bob" }
@@ -335,6 +335,268 @@ public sealed class AccountsToolsTests
         JsonElement details = GetErrorDetails(result);
         Assert.Equal("displayName", details.GetProperty("field").GetString());
         Assert.Equal("Display name is required.", details.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task UpdateAccountAsync_SingleInferredAccount_ReturnsUpdatedSummary()
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        DatabaseResultVariant<
+            SuccessResult<UserDao>,
+            ValidationFailureResult,
+            UserNotFoundResult,
+            ConflictResult
+        > updated = new SuccessResult<UserDao>(
+            new()
+            {
+                Id = 1,
+                DisplayName = "Bob",
+                ConcurrencyTag = "v2",
+            }
+        );
+        A.CallTo(() =>
+                usersService.UpdateUserAsync(
+                    A<long>._,
+                    A<string>._,
+                    A<UpdateUserArgs>._,
+                    A<CancellationToken>._
+                )
+            )
+            .Returns(Task.FromResult(updated));
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite],
+            usersService: usersService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            AccountsTools.ToolNames.UpdateAccount,
+            new Dictionary<string, object?> { ["version"] = "v1", ["displayName"] = "Bob" }
+        );
+
+        Assert.NotEqual(true, result.IsError);
+        JsonElement structured = GetStructured(result);
+        Assert.Equal("key-1", structured.GetProperty("accountKey").GetString());
+        Assert.Equal("Bob", structured.GetProperty("displayName").GetString());
+        Assert.Equal("v2", structured.GetProperty("version").GetString());
+        A.CallTo(() =>
+                usersService.UpdateUserAsync(
+                    1,
+                    "v1",
+                    A<UpdateUserArgs>.That.Matches(args => args.DisplayName == "Bob"),
+                    A<CancellationToken>._
+                )
+            )
+            .MustHaveHappenedOnceExactly();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task UpdateAccountAsync_MissingVersion_ReturnsValidationWithoutResolvingAccount(
+        string? version
+    )
+    {
+        IUsersService usersService = A.Fake<IUsersService>();
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite],
+            usersService: usersService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            AccountsTools.ToolNames.UpdateAccount,
+            new Dictionary<string, object?> { ["version"] = version, ["displayName"] = "Bob" }
+        );
+
+        AssertError(result, McpToolException.ValidationErrorCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal("version", details.GetProperty("field").GetString());
+        Assert.Equal("Version is required.", details.GetProperty("message").GetString());
+        A.CallTo(() =>
+                usersService.GetUsersBySubjectAsync(
+                    A<string>._,
+                    A<string>._,
+                    A<CancellationToken>._
+                )
+            )
+            .MustNotHaveHappened();
+        A.CallTo(() =>
+                usersService.UpdateUserAsync(
+                    A<long>._,
+                    A<string>._,
+                    A<UpdateUserArgs>._,
+                    A<CancellationToken>._
+                )
+            )
+            .MustNotHaveHappened();
+    }
+
+    [Fact]
+    public async Task UpdateAccountAsync_UserNotFound_ReturnsNotFoundError()
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        DatabaseResultVariant<
+            SuccessResult<UserDao>,
+            ValidationFailureResult,
+            UserNotFoundResult,
+            ConflictResult
+        > missing = new UserNotFoundResult(1);
+        A.CallTo(() =>
+                usersService.UpdateUserAsync(
+                    A<long>._,
+                    A<string>._,
+                    A<UpdateUserArgs>._,
+                    A<CancellationToken>._
+                )
+            )
+            .Returns(Task.FromResult(missing));
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite],
+            usersService: usersService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            AccountsTools.ToolNames.UpdateAccount,
+            new Dictionary<string, object?> { ["version"] = "v1", ["displayName"] = "Bob" }
+        );
+
+        AssertError(result, McpToolException.NotFoundCode);
+        Assert.Equal(
+            "Account was not found.",
+            GetStructured(result).GetProperty("error").GetProperty("message").GetString()
+        );
+    }
+
+    [Fact]
+    public async Task UpdateAccountAsync_ConflictWithoutTag_RereadsCurrentVersion()
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        DatabaseResultVariant<
+            SuccessResult<UserDao>,
+            ValidationFailureResult,
+            UserNotFoundResult,
+            ConflictResult
+        > conflict = new ConflictResult();
+        A.CallTo(() =>
+                usersService.UpdateUserAsync(
+                    A<long>._,
+                    A<string>._,
+                    A<UpdateUserArgs>._,
+                    A<CancellationToken>._
+                )
+            )
+            .Returns(Task.FromResult(conflict));
+        DatabaseResultVariant<SuccessResult<UserDao>, UserNotFoundResult> current =
+            new SuccessResult<UserDao>(
+                new()
+                {
+                    Id = 1,
+                    DisplayName = "Alice",
+                    ConcurrencyTag = "v2",
+                }
+            );
+        A.CallTo(() => usersService.GetUserAsync(1, A<CancellationToken>._))
+            .Returns(Task.FromResult(current));
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite],
+            usersService: usersService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            AccountsTools.ToolNames.UpdateAccount,
+            new Dictionary<string, object?> { ["version"] = "v1", ["displayName"] = "Bob" }
+        );
+
+        AssertError(result, McpToolException.VersionConflictCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal("account", details.GetProperty("resource").GetString());
+        Assert.Equal("key-1", details.GetProperty("key").GetString());
+        Assert.Equal("v2", details.GetProperty("currentVersion").GetString());
+        A.CallTo(() => usersService.GetUserAsync(1, A<CancellationToken>._))
+            .MustHaveHappenedOnceExactly();
+    }
+
+    [Fact]
+    public async Task UpdateAccountAsync_ConflictWithoutTagAndAccountUnreadable_ReturnsNotFound()
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        DatabaseResultVariant<
+            SuccessResult<UserDao>,
+            ValidationFailureResult,
+            UserNotFoundResult,
+            ConflictResult
+        > conflict = new ConflictResult();
+        A.CallTo(() =>
+                usersService.UpdateUserAsync(
+                    A<long>._,
+                    A<string>._,
+                    A<UpdateUserArgs>._,
+                    A<CancellationToken>._
+                )
+            )
+            .Returns(Task.FromResult(conflict));
+        DatabaseResultVariant<SuccessResult<UserDao>, UserNotFoundResult> missing =
+            new UserNotFoundResult(1);
+        A.CallTo(() => usersService.GetUserAsync(1, A<CancellationToken>._))
+            .Returns(Task.FromResult(missing));
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite],
+            usersService: usersService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            AccountsTools.ToolNames.UpdateAccount,
+            new Dictionary<string, object?> { ["version"] = "v1", ["displayName"] = "Bob" }
+        );
+
+        AssertError(result, McpToolException.NotFoundCode);
+        Assert.False(GetStructured(result).GetProperty("error").TryGetProperty("details", out _));
+        A.CallTo(() => usersService.GetUserAsync(1, A<CancellationToken>._))
+            .MustHaveHappenedOnceExactly();
+    }
+
+    [Theory]
+    [InlineData("not-a-key")]
+    [InlineData("key--1")]
+    public async Task UpdateAccountAsync_InvalidExplicitAccountKey_ReturnsNotFound(string account)
+    {
+        IUsersService usersService = A.Fake<IUsersService>();
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite],
+            usersService: usersService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            AccountsTools.ToolNames.UpdateAccount,
+            new Dictionary<string, object?>
+            {
+                ["account"] = account,
+                ["version"] = "v1",
+                ["displayName"] = "Bob",
+            }
+        );
+
+        AssertError(result, McpToolException.NotFoundCode);
+        A.CallTo(() =>
+                usersService.UpdateUserAsync(
+                    A<long>._,
+                    A<string>._,
+                    A<UpdateUserArgs>._,
+                    A<CancellationToken>._
+                )
+            )
+            .MustNotHaveHappened();
     }
 
     [Fact]
@@ -369,7 +631,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.UpdateAccount,
             new Dictionary<string, object?> { ["version"] = "v2", ["displayName"] = "Bob" }
@@ -405,7 +667,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "bob");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.UpdateAccount,
             new Dictionary<string, object?> { ["version"] = "v1", ["displayName"] = "Bob" }
@@ -437,7 +699,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.UpdateAccount,
             new Dictionary<string, object?>
@@ -496,7 +758,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.UpdateAccount,
             new Dictionary<string, object?>
@@ -568,7 +830,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.UpdateAccount,
             new Dictionary<string, object?>
@@ -632,7 +894,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.UpdateAccount,
             new Dictionary<string, object?> { ["version"] = "v1", ["displayName"] = "Bob" }
@@ -657,13 +919,41 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.UpdateAccount,
             new Dictionary<string, object?> { ["version"] = "v1", ["displayName"] = "Bob" }
         );
 
         AssertError(result, McpToolException.UnknownToolCode);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(null)]
+    public async Task DeleteAccountAsync_MissingVersion_ReturnsValidationError(string? version)
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite],
+            usersService: usersService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            AccountsTools.ToolNames.DeleteAccount,
+            new Dictionary<string, object?> { ["version"] = version, ["displayName"] = "Alice" }
+        );
+
+        AssertError(result, McpToolException.ValidationErrorCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal("version", details.GetProperty("field").GetString());
+        Assert.Equal("Version is required.", details.GetProperty("message").GetString());
+        A.CallTo(() =>
+                usersService.QueueUserDeleteAsync(A<long>._, A<string>._, A<CancellationToken>._)
+            )
+            .MustNotHaveHappened();
     }
 
     [Fact]
@@ -676,13 +966,54 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.DeleteAccount,
             new Dictionary<string, object?> { ["version"] = "v1" }
         );
 
         AssertError(result, McpToolException.ValidationErrorCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal("arguments", details.GetProperty("field").GetString());
+        Assert.Equal("Invalid arguments.", details.GetProperty("message").GetString());
+        A.CallTo(() =>
+                usersService.QueueUserDeleteAsync(A<long>._, A<string>._, A<CancellationToken>._)
+            )
+            .MustNotHaveHappened();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task DeleteAccountAsync_NullOrBlankDisplayName_ReturnsValidationError(
+        string? displayName
+    )
+    {
+        IUsersService usersService = CreateAliceUsersService();
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite],
+            usersService: usersService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            AccountsTools.ToolNames.DeleteAccount,
+            new Dictionary<string, object?> { ["version"] = "v1", ["displayName"] = displayName }
+        );
+
+        AssertError(result, McpToolException.ValidationErrorCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal("displayName", details.GetProperty("field").GetString());
+        Assert.Equal(
+            "'Display Name' must not be empty.",
+            details.GetProperty("message").GetString()
+        );
+        A.CallTo(() =>
+                usersService.QueueUserDeleteAsync(A<long>._, A<string>._, A<CancellationToken>._)
+            )
+            .MustNotHaveHappened();
     }
 
     [Fact]
@@ -695,7 +1026,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.DeleteAccount,
             new Dictionary<string, object?> { ["version"] = "v1", ["displayName"] = "Not Alice" }
@@ -705,6 +1036,76 @@ public sealed class AccountsToolsTests
         Assert.Equal("displayName", GetErrorDetails(result).GetProperty("field").GetString());
         A.CallTo(() =>
                 usersService.QueueUserDeleteAsync(A<long>._, A<string>._, A<CancellationToken>._)
+            )
+            .MustNotHaveHappened();
+    }
+
+    [Fact]
+    public async Task DeleteAccountAsync_ExplicitAccountMismatchedDisplayName_ReturnsValidationError()
+    {
+        IUsersService usersService = CreateExplicitAliceWorkUsersService();
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite],
+            usersService: usersService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            AccountsTools.ToolNames.DeleteAccount,
+            new Dictionary<string, object?>
+            {
+                ["account"] = "key-2",
+                ["version"] = "v2",
+                ["displayName"] = "Alice",
+            }
+        );
+
+        AssertError(result, McpToolException.ValidationErrorCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal("displayName", details.GetProperty("field").GetString());
+        Assert.Equal(
+            "Account display name does not match the resolved account.",
+            details.GetProperty("message").GetString()
+        );
+        A.CallTo(() =>
+                usersService.QueueUserDeleteAsync(A<long>._, A<string>._, A<CancellationToken>._)
+            )
+            .MustNotHaveHappened();
+    }
+
+    [Fact]
+    public async Task DeleteAccountAsync_ExplicitAccountMatchingDisplayName_QueuesDeletionForThatAccount()
+    {
+        IUsersService usersService = CreateExplicitAliceWorkUsersService();
+        DatabaseResultVariant<EmptySuccessResult, ConflictResult, UserNotFoundResult> queued =
+            new EmptySuccessResult();
+        A.CallTo(() =>
+                usersService.QueueUserDeleteAsync(A<long>._, A<string>._, A<CancellationToken>._)
+            )
+            .Returns(Task.FromResult(queued));
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.UsersRead, Scopes.UsersWrite],
+            usersService: usersService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult result = await InvokeWorkflowToolAsync(
+            client,
+            AccountsTools.ToolNames.DeleteAccount,
+            new Dictionary<string, object?>
+            {
+                ["account"] = "key-2",
+                ["version"] = "v2",
+                ["displayName"] = "Alice Work",
+            }
+        );
+
+        Assert.NotEqual(true, result.IsError);
+        A.CallTo(() => usersService.QueueUserDeleteAsync(2, "v2", A<CancellationToken>._))
+            .MustHaveHappenedOnceExactly();
+        A.CallTo(() =>
+                usersService.GetUsersBySubjectAsync(Authority, "alice", A<CancellationToken>._)
             )
             .MustNotHaveHappened();
     }
@@ -725,7 +1126,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.DeleteAccount,
             new Dictionary<string, object?> { ["version"] = "v1", ["displayName"] = "Alice" }
@@ -764,7 +1165,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.DeleteAccount,
             new Dictionary<string, object?> { ["version"] = "v1", ["displayName"] = "Alice" }
@@ -790,7 +1191,7 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.DeleteAccount,
             new Dictionary<string, object?> { ["version"] = "v1", ["displayName"] = "Alice" }
@@ -809,12 +1210,31 @@ public sealed class AccountsToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AccountsTools.ToolNames.DeleteAccount,
             new Dictionary<string, object?> { ["version"] = "v1", ["displayName"] = "Alice" }
         );
 
         AssertError(result, McpToolException.UnknownToolCode);
+    }
+
+    private static IUsersService CreateExplicitAliceWorkUsersService()
+    {
+        IUsersService usersService = A.Fake<IUsersService>();
+        DatabaseResultVariant<SuccessResult<UserDao>, UserNotFoundResult, ForbiddenResult> allowed =
+            new SuccessResult<UserDao>(
+                new()
+                {
+                    Id = 2,
+                    DisplayName = "Alice Work",
+                    ConcurrencyTag = "v2",
+                }
+            );
+        A.CallTo(() =>
+                usersService.CheckAuthorizationAsync(Authority, "alice", 2, A<CancellationToken>._)
+            )
+            .Returns(Task.FromResult(allowed));
+        return usersService;
     }
 }

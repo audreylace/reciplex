@@ -13,7 +13,7 @@ using Reciplex.Server.Mcp;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Tools;
 using Reciplex.Server.SearchExporter;
-using static Tests.Reciplex.Server.Mcp.Tools.AccountToolTestHelper;
+using static Tests.Reciplex.Server.Mcp.Tools.McpToolTestHelper;
 using static Tests.Reciplex.Server.Mcp.Tools.RecipeTestData;
 
 namespace Tests.Reciplex.Server.Mcp.Tools;
@@ -40,7 +40,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?> { ["query"] = "soup" }
@@ -106,7 +106,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?>
@@ -148,7 +148,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?> { ["query"] = new string('a', 100) }
@@ -175,7 +175,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?> { ["query"] = "soup" }
@@ -218,7 +218,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?> { ["query"] = "soup", ["bookKeys"] = SingleBookKey }
@@ -249,7 +249,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?> { ["query"] = "soup", ["bookKeys"] = new[] { bookKey } }
@@ -278,7 +278,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?>
@@ -312,7 +312,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?>
@@ -351,7 +351,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?> { ["query"] = query }
@@ -381,7 +381,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?> { ["query"] = null }
@@ -411,7 +411,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?>()
@@ -440,7 +440,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?> { ["query"] = new string('a', 101) }
@@ -474,7 +474,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?> { ["query"] = "soup", ["limit"] = limit }
@@ -514,7 +514,7 @@ public sealed class DiscoveryToolsTests
                 ? []
                 : kindsText.Split(',', StringSplitOptions.RemoveEmptyEntries);
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?> { ["query"] = "soup", ["kinds"] = kinds }
@@ -564,14 +564,14 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult firstResult = await InvokeAccountToolAsync(
+        CallToolResult firstResult = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?> { ["query"] = "soup", ["limit"] = 1 }
         );
         int nextOffset = GetStructured(firstResult).GetProperty("nextOffset").GetInt32();
 
-        CallToolResult secondResult = await InvokeAccountToolAsync(
+        CallToolResult secondResult = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?>
@@ -610,7 +610,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?>
@@ -650,7 +650,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?> { ["query"] = "soup", ["offset"] = offset }
@@ -683,7 +683,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?>
@@ -716,7 +716,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?>
@@ -763,7 +763,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?> { ["query"] = "soup" }
@@ -791,7 +791,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?> { ["query"] = "soup" }
@@ -840,7 +840,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?> { ["query"] = "soup", ["account"] = "key-2" }
@@ -864,7 +864,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?> { ["query"] = "soup" }
@@ -885,7 +885,7 @@ public sealed class DiscoveryToolsTests
         );
         await using McpTestClient client = await host.ConnectAsync(subject: "alice");
 
-        CallToolResult result = await InvokeAccountToolAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             DiscoveryTools.ToolNames.SearchLibrary,
             new Dictionary<string, object?> { ["query"] = "soup", ["extra"] = true }

@@ -1,4 +1,3 @@
-using System.Data;
 using System.Threading.Channels;
 using FluentValidation;
 using FluentValidation.Results;
@@ -106,7 +105,7 @@ public class UsersService(
         {
             await applicationDbContext.SaveChangesAsync(ct);
         }
-        catch (DBConcurrencyException)
+        catch (DbUpdateConcurrencyException)
         {
             return new ConflictResult();
         }
@@ -247,7 +246,7 @@ public class UsersService(
         {
             await applicationDbContext.SaveChangesAsync(ct);
         }
-        catch (DBConcurrencyException)
+        catch (DbUpdateConcurrencyException)
         {
             return new ConflictResult();
         }

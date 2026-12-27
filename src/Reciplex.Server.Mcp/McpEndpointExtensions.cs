@@ -1,17 +1,18 @@
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using Microsoft.Net.Http.Headers;
 using Reciplex.Server.AccessControl;
+using Reciplex.Server.AccessControl.Options;
 using Reciplex.Server.Mcp.Authorization;
 
 namespace Reciplex.Server.Mcp;
 
-/// <summary>
-/// Maps the Reciplex MCP endpoint and applies endpoint-level HTTP policy.
-/// </summary>
 /// <summary>
 /// Extensions for mapping the Reciplex MCP endpoint and its HTTP policy.
 /// </summary>
@@ -21,6 +22,11 @@ public static class McpEndpointExtensions
     /// The canonical MCP endpoint path.
     /// </summary>
     public const string Path = "/api/v1/mcp";
+
+    /// <summary>
+    /// The authentication scheme used to fail closed when bearer authentication is unavailable.
+    /// </summary>
+    internal const string UnavailableAuthenticationScheme = "ReciplexMcpUnavailable";
 
     /// <summary>
     /// Maps the JWT-authenticated stateless MCP endpoint with same-origin validation.
@@ -46,13 +52,40 @@ public static class McpEndpointExtensions
                 )
         );
 
+        string authenticationScheme = IsJwtBearerAuthenticationEnabled(app)
+            ? JwtBearerDefaults.AuthenticationScheme
+            : UnavailableAuthenticationScheme;
+
         return app.MapMcp(Path)
             .RequireAuthorization(policy =>
             {
-                policy.AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme);
+                policy.AddAuthenticationSchemes(authenticationScheme);
                 policy.RequireAuthenticatedUser();
                 policy.AddRequirements(new McpScopeRequirement(Scopes.Mcp));
             });
+    }
+
+    /// <summary>
+    /// Determines whether JWT bearer authentication is enabled and registered by the host.
+    /// </summary>
+    /// <param name="app">the application to inspect</param>
+    /// <returns><c>true</c> when bearer authentication is enabled and registered; otherwise <c>false</c></returns>
+    private static bool IsJwtBearerAuthenticationEnabled(WebApplication app)
+    {
+        ReciplexJwtOptions jwtOptions = app.Services
+            .GetRequiredService<IOptions<ReciplexJwtOptions>>()
+            .Value;
+        if (!jwtOptions.Enable)
+        {
+            return false;
+        }
+
+        AuthenticationScheme? jwtScheme = app
+            .Services.GetRequiredService<IAuthenticationSchemeProvider>()
+            .GetSchemeAsync(JwtBearerDefaults.AuthenticationScheme)
+            .GetAwaiter()
+            .GetResult();
+        return jwtScheme is not null;
     }
 
     /// <summary>

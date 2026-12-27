@@ -19,6 +19,7 @@ using ModelContextProtocol.Client;
 using ModelContextProtocol.Server;
 using Reciplex.Server.Abstractions.StringIdProvider;
 using Reciplex.Server.AccessControl;
+using Reciplex.Server.AccessControl.Options;
 using Reciplex.Server.Database.RecipeBooksDomain;
 using Reciplex.Server.Database.RecipesDomain;
 using Reciplex.Server.Database.UsersDomain;
@@ -111,7 +112,11 @@ internal sealed class McpTestHost : IAsyncDisposable
         bool trustForwardedHeaders = false,
         IRecipesService? recipesService = null,
         ISearchIndexFacade? searchIndexFacade = null,
-        bool includeMcpScope = true
+        bool includeMcpScope = true,
+        bool enableJwt = true,
+        bool registerJwtBearerScheme = true,
+        bool useRealJwtBearer = false,
+        Action<JwtBearerOptions>? configureJwtBearer = null
     )
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder(
@@ -119,6 +124,7 @@ internal sealed class McpTestHost : IAsyncDisposable
         );
         builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
         builder.Logging.ClearProviders();
+        builder.Services.Configure<ReciplexJwtOptions>(options => options.Enable = enableJwt);
         builder.Services.AddSingleton<McpTestMarkerService>();
         IUsersService effectiveUsersService = usersService ?? A.Fake<IUsersService>();
         if (usersService is null)
@@ -140,22 +146,38 @@ internal sealed class McpTestHost : IAsyncDisposable
         string[] bearerScopes = includeMcpScope
             ? [.. new[] { Scopes.Mcp }.Concat(scopes ?? []).Distinct(StringComparer.Ordinal)]
             : scopes ?? [];
-        builder
-            .Services.AddAuthentication(options =>
+        AuthenticationBuilder authenticationBuilder = builder.Services.AddAuthentication(options =>
+        {
+            options.DefaultScheme = PolicyScheme;
+            options.DefaultChallengeScheme = PolicyScheme;
+            options.DefaultForbidScheme = PolicyScheme;
+        });
+        if (registerJwtBearerScheme)
+        {
+            if (useRealJwtBearer)
             {
-                options.DefaultScheme = PolicyScheme;
-                options.DefaultChallengeScheme = PolicyScheme;
-                options.DefaultForbidScheme = PolicyScheme;
-            })
-            .AddScheme<TestAuthenticationOptions, TestAuthenticationHandler>(
-                JwtBearerDefaults.AuthenticationScheme,
-                options =>
+                authenticationBuilder.AddJwtBearer(options =>
                 {
-                    options.AuthenticationSource = TestAuthenticationSource.Bearer;
-                    options.Scopes = bearerScopes;
-                    options.Subject = subject;
-                }
-            )
+                    configureJwtBearer?.Invoke(options);
+                });
+            }
+            else
+            {
+                authenticationBuilder.AddScheme<
+                    TestAuthenticationOptions,
+                    TestAuthenticationHandler
+                >(
+                    JwtBearerDefaults.AuthenticationScheme,
+                    options =>
+                    {
+                        options.AuthenticationSource = TestAuthenticationSource.Bearer;
+                        options.Scopes = bearerScopes;
+                        options.Subject = subject;
+                    }
+                );
+            }
+        }
+        authenticationBuilder
             .AddScheme<TestAuthenticationOptions, TestAuthenticationHandler>(
                 CookieAuthenticationScheme,
                 options =>
@@ -171,7 +193,8 @@ internal sealed class McpTestHost : IAsyncDisposable
                 options =>
                 {
                     options.ForwardDefaultSelector = context =>
-                        context.Request.Headers.ContainsKey("Authorization")
+                        registerJwtBearerScheme
+                        && context.Request.Headers.ContainsKey("Authorization")
                             ? JwtBearerDefaults.AuthenticationScheme
                             : CookieAuthenticationScheme;
                 }

@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using ModelContextProtocol.Server;
+using Reciplex.Server.Mcp.Authorization;
 
 namespace Reciplex.Server.Mcp.Catalog;
 
@@ -43,21 +44,23 @@ internal sealed class McpToolValidator : AbstractValidator<McpServerTool>
             );
 
         RuleFor(tool => tool.Metadata)
-            .Must(HasAuthorizationRequirements)
+            .Must(static metadata => metadata.OfType<RequireMcpScopeAttribute>().Any())
             .WithMessage(tool =>
-                $"MCP workflow tool '{tool.ProtocolTool.Name}' must declare authorization requirements (for example [RequireMcpScope])."
+                $"MCP workflow tool '{tool.ProtocolTool.Name}' must declare [RequireMcpScope]."
+            );
+
+        RuleFor(tool => tool.Metadata)
+            .Must(static metadata => !metadata.Any(static item => item is IAllowAnonymous))
+            .WithMessage(tool =>
+                $"MCP workflow tool '{tool.ProtocolTool.Name}' must not declare [AllowAnonymous]."
             );
     }
 
     /// <summary>
-    /// Verifies that there is at least one authorization attribute in <paramref name="metadata"/>
+    /// Verifies that there is at least one MCP scope attribute in <paramref name="metadata"/>
     /// </summary>
     /// <param name="metadata">the set of attributes to search</param>
     /// <returns>result of the check</returns>
-    internal static bool HasAuthorizationRequirements(IReadOnlyList<object> metadata) =>
-        metadata.Any(static item => item is IAuthorizeData or AuthorizationPolicy)
-        || metadata
-            .OfType<IAuthorizationRequirementData>()
-            .SelectMany(static data => data.GetRequirements())
-            .Any();
+    internal static bool HasMcpScopeRequirements(IReadOnlyList<object> metadata) =>
+        metadata.OfType<RequireMcpScopeAttribute>().Any();
 }
