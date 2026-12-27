@@ -108,6 +108,12 @@ public sealed class ProductionToolMetadataTests
                 McpToolCategories.Recipes
             },
             {
+                typeof(AuthoringTools),
+                nameof(AuthoringTools.GetRecipeAuthoringGuideAsync),
+                [Scopes.BooksRead, Scopes.BooksWrite],
+                McpToolCategories.Recipes
+            },
+            {
                 typeof(DiscoveryTools),
                 nameof(DiscoveryTools.SearchLibraryAsync),
                 [Scopes.BooksRead],

@@ -72,7 +72,7 @@ public static class ServiceCollectionExtensions
                     Tools = new ToolsCapability { ListChanged = false },
                 };
                 options.ServerInstructions =
-                    "Recipe details use Markdown with inline (( i ... )) ingredient and (( t ... )) or (( tQ ... )) tool syntax. Call get_recipe_authoring_guide before creating or updating recipes.";
+                    "Recipe details use Markdown with inline (( i ... )) ingredient and (( t ... )) or (( tQ ... )) tool syntax; never put expressions in code spans or fenced code blocks. Call get_recipe_authoring_guide before creating or updating recipes. Use canonical names without inline-text overrides in Ingredients and Tools lists, and put custom inline text only on prose references in Instructions.";
             })
             .WithHttpTransport(options =>
             {

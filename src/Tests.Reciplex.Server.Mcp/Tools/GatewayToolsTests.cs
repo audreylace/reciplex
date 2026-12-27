@@ -335,20 +335,12 @@ public sealed class GatewayToolsTests
 
         Assert.Equal(
             [
-                AuthoringTools.ToolNames.GetRecipeAuthoringGuide,
                 GatewayTools.ToolNames.GetTool,
                 GatewayTools.ToolNames.InvokeTool,
                 GatewayTools.ToolNames.ListTools,
                 GatewayTools.ToolNames.SearchTools,
             ],
             tools.Select(tool => tool.Name).ToArray()
-        );
-        AssertGatewayAnnotations(
-            tools.Single(tool => tool.Name == AuthoringTools.ToolNames.GetRecipeAuthoringGuide),
-            readOnly: true,
-            destructive: false,
-            idempotent: true,
-            openWorld: false
         );
         AssertGatewayAnnotations(
             tools.Single(tool => tool.Name == GatewayTools.ToolNames.ListTools),

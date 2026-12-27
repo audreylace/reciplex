@@ -10,7 +10,7 @@ using Reciplex.Server.Mcp.Validation;
 namespace Reciplex.Server.Mcp.Tools;
 
 /// <summary>
-/// Gateway tools for teaching callers how to author recipes.
+/// Tools for teaching callers how to author recipes.
 /// </summary>
 [McpServerToolType]
 public sealed class AuthoringTools
@@ -40,10 +40,10 @@ public sealed class AuthoringTools
         Idempotent = true,
         OpenWorld = false
     )]
-    [McpGatewayTool]
+    [McpToolCategory(Category = McpToolCategories.Recipes)]
     [RequireMcpScope(Scopes.BooksRead, Scopes.BooksWrite)]
     [Description(
-        "Get guidance for authoring Reciplex recipes, including Markdown details and inline ingredient and tool syntax. Call before creating or updating recipe details."
+        "Get guidance for authoring Reciplex recipes, including Markdown details, inline ingredient and tool syntax, and list/prose rendering pitfalls. Call before creating or updating recipe details."
     )]
     public static Task<string> GetRecipeAuthoringGuideAsync(
         RequestContext<CallToolRequestParams> context,

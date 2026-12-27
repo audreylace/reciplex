@@ -156,7 +156,6 @@ public sealed class McpEndpointHttpTests
             .ToArray();
         Assert.Equal(
             [
-                AuthoringTools.ToolNames.GetRecipeAuthoringGuide,
                 GatewayTools.ToolNames.GetTool,
                 GatewayTools.ToolNames.InvokeTool,
                 GatewayTools.ToolNames.ListTools,
@@ -324,7 +323,6 @@ public sealed class McpEndpointHttpTests
             .ToArray();
         Assert.Equal(
             [
-                AuthoringTools.ToolNames.GetRecipeAuthoringGuide,
                 GatewayTools.ToolNames.GetTool,
                 GatewayTools.ToolNames.InvokeTool,
                 GatewayTools.ToolNames.ListTools,

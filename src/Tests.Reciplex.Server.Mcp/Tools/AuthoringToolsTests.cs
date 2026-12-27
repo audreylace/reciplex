@@ -1,4 +1,3 @@
-using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Reciplex.Server.AccessControl;
@@ -19,14 +18,46 @@ public sealed class AuthoringToolsTests
         await using McpTestHost host = await McpTestHost.StartAsync(scopes: RecipeWriteScopes);
         await using McpTestClient client = await host.ConnectAsync();
 
-        CallToolResult result = await CallGatewayAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
-            AuthoringTools.ToolNames.GetRecipeAuthoringGuide
+            AuthoringTools.ToolNames.GetRecipeAuthoringGuide,
+            []
         );
 
         Assert.NotEqual(true, result.IsError);
         Assert.Null(result.StructuredContent);
         Assert.Equal(RecipeAuthoringGuide.Markdown, GetText(result));
+    }
+
+    [Fact]
+    public async Task GetRecipeAuthoringGuideAsync_WithWriteScopes_IsListedByGatewayTools()
+    {
+        await using McpTestHost host = await McpTestHost.StartAsync(scopes: RecipeWriteScopes);
+        await using McpTestClient client = await host.ConnectAsync();
+
+        CallToolResult listResult = await CallGatewayAsync(
+            client,
+            GatewayTools.ToolNames.ListTools
+        );
+        CallToolResult searchResult = await CallGatewayAsync(
+            client,
+            GatewayTools.ToolNames.SearchTools,
+            new Dictionary<string, object?> { ["query"] = "authoring guide" }
+        );
+
+        Assert.NotEqual(true, listResult.IsError);
+        Assert.Contains(
+            AuthoringTools.ToolNames.GetRecipeAuthoringGuide,
+            ItemNames(GetStructured(listResult))
+        );
+        Assert.NotEqual(true, searchResult.IsError);
+        Assert.Contains(
+            AuthoringTools.ToolNames.GetRecipeAuthoringGuide,
+            GetStructured(searchResult)
+                .GetProperty("matches")
+                .EnumerateArray()
+                .Select(match => match.GetProperty("name").GetString())
+        );
     }
 
     [Theory]
@@ -42,9 +73,20 @@ public sealed class AuthoringToolsTests
             tools,
             tool => tool.Name == AuthoringTools.ToolNames.GetRecipeAuthoringGuide
         );
-        await Assert.ThrowsAsync<McpProtocolException>(() =>
-            CallGatewayAsync(client, AuthoringTools.ToolNames.GetRecipeAuthoringGuide)
+        CallToolResult listResult = await CallGatewayAsync(
+            client,
+            GatewayTools.ToolNames.ListTools
         );
+        Assert.DoesNotContain(
+            AuthoringTools.ToolNames.GetRecipeAuthoringGuide,
+            ItemNames(GetStructured(listResult))
+        );
+        CallToolResult invokeResult = await InvokeWorkflowToolAsync(
+            client,
+            AuthoringTools.ToolNames.GetRecipeAuthoringGuide,
+            []
+        );
+        AssertError(invokeResult, McpToolException.UnknownToolCode);
     }
 
     [Fact]
@@ -53,7 +95,7 @@ public sealed class AuthoringToolsTests
         await using McpTestHost host = await McpTestHost.StartAsync(scopes: RecipeWriteScopes);
         await using McpTestClient client = await host.ConnectAsync();
 
-        CallToolResult result = await CallGatewayAsync(
+        CallToolResult result = await InvokeWorkflowToolAsync(
             client,
             AuthoringTools.ToolNames.GetRecipeAuthoringGuide,
             new Dictionary<string, object?> { ["extra"] = true }
