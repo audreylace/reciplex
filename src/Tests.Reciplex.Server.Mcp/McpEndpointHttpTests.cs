@@ -134,7 +134,9 @@ public sealed class McpEndpointHttpTests
     [Fact]
     public async Task Post_MatchingOrigin_ReturnsJsonRpcResult()
     {
-        await using McpTestHost host = await McpTestHost.StartAsync();
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite]
+        );
         using HttpRequestMessage request = CreateRequest(RequestBody("tools/list"), "tools/list");
         request.Headers.TryAddWithoutValidation(
             "Origin",
@@ -154,6 +156,7 @@ public sealed class McpEndpointHttpTests
             .ToArray();
         Assert.Equal(
             [
+                AuthoringTools.ToolNames.GetRecipeAuthoringGuide,
                 GatewayTools.ToolNames.GetTool,
                 GatewayTools.ToolNames.InvokeTool,
                 GatewayTools.ToolNames.ListTools,
@@ -306,7 +309,7 @@ public sealed class McpEndpointHttpTests
     public async Task Post_ToolsListWithWorkflowTools_ExposesOnlyGatewayToolsAtTopLevel()
     {
         await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksRead],
+            scopes: [Scopes.BooksRead, Scopes.BooksWrite],
             configureMcp: mcp => mcp.WithTools<ScopedTestTools>()
         );
         using HttpRequestMessage request = CreateRequest(RequestBody("tools/list"), "tools/list");
@@ -321,6 +324,7 @@ public sealed class McpEndpointHttpTests
             .ToArray();
         Assert.Equal(
             [
+                AuthoringTools.ToolNames.GetRecipeAuthoringGuide,
                 GatewayTools.ToolNames.GetTool,
                 GatewayTools.ToolNames.InvokeTool,
                 GatewayTools.ToolNames.ListTools,

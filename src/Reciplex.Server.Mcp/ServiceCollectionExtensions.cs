@@ -71,12 +71,15 @@ public static class ServiceCollectionExtensions
                 {
                     Tools = new ToolsCapability { ListChanged = false },
                 };
+                options.ServerInstructions =
+                    "Recipe details use Markdown with inline (( i ... )) ingredient and (( t ... )) or (( tQ ... )) tool syntax. Call get_recipe_authoring_guide before creating or updating recipes.";
             })
             .WithHttpTransport(options =>
             {
                 options.Stateless = true;
                 options.ConfigureSessionOptions = ConfigureSessionOptions;
             })
+            .WithTools<AuthoringTools>(mcpToolSerializerOptions)
             .WithTools<GatewayTools>(mcpToolSerializerOptions)
             .WithTools<AccountsTools>(mcpToolSerializerOptions)
             .WithTools<BooksTools>(mcpToolSerializerOptions)

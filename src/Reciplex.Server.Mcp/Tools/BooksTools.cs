@@ -224,18 +224,19 @@ public sealed class BooksTools(
     )
     {
         McpArgumentValidator.RejectUnknownArguments(context, "bookKey", "account");
+
+        McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
+            user,
+            account,
+            cancellationToken
+        );
+
         long bookId = McpArgumentValidator.DecodeRequiredKey(
             stringIdProvider,
             bookKey,
             "bookKey",
             "Book key",
             "Book was not found."
-        );
-
-        McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
-            user,
-            account,
-            cancellationToken
         );
 
         DatabaseResultVariant<SuccessResult<RecipeBookDao>, NotFoundResult> result =

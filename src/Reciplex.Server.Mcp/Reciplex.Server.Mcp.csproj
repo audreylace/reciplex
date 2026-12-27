@@ -19,4 +19,11 @@
   <ItemGroup>
     <ProjectReference Include="../Reciplex.Server.AccessControl/Reciplex.Server.AccessControl.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource
+      Include="Content/RecipeAuthoringGuide.md"
+      LogicalName="Reciplex.Server.Mcp.Content.RecipeAuthoringGuide.md"
+    />
+  </ItemGroup>
 </Project>

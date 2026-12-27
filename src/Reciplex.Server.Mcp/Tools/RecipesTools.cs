@@ -285,14 +285,19 @@ public sealed class RecipesTools(
     )]
     [RequireMcpScope(Scopes.BooksRead, Scopes.BooksWrite)]
     [McpToolCategory(Category = McpToolCategories.Recipes)]
-    [Description("Create a new recipe in a book the resolved account can edit.")]
+    [Description(
+        "Create a new recipe in a book the resolved account can edit. Call get_recipe_authoring_guide before writing recipe details."
+    )]
     public async Task<RecipeView> CreateRecipeAsync(
         RequestContext<CallToolRequestParams> context,
         ClaimsPrincipal user,
         [Description("The opaque book key.")] string bookKey,
         [Description("Recipe name (1-128 characters).")] string name,
         [Description("Recipe short description (0-256 characters).")] string shortDescription,
-        [Description("Recipe details in markdown (0-1048576 characters).")] string details,
+        [Description(
+            "Recipe details in markdown (0-1048576 characters), using Reciplex ingredient and tool syntax where appropriate; call get_recipe_authoring_guide for syntax and examples."
+        )]
+            string details,
         [Description("Optional account key; inferred when the caller has one account.")]
             string? account = null,
         CancellationToken cancellationToken = default
@@ -382,7 +387,7 @@ public sealed class RecipesTools(
     [RequireMcpScope(Scopes.BooksRead, Scopes.BooksWrite)]
     [McpToolCategory(Category = McpToolCategories.Recipes)]
     [Description(
-        "Update a recipe's name, short description, or details under its observed version, preserving omitted fields."
+        "Update a recipe's name, short description, or details under its observed version, preserving omitted fields. Call get_recipe_authoring_guide before writing recipe details."
     )]
     public async Task<RecipeView> UpdateRecipeAsync(
         RequestContext<CallToolRequestParams> context,
@@ -392,7 +397,9 @@ public sealed class RecipesTools(
         [Description("New recipe name (1-128 characters).")] string? name = null,
         [Description("New recipe short description (0-256 characters).")]
             string? shortDescription = null,
-        [Description("New recipe details in markdown (0-1048576 characters).")]
+        [Description(
+            "New recipe details in markdown (0-1048576 characters), using Reciplex ingredient and tool syntax where appropriate; call get_recipe_authoring_guide for syntax and examples."
+        )]
             string? details = null,
         [Description("Optional account key; inferred when the caller has one account.")]
             string? account = null,

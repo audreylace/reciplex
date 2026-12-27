@@ -6,6 +6,7 @@ using Reciplex.Server.AccessControl;
 using Reciplex.Server.Database;
 using Reciplex.Server.Database.RecipeBooksDomain;
 using Reciplex.Server.Database.Results;
+using Reciplex.Server.Database.UsersDomain;
 using Reciplex.Server.Mcp;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Tools;
@@ -259,6 +260,52 @@ public sealed class BooksToolsTests
         );
         A.CallTo(() => recipeBooksService.GetRecipeBookAsync(10, 1, A<CancellationToken>._))
             .MustHaveHappenedOnceExactly();
+    }
+
+    [Fact]
+    public async Task GetBookAsync_MultipleAccountsAndInvalidBookKey_ReturnsAccountAmbiguous()
+    {
+        IUsersService usersService = A.Fake<IUsersService>();
+        A.CallTo(() =>
+                usersService.GetUsersBySubjectAsync(Authority, "alice", A<CancellationToken>._)
+            )
+            .Returns(
+                Task.FromResult(
+                    new List<UserDao>
+                    {
+                        new()
+                        {
+                            Id = 1,
+                            DisplayName = "Alice",
+                            ConcurrencyTag = "v1",
+                        },
+                        new()
+                        {
+                            Id = 2,
+                            DisplayName = "Alice Work",
+                            ConcurrencyTag = "v2",
+                        },
+                    }
+                )
+            );
+        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
+
+        CallToolResult result = await CallToolAsync(
+            ReadScopes,
+            BooksTools.ToolNames.GetBook,
+            new { bookKey = "not-a-key" },
+            usersService: usersService,
+            recipeBooksService: recipeBooksService
+        );
+
+        AssertError(result, McpToolException.AccountAmbiguousCode);
+        JsonElement accounts = GetErrorDetails(result).GetProperty("accounts");
+        Assert.Equal(2, accounts.GetArrayLength());
+        Assert.Equal("key-1", accounts[0].GetProperty("accountKey").GetString());
+        A.CallTo(() =>
+                recipeBooksService.GetRecipeBookAsync(A<long>._, A<long>._, A<CancellationToken>._)
+            )
+            .MustNotHaveHappened();
     }
 
     [Fact]
