@@ -149,3 +149,9 @@ Users of this application assume all responsibility, maintenance, and labor that
 ## Contributing
 
 See [CONTRIBUTING.md](./CONTRIBUTING.md) for how to contribute to this project.
+
+## AI Usage
+
+I have used AI assistance since the start of this project. Early ideas and design discussions were
+iterated on using Gemini's web chat, and development now uses OpenCode for more agentic coding.
+I still review, test, and edit all code before it is committed; this project is not "vibe coded."
