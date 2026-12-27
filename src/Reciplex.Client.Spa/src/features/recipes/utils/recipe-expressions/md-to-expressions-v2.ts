@@ -93,19 +93,13 @@ export function recipeSyntaxMarkDownTreeVisiter(
 
       const segments = parseTextForRecipeExpression(textNode.value);
 
-      if (
-        segments.length <= 0 ||
-        !segments.some((s) => s.type === "command")
-      ) {
+      if (segments.length <= 0 || !segments.some((s) => s.type === "command")) {
         return;
       }
 
       const newChildren: AstNode[] = [];
       for (const segment of segments) {
-        let maybeCommandNode:
-          | RecipeAstNodes
-          | MdAstTextNode
-          | MdAstInlineCode;
+        let maybeCommandNode: RecipeAstNodes | MdAstTextNode | MdAstInlineCode;
         switch (segment.type) {
           case "outside-text": // preserve existing text
             newChildren.push({

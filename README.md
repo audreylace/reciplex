@@ -212,6 +212,28 @@ categories, covering local account management, recipe books and recipes, share l
 requests, and library search. The `get_recipe_authoring_guide` tool returns the Markdown authoring
 guide, including ingredient and tool expression syntax, before creating or updating recipes.
 
+## Running Tests & Checks
+
+The `Dockerfile.ci` image runs the C# unit tests, ESLint, and Prettier, and writes
+TRX and HTML test results, Cobertura XML and HTML coverage reports, an HTML ESLint report, and
+lint/format logs to `/reports`.
+
+**Docker**
+
+```bash
+docker build -f Dockerfile.ci -t reciplex-ci .
+docker run --rm -v "$PWD/reports:/reports" reciplex-ci
+```
+
+**Podman**
+
+```bash
+podman build -f Dockerfile.ci -t localhost/reciplex-ci .
+podman run --rm -v "$PWD/reports:/reports:Z" localhost/reciplex-ci
+```
+
+Reports are written to the local `reports/` directory, which is ignored by Git.
+
 ## Support and License
 
 Reciplex is licensed under the permissive Apache 2.0 License. It
