@@ -462,7 +462,7 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
             Created = recipe.Created,
             LastModified = recipe.LastModified,
             ConcurrencyTag = recipe.ConcurrencyTag,
-            MayEdit = recipe.MayEdit,
+            MayEdit = recipe.MayEdit && HttpContext.User.HasScope(Scopes.BooksWrite),
         };
     }
 }

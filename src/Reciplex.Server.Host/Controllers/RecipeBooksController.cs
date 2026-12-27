@@ -954,7 +954,7 @@ public class RecipeBooksController(
             Created = book.Created,
             LastModified = book.LastModified,
             ConcurrencyTag = book.ConcurrencyTag,
-            MayEdit = book.MayEditBook,
+            MayEdit = book.MayEditBook && HttpContext.User.HasScope(Scopes.BooksWrite),
             MayDelete = book.MayDeleteBook,
             MayShare = book.MayShareBook,
             MayManageAccess = book.MayManageAccess,
