@@ -5,6 +5,7 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Reciplex.Server.Abstractions.StringIdProvider;
 using Reciplex.Server.AccessControl;
+using Reciplex.Server.AccessControl.Authorization;
 using Reciplex.Server.Database;
 using Reciplex.Server.Database.RecipesDomain;
 using Reciplex.Server.Database.Results;
@@ -251,7 +252,10 @@ public sealed class RecipesTools(
 
         return result.Result switch
         {
-            SuccessResult<RecipeDao> success => MapRecipe(success.Value),
+            SuccessResult<RecipeDao> success => MapRecipe(
+                success.Value,
+                user.HasScope(Scopes.BooksWrite)
+            ),
             NotFoundResult => throw McpToolException.NotFound("Recipe was not found."),
             _ => throw new InvalidOperationException("Unexpected get recipe result."),
         };
@@ -345,7 +349,10 @@ public sealed class RecipesTools(
 
         return result.Result switch
         {
-            SuccessResult<RecipeDao> success => MapRecipe(success.Value),
+            SuccessResult<RecipeDao> success => MapRecipe(
+                success.Value,
+                user.HasScope(Scopes.BooksWrite)
+            ),
             ForbiddenResult => throw McpToolException.Forbidden(
                 "You do not have permission to create recipes in this book."
             ),
@@ -503,7 +510,10 @@ public sealed class RecipesTools(
 
         return updateResult.Result switch
         {
-            SuccessResult<RecipeDao> success => MapRecipe(success.Value),
+            SuccessResult<RecipeDao> success => MapRecipe(
+                success.Value,
+                user.HasScope(Scopes.BooksWrite)
+            ),
             NotFoundResult => throw McpToolException.NotFound("Recipe was not found."),
             ForbiddenResult => throw McpToolException.Forbidden(
                 "You do not have permission to update this recipe."
@@ -642,8 +652,9 @@ public sealed class RecipesTools(
     /// Maps a recipe for the resolved account.
     /// </summary>
     /// <param name="recipe">the recipe domain object</param>
+    /// <param name="hasBooksWriteScope">whether the caller has the books write scope</param>
     /// <returns>the MCP recipe result</returns>
-    private RecipeView MapRecipe(RecipeDao recipe) =>
+    private RecipeView MapRecipe(RecipeDao recipe, bool hasBooksWriteScope) =>
         new()
         {
             RecipeKey = stringIdProvider.AsString(recipe.Id),
@@ -651,7 +662,7 @@ public sealed class RecipesTools(
             Name = recipe.Name,
             ShortDescription = recipe.ShortDescription,
             Details = recipe.Details,
-            MayEdit = recipe.MayEdit,
+            MayEdit = recipe.MayEdit && hasBooksWriteScope,
             Version = recipe.ConcurrencyTag,
         };
 

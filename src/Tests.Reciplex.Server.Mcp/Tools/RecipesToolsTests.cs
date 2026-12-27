@@ -216,7 +216,7 @@ public sealed class RecipesToolsTests
         IRecipesService recipesService = CreateGetRecipeService(CreateRecipe(mayEdit: mayEdit));
 
         CallToolResult result = await CallToolAsync(
-            ReadScopes,
+            WriteScopes,
             RecipesTools.ToolNames.GetRecipe,
             new { recipeKey = "key-20" },
             recipesService: recipesService
@@ -236,6 +236,22 @@ public sealed class RecipesToolsTests
         Assert.Equal(mayEdit, structured.GetProperty("mayEdit").GetBoolean());
         Assert.False(structured.TryGetProperty("created", out _));
         Assert.False(structured.TryGetProperty("lastModified", out _));
+    }
+
+    [Fact]
+    public async Task GetRecipeAsync_ReadOnlyScope_ReturnsMayEditFalse()
+    {
+        IRecipesService recipesService = CreateGetRecipeService(CreateRecipe(mayEdit: true));
+
+        CallToolResult result = await CallToolAsync(
+            ReadScopes,
+            RecipesTools.ToolNames.GetRecipe,
+            new { recipeKey = "key-20" },
+            recipesService: recipesService
+        );
+
+        Assert.NotEqual(true, result.IsError);
+        Assert.False(GetStructured(result).GetProperty("mayEdit").GetBoolean());
     }
 
     [Theory]

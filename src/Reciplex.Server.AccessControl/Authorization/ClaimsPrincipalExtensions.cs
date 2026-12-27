@@ -44,4 +44,21 @@ public static class ClaimsPrincipalExtensions
     public static (string Authority, string Subject) RequireOpenIdConnectCredentials(
         this ClaimsPrincipal? principal
     ) => principal.OpenIdConnectCredentials() ?? throw new InvalidOperationException();
+
+    /// <summary>
+    /// Checks whether the principal has valid OIDC credentials granting the specified scope
+    /// </summary>
+    /// <param name="principal">the authenticated principal</param>
+    /// <param name="scope">the scope to check</param>
+    /// <returns><c>true</c> when the scope is granted; otherwise <c>false</c></returns>
+    public static bool HasScope(this ClaimsPrincipal? principal, string scope)
+    {
+        if (string.IsNullOrWhiteSpace(scope))
+        {
+            return false;
+        }
+
+        return ScopeClaims.TryGetGrantedScopes(principal, out HashSet<string> grantedScopes)
+            && grantedScopes.Contains(scope);
+    }
 }

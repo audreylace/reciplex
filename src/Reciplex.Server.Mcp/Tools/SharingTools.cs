@@ -4,6 +4,7 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Reciplex.Server.Abstractions.StringIdProvider;
 using Reciplex.Server.AccessControl;
+using Reciplex.Server.AccessControl.Authorization;
 using Reciplex.Server.Database.RecipeBooksDomain;
 using Reciplex.Server.Database.Results;
 using Reciplex.Server.Mcp.Authorization;
@@ -135,7 +136,10 @@ public sealed class SharingTools(
 
         return result.Result switch
         {
-            SuccessResult<RecipeBookAccessRequestStatus> success => MapAccessStatus(success.Value),
+            SuccessResult<RecipeBookAccessRequestStatus> success => MapAccessStatus(
+                success.Value,
+                user.HasScope(Scopes.BooksWrite)
+            ),
             NotFoundResult => throw McpToolException.NotFound("Book access was not found."),
             ValidationFailureResult failure => throw McpArgumentValidator.ToValidationException(
                 failure
@@ -213,7 +217,7 @@ public sealed class SharingTools(
         switch (result.Result)
         {
             case SuccessResult<RecipeBookAccessRequestStatus> success:
-                return MapAccessStatus(success.Value);
+                return MapAccessStatus(success.Value, user.HasScope(Scopes.BooksWrite));
             case NotFoundResult:
                 throw McpToolException.NotFound("Book or share link was not found.");
             case ValidationFailureResult failure:
@@ -696,8 +700,12 @@ public sealed class SharingTools(
     /// Maps a book access request status to the MCP status view.
     /// </summary>
     /// <param name="status">the domain status</param>
+    /// <param name="hasBooksWriteScope">whether the caller has the books write scope</param>
     /// <returns>the MCP status view</returns>
-    private AccessStatusView MapAccessStatus(RecipeBookAccessRequestStatus status)
+    private AccessStatusView MapAccessStatus(
+        RecipeBookAccessRequestStatus status,
+        bool hasBooksWriteScope
+    )
     {
         bool isApproved = status.Status == RequestAccessToRecipeBookStatus.Approved;
         return new AccessStatusView
@@ -712,7 +720,7 @@ public sealed class SharingTools(
                 RequestAccessToRecipeBookStatus.Approved => "approved",
                 _ => throw new InvalidOperationException("Unexpected access request status."),
             },
-            MayEdit = isApproved ? status.MayEditBook : null,
+            MayEdit = isApproved ? status.MayEditBook && hasBooksWriteScope : null,
         };
     }
 

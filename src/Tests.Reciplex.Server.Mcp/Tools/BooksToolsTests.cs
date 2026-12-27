@@ -92,6 +92,7 @@ public sealed class BooksToolsTests
         Assert.Equal("key-10", owned.GetProperty("bookKey").GetString());
         Assert.Equal("Alice's Book", owned.GetProperty("name").GetString());
         Assert.True(owned.GetProperty("owned").GetBoolean());
+        Assert.False(owned.GetProperty("mayEdit").GetBoolean());
         Assert.EndsWith(
             "/books/key-10/invitation/share%2Fkey%3Fv%3D1",
             owned.GetProperty("sharing").GetProperty("shareUrl").GetString()
@@ -206,7 +207,7 @@ public sealed class BooksToolsTests
         IRecipeBooksService recipeBooksService = CreateGetBookService(book);
 
         CallToolResult result = await CallToolAsync(
-            ReadScopes,
+            WriteScopes,
             BooksTools.ToolNames.GetBook,
             new { bookKey = "key-10" },
             recipeBooksService: recipeBooksService
@@ -228,6 +229,25 @@ public sealed class BooksToolsTests
             "/books/key-10/invitation/share%2Fkey%3Fv%3D1",
             sharing.GetProperty("shareUrl").GetString()
         );
+    }
+
+    [Fact]
+    public async Task GetBookAsync_ReadOnlyScope_ReturnsMayEditFalse()
+    {
+        RecipeBookDao book = CreateBook(mayEdit: true);
+        IRecipeBooksService recipeBooksService = CreateGetBookService(book);
+
+        CallToolResult result = await CallToolAsync(
+            ReadScopes,
+            BooksTools.ToolNames.GetBook,
+            new { bookKey = "key-10" },
+            recipeBooksService: recipeBooksService
+        );
+
+        Assert.NotEqual(true, result.IsError);
+        JsonElement structured = GetStructured(result);
+        Assert.True(structured.GetProperty("owned").GetBoolean());
+        Assert.False(structured.GetProperty("mayEdit").GetBoolean());
     }
 
     [Fact]

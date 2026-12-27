@@ -87,7 +87,7 @@ public sealed class SharingToolsTests
             );
 
         CallToolResult result = await CallToolAsync(
-            RequestReadScopes,
+            [Scopes.ShareRequestsRead, Scopes.BooksWrite],
             SharingTools.ToolNames.CheckBookAccess,
             new { bookKey = "key-10", shareKey = "share-key" },
             recipeBooksService: recipeBooksService
@@ -107,6 +107,46 @@ public sealed class SharingToolsTests
         {
             Assert.False(structured.TryGetProperty("mayEdit", out _));
         }
+    }
+
+    [Fact]
+    public async Task CheckBookAccessAsync_ApprovedEditWithoutBooksWriteScope_ReturnsMayEditFalse()
+    {
+        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
+        A.CallTo(() =>
+                recipeBooksService.GetShareAccessStatusAsync(
+                    10,
+                    1,
+                    "share-key",
+                    A<CancellationToken>._
+                )
+            )
+            .Returns(
+                Task.FromResult<CheckAccessResult>(
+                    new SuccessResult<RecipeBookAccessRequestStatus>(
+                        new RecipeBookAccessRequestStatus
+                        {
+                            BookId = 10,
+                            Name = "Book",
+                            ShortDescription = "Description",
+                            Status = RequestAccessToRecipeBookStatus.Approved,
+                            MayEditBook = true,
+                        }
+                    )
+                )
+            );
+
+        CallToolResult result = await CallToolAsync(
+            RequestReadScopes,
+            SharingTools.ToolNames.CheckBookAccess,
+            new { bookKey = "key-10", shareKey = "share-key" },
+            recipeBooksService: recipeBooksService
+        );
+
+        Assert.NotEqual(true, result.IsError);
+        JsonElement structured = GetStructured(result);
+        Assert.True(structured.TryGetProperty("mayEdit", out JsonElement mayEdit));
+        Assert.False(mayEdit.GetBoolean());
     }
 
     [Theory]

@@ -5,6 +5,7 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Reciplex.Server.Abstractions.StringIdProvider;
 using Reciplex.Server.AccessControl;
+using Reciplex.Server.AccessControl.Authorization;
 using Reciplex.Server.Database;
 using Reciplex.Server.Database.RecipeBooksDomain;
 using Reciplex.Server.Database.Results;
@@ -170,11 +171,12 @@ public sealed class BooksTools(
         {
             case SuccessResult<List<RecipeBookDao>> success:
                 bool hasMore = success.Value.Count > effectiveLimit;
+                bool hasBooksWriteScope = user.HasScope(Scopes.BooksWrite);
                 List<Book> items =
                 [
                     .. success
                         .Value.Take(effectiveLimit)
-                        .Select(book => MapBook(book, resolvedAccount.UserId)),
+                        .Select(book => MapBook(book, resolvedAccount.UserId, hasBooksWriteScope)),
                 ];
                 return new Page<Book>
                 {
@@ -245,7 +247,11 @@ public sealed class BooksTools(
 
         return result.Result switch
         {
-            SuccessResult<RecipeBookDao> success => MapBook(success.Value, resolvedAccount.UserId),
+            SuccessResult<RecipeBookDao> success => MapBook(
+                success.Value,
+                resolvedAccount.UserId,
+                user.HasScope(Scopes.BooksWrite)
+            ),
             NotFoundResult => throw McpToolException.NotFound("Book was not found."),
             _ => throw new InvalidOperationException("Unexpected get book result."),
         };
@@ -300,7 +306,11 @@ public sealed class BooksTools(
 
         return result.Result switch
         {
-            SuccessResult<RecipeBookDao> success => MapBook(success.Value, resolvedAccount.UserId),
+            SuccessResult<RecipeBookDao> success => MapBook(
+                success.Value,
+                resolvedAccount.UserId,
+                user.HasScope(Scopes.BooksWrite)
+            ),
             ValidationFailureResult failure => throw McpArgumentValidator.ToValidationException(
                 failure
             ),
@@ -440,7 +450,11 @@ public sealed class BooksTools(
 
         return updateResult.Result switch
         {
-            SuccessResult<RecipeBookDao> success => MapBook(success.Value, resolvedAccount.UserId),
+            SuccessResult<RecipeBookDao> success => MapBook(
+                success.Value,
+                resolvedAccount.UserId,
+                user.HasScope(Scopes.BooksWrite)
+            ),
             NotFoundResult => throw McpToolException.NotFound("Book was not found."),
             ForbiddenResult => throw McpToolException.Forbidden(
                 "You do not have permission to update this book."
@@ -604,7 +618,11 @@ public sealed class BooksTools(
 
         return updateResult.Result switch
         {
-            SuccessResult<RecipeBookDao> success => MapBook(success.Value, resolvedAccount.UserId),
+            SuccessResult<RecipeBookDao> success => MapBook(
+                success.Value,
+                resolvedAccount.UserId,
+                user.HasScope(Scopes.BooksWrite)
+            ),
             NotFoundResult => throw McpToolException.NotFound("Book was not found."),
             ForbiddenResult => throw McpToolException.Forbidden(
                 "You do not have permission to manage sharing for this book."
@@ -689,7 +707,11 @@ public sealed class BooksTools(
 
         return updateResult.Result switch
         {
-            SuccessResult<RecipeBookDao> success => MapBook(success.Value, resolvedAccount.UserId),
+            SuccessResult<RecipeBookDao> success => MapBook(
+                success.Value,
+                resolvedAccount.UserId,
+                user.HasScope(Scopes.BooksWrite)
+            ),
             NotFoundResult => throw McpToolException.NotFound("Book was not found."),
             ForbiddenResult => throw McpToolException.Forbidden(
                 "You do not have permission to manage sharing for this book."
@@ -748,8 +770,9 @@ public sealed class BooksTools(
     /// </summary>
     /// <param name="book">the book domain object</param>
     /// <param name="accountUserId">the resolved account's user id</param>
+    /// <param name="hasBooksWriteScope">whether the caller has the books write scope</param>
     /// <returns>the MCP book result</returns>
-    private Book MapBook(RecipeBookDao book, long accountUserId)
+    private Book MapBook(RecipeBookDao book, long accountUserId, bool hasBooksWriteScope)
     {
         string bookKey = stringIdProvider.AsString(book.Id);
         bool sharingEnabled = !string.IsNullOrWhiteSpace(book.ShareKey);
@@ -759,7 +782,7 @@ public sealed class BooksTools(
             Name = book.Name,
             ShortDescription = book.ShortDescription,
             Owned = book.OwningUserId == accountUserId,
-            MayEdit = book.MayEditBook,
+            MayEdit = book.MayEditBook && hasBooksWriteScope,
             Sharing = new BookSharing
             {
                 Enabled = sharingEnabled,
