@@ -31,10 +31,36 @@ public static class McpToolCategories
     public const string Sharing = "sharing";
 
     /// <summary>
+    /// All known category names in canonical discovery order.
+    /// </summary>
+    public static IReadOnlyList<string> All { get; } =
+        Array.AsReadOnly(new[] { Accounts, Books, Recipes, Discovery, Sharing });
+
+    /// <summary>
     /// Determines whether a category name is known.
     /// </summary>
     /// <param name="category">the category name</param>
     /// <returns><c>true</c> when known; otherwise <c>false</c></returns>
     public static bool IsKnown(string category) =>
         category is Accounts or Books or Recipes or Discovery or Sharing;
+
+    /// <summary>
+    /// Returns the discovery summary for a known category.
+    /// </summary>
+    /// <param name="category">the known category name</param>
+    /// <returns>the category summary</returns>
+    public static string GetSummary(string category) =>
+        category switch
+        {
+            Accounts => "Inspect and manage your local accounts.",
+            Books => "Browse and manage recipe books and share links.",
+            Recipes => "Browse and manage recipes.",
+            Discovery => "Search accessible books and recipes.",
+            Sharing => "Request and manage book access.",
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(category),
+                category,
+                "Unknown MCP tool category."
+            ),
+        };
 }

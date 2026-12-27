@@ -5,6 +5,7 @@ using ModelContextProtocol.Server;
 using Reciplex.Server.Mcp.Catalog;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Models;
+using Reciplex.Server.Mcp.Search;
 using Reciplex.Server.Mcp.Validation;
 
 namespace Reciplex.Server.Mcp.Tools;
@@ -14,14 +15,24 @@ namespace Reciplex.Server.Mcp.Tools;
 /// </summary>
 /// <param name="catalog">the tool catalog used to resolve visible workflow tools</param>
 /// <param name="resultMapper">the mapper that converts tool failures to error results</param>
+/// <param name="searchIndex">the search index used to match workflow tools</param>
 [McpServerToolType]
-public sealed class GatewayTools(McpToolCatalog catalog, McpToolResultMapper resultMapper)
+public sealed class GatewayTools(
+    McpToolCatalog catalog,
+    McpToolResultMapper resultMapper,
+    McpToolSearchIndex searchIndex
+)
 {
     /// <summary>
     /// Tool names for the MCP tools in this class.
     /// </summary>
     public static class ToolNames
     {
+        /// <summary>
+        /// The gateway tool name.
+        /// </summary>
+        public const string SearchTools = "search_tools";
+
         /// <summary>
         /// The gateway tool name.
         /// </summary>
@@ -36,6 +47,135 @@ public sealed class GatewayTools(McpToolCatalog catalog, McpToolResultMapper res
         /// The gateway tool name.
         /// </summary>
         public const string ListTools = "list_tools";
+    }
+
+    /// <summary>
+    /// The default number of search matches when the caller omits the limit.
+    /// </summary>
+    private const int DefaultSearchLimit = 5;
+
+    /// <summary>
+    /// Searches permitted workflow tools by query text and optional category.
+    /// </summary>
+    /// <param name="context">the current request context</param>
+    /// <param name="query">optional search query text</param>
+    /// <param name="category">optional category filter</param>
+    /// <param name="limit">maximum matches from 1 to 10, default 5</param>
+    /// <param name="cancellationToken">the cancellation token</param>
+    /// <returns>a category overview or compact matching tool summaries</returns>
+    [McpServerTool(
+        Name = ToolNames.SearchTools,
+        Title = "Search tools",
+        ReadOnly = true,
+        Destructive = false,
+        Idempotent = true,
+        OpenWorld = false,
+        UseStructuredContent = true
+    )]
+    [McpGatewayTool]
+    [Description(
+        "Search workflow tools permitted for the current caller by query and category; with no query or category returns a category overview."
+    )]
+    public async Task<SearchToolsResult> SearchToolsAsync(
+        RequestContext<CallToolRequestParams> context,
+        [Description("Optional search query text (up to 200 characters).")] string? query = null,
+        [Description("Optional category filter: accounts, books, recipes, discovery, or sharing.")]
+            string? category = null,
+        [Description("Maximum matches from 1 to 10; defaults to 5.")]
+            int? limit = DefaultSearchLimit,
+        CancellationToken cancellationToken = default
+    )
+    {
+        McpArgumentValidator.RejectUnknownArguments(context, "query", "category", "limit");
+        SearchToolsArgs searchArgs = new()
+        {
+            Query = query,
+            Category = category,
+            Limit = limit ?? DefaultSearchLimit,
+        };
+        McpArgumentValidator.ThrowIfInvalid(
+            await new SearchToolsArgsValidator().ValidateAsync(searchArgs, cancellationToken)
+        );
+
+        string? effectiveQuery = string.IsNullOrWhiteSpace(searchArgs.Query)
+            ? null
+            : searchArgs.Query.Trim();
+        if (effectiveQuery is null && searchArgs.Category is null)
+        {
+            IReadOnlyList<McpToolEntry> visible = await catalog.GetVisibleToolsAsync(
+                context.User,
+                null,
+                context
+            );
+            Dictionary<string, int> counts = [];
+            foreach (McpToolEntry entry in visible)
+            {
+                counts[entry.Metadata.Category] =
+                    counts.GetValueOrDefault(entry.Metadata.Category) + 1;
+            }
+
+            List<ToolCategoryOverview> categories = [];
+            foreach (string categoryName in McpToolCategories.All)
+            {
+                if (counts.TryGetValue(categoryName, out int toolCount) && toolCount > 0)
+                {
+                    categories.Add(
+                        new ToolCategoryOverview
+                        {
+                            Name = categoryName,
+                            Summary = McpToolCategories.GetSummary(categoryName),
+                            ToolCount = toolCount,
+                        }
+                    );
+                }
+            }
+
+            return new SearchToolsResult { Mode = "overview", Categories = categories };
+        }
+
+        IReadOnlyList<McpToolEntry> visibleEntries = await catalog.GetVisibleToolsAsync(
+            context.User,
+            searchArgs.Category,
+            context
+        );
+        IReadOnlyList<McpToolEntry> rankedEntries;
+        if (effectiveQuery is null)
+        {
+            rankedEntries = visibleEntries;
+        }
+        else
+        {
+            Dictionary<string, McpToolEntry> visibleByName = visibleEntries.ToDictionary(
+                static entry => entry.Name,
+                StringComparer.Ordinal
+            );
+            IReadOnlyList<string> matchedNames = await searchIndex.SearchAsync(
+                effectiveQuery,
+                visibleByName.Keys,
+                cancellationToken
+            );
+            rankedEntries = [.. matchedNames.Select(name => visibleByName[name])];
+        }
+
+        bool hasMore = rankedEntries.Count > searchArgs.Limit;
+        List<ToolSummary> matches =
+        [
+            .. rankedEntries
+                .Take(searchArgs.Limit)
+                .Select(static entry => new ToolSummary
+                {
+                    Name = entry.Name,
+                    Category = entry.Metadata.Category,
+                    Summary = entry.ProtocolTool.Description ?? string.Empty,
+                    Annotations = entry.ProtocolTool.Annotations,
+                }),
+        ];
+        return new SearchToolsResult
+        {
+            Mode = "matches",
+            Matches = matches,
+            HasMore = hasMore,
+        };
     }
 
     /// <summary>

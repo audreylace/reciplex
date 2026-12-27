@@ -11,6 +11,7 @@ using Reciplex.Server.Mcp.Authorization;
 using Reciplex.Server.Mcp.Catalog;
 using Reciplex.Server.Mcp.Errors;
 using Reciplex.Server.Mcp.Mappers;
+using Reciplex.Server.Mcp.Search;
 using Reciplex.Server.Mcp.Tools;
 
 namespace Reciplex.Server.Mcp;
@@ -37,6 +38,8 @@ public static class ServiceCollectionExtensions
             );
         services.AddSingleton<IAuthorizationHandler, McpScopeAuthorizationHandler>();
         services.AddSingleton<McpToolCatalog>();
+        services.AddSingleton<McpToolSearchIndex>();
+        services.AddHostedService<McpToolSearchIndexInitializer>();
         services.AddSingleton<McpAccountResolver>();
         services.AddSingleton<AccountConflictMapper>();
         services.AddSingleton<McpAccountMapper>();

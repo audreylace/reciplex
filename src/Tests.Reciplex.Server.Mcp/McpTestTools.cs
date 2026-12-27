@@ -81,6 +81,58 @@ internal sealed class PagingTestTools
 }
 
 [McpServerToolType]
+internal sealed class SearchTestTools
+{
+    [McpServerTool(Name = "alpha", UseStructuredContent = true)]
+    [RequireMcpScope(Scopes.BooksRead)]
+    [McpToolCategory(Category = McpToolCategories.Books)]
+    [Description("Exact name tool.")]
+    public static EchoResult Alpha() => new("alpha");
+
+    [McpServerTool(Name = "alpha_beta", UseStructuredContent = true)]
+    [RequireMcpScope(Scopes.BooksRead)]
+    [McpToolCategory(Category = McpToolCategories.Books)]
+    [Description("Prefix name tool.")]
+    public static EchoResult AlphaBeta() => new("alpha_beta");
+
+    [McpServerTool(Name = "a_alpha_tool", UseStructuredContent = true)]
+    [RequireMcpScope(Scopes.BooksRead)]
+    [McpToolCategory(Category = McpToolCategories.Recipes)]
+    [Description("Alphabetically early substring name tool.")]
+    public static EchoResult AAlphaTool() => new("a_alpha_tool");
+
+    [McpServerTool(Name = "my_alpha_tool", UseStructuredContent = true)]
+    [RequireMcpScope(Scopes.BooksRead)]
+    [McpToolCategory(Category = McpToolCategories.Recipes)]
+    [Description("Substring name tool.")]
+    public static EchoResult MyAlphaTool() => new("my_alpha_tool");
+
+    [McpServerTool(Name = "description_match", UseStructuredContent = true)]
+    [RequireMcpScope(Scopes.BooksRead)]
+    [McpToolCategory(Category = McpToolCategories.Discovery)]
+    [Description("Contains alpha in the description.")]
+    public static EchoResult DescriptionMatch() => new("description_match");
+
+    [McpServerTool(Name = "zeta_desc", UseStructuredContent = true)]
+    [RequireMcpScope(Scopes.BooksRead)]
+    [McpToolCategory(Category = McpToolCategories.Discovery)]
+    [Description("Another alpha description match.")]
+    public static EchoResult ZetaDesc() => new("zeta_desc");
+
+    [McpServerTool(Name = "gamma", UseStructuredContent = true)]
+    [RequireMcpScope(Scopes.BooksRead)]
+    [McpToolCategory(Category = McpToolCategories.Books)]
+    [Description("Unrelated gamma tool.")]
+    public static EchoResult Gamma() => new("gamma");
+
+    [McpServerTool(Name = "secret_alpha", UseStructuredContent = true)]
+    [RequireMcpScope(Scopes.BooksWrite)]
+    [McpToolCategory(Category = McpToolCategories.Sharing)]
+    [Description("Hidden alpha tool.")]
+    public static EchoResult SecretAlpha() => new("secret_alpha");
+}
+
+[McpServerToolType]
 internal sealed class ScopeTestTools
 {
     [McpServerTool(Name = "book_read", UseStructuredContent = true)]
@@ -225,58 +277,4 @@ public sealed class TargetDto
 {
     [JsonPropertyName("value")]
     public required string Value { get; init; }
-}
-
-[McpServerToolType]
-internal sealed class MissingMetadataTools
-{
-    [McpServerTool(Name = "no_metadata")]
-    [RequireMcpScope(Scopes.BooksRead)]
-    [Description("Tools without metadata.")]
-    public static string NoMetadata() => "x";
-}
-
-[McpServerToolType]
-internal sealed class MissingScopeTools
-{
-    [McpServerTool(Name = "no_scope")]
-    [McpToolCategory(Category = McpToolCategories.Books)]
-    [Description("Missing scope.")]
-    public static string NoScope() => "x";
-}
-
-[McpServerToolType]
-internal sealed class DuplicateToolNamesTools
-{
-    [McpServerTool(Name = "duplicate_tool")]
-    [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolCategory(Category = McpToolCategories.Books)]
-    [Description("Duplicate one.")]
-    public static string First() => "one";
-
-    [McpServerTool(Name = "duplicate_tool")]
-    [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolCategory(Category = McpToolCategories.Books)]
-    [Description("Duplicate two.")]
-    public static string Second() => "two";
-}
-
-[McpServerToolType]
-internal sealed class GatewayCollisionTools
-{
-    [McpServerTool(Name = GatewayTools.ToolNames.ListTools)]
-    [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolCategory(Category = McpToolCategories.Books)]
-    [Description("Collision.")]
-    public static string ListTools() => "x";
-}
-
-[McpServerToolType]
-internal sealed class UnknownCategoryTools
-{
-    [McpServerTool(Name = "unknown_category")]
-    [RequireMcpScope(Scopes.BooksRead)]
-    [McpToolCategory(Category = "not-a-category")]
-    [Description("Unknown category.")]
-    public static string UnknownCategory() => "x";
 }

@@ -29,6 +29,7 @@ public sealed class McpToolCatalogTests
                 GatewayTools.ToolNames.GetTool,
                 GatewayTools.ToolNames.InvokeTool,
                 GatewayTools.ToolNames.ListTools,
+                GatewayTools.ToolNames.SearchTools,
             ],
             gatewayNames
         );

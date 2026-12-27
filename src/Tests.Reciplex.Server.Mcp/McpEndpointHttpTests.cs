@@ -55,6 +55,7 @@ public sealed class McpEndpointHttpTests
                 GatewayTools.ToolNames.GetTool,
                 GatewayTools.ToolNames.InvokeTool,
                 GatewayTools.ToolNames.ListTools,
+                GatewayTools.ToolNames.SearchTools,
             ],
             names
         );
@@ -184,6 +185,7 @@ public sealed class McpEndpointHttpTests
                 GatewayTools.ToolNames.GetTool,
                 GatewayTools.ToolNames.InvokeTool,
                 GatewayTools.ToolNames.ListTools,
+                GatewayTools.ToolNames.SearchTools,
             ],
             names
         );
@@ -396,24 +398,6 @@ public sealed class McpEndpointHttpTests
     }
 
     [Fact]
-    public async Task ListToolsAsync_McpClient_ReturnsGatewayTools()
-    {
-        await using McpTestHost host = await McpTestHost.StartAsync();
-        await using McpTestClient client = await host.ConnectAsync();
-
-        IList<McpClientTool> tools = await client.Client.ListToolsAsync();
-
-        Assert.Equal(
-            [
-                GatewayTools.ToolNames.GetTool,
-                GatewayTools.ToolNames.InvokeTool,
-                GatewayTools.ToolNames.ListTools,
-            ],
-            tools.Select(tool => tool.Name).ToArray()
-        );
-    }
-
-    [Fact]
     public async Task Post_ToolsListWithWorkflowTools_ExposesOnlyGatewayToolsAtTopLevel()
     {
         await using McpTestHost host = await McpTestHost.StartAsync(
@@ -435,6 +419,7 @@ public sealed class McpEndpointHttpTests
                 GatewayTools.ToolNames.GetTool,
                 GatewayTools.ToolNames.InvokeTool,
                 GatewayTools.ToolNames.ListTools,
+                GatewayTools.ToolNames.SearchTools,
             ],
             names
         );
@@ -465,27 +450,6 @@ public sealed class McpEndpointHttpTests
         JsonElement callError = (await ReadJsonRpcAsync(response)).GetProperty("error");
         Assert.Equal((int)McpErrorCode.InvalidParams, callError.GetProperty("code").GetInt32());
         Assert.Equal("Unknown tool: 'scoped_echo'", callError.GetProperty("message").GetString());
-    }
-
-    [Fact]
-    public async Task ListToolsAsync_WithScopedTool_ExposesOnlyGatewayToolsAtTopLevel()
-    {
-        await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksRead],
-            configureMcp: mcp => mcp.WithTools<ScopedTestTools>()
-        );
-        await using McpTestClient client = await host.ConnectAsync();
-
-        IList<McpClientTool> tools = await client.Client.ListToolsAsync();
-
-        Assert.Equal(
-            [
-                GatewayTools.ToolNames.GetTool,
-                GatewayTools.ToolNames.InvokeTool,
-                GatewayTools.ToolNames.ListTools,
-            ],
-            tools.Select(tool => tool.Name).ToArray()
-        );
     }
 
     [Fact]

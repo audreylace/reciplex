@@ -6,10 +6,13 @@ using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Reciplex.Server.AccessControl;
+using Reciplex.Server.Database.RecipeBooksDomain;
+using Reciplex.Server.Database.RecipesDomain;
 using Reciplex.Server.Database.Results;
 using Reciplex.Server.Database.UsersDomain;
 using Reciplex.Server.Mcp;
 using Reciplex.Server.Mcp.Tools;
+using Reciplex.Server.SearchExporter;
 
 namespace Tests.Reciplex.Server.Mcp.Tools;
 
@@ -41,6 +44,49 @@ internal static class McpToolTestHelper
             Arguments = ToArguments(arguments),
         };
         return await client.Client.CallToolAsync(parameters, cancellationToken);
+    }
+
+    public static async Task<CallToolResult> CallToolAsync(
+        string[] scopes,
+        string toolName,
+        object? arguments = null,
+        IUsersService? usersService = null,
+        IRecipeBooksService? recipeBooksService = null,
+        IRecipesService? recipesService = null,
+        ISearchIndexFacade? searchIndexFacade = null,
+        bool trustForwardedHeaders = false,
+        string subject = "alice"
+    )
+    {
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: scopes,
+            usersService: usersService ?? CreateAliceUsersService(),
+            recipeBooksService: recipeBooksService,
+            recipesService: recipesService,
+            searchIndexFacade: searchIndexFacade,
+            trustForwardedHeaders: trustForwardedHeaders
+        );
+        await using McpTestClient client = await host.ConnectAsync(
+            subject: subject,
+            configureClient: trustForwardedHeaders
+                ? static httpClient =>
+                {
+                    httpClient.DefaultRequestHeaders.TryAddWithoutValidation(
+                        "X-Forwarded-Proto",
+                        "https"
+                    );
+                    httpClient.DefaultRequestHeaders.TryAddWithoutValidation(
+                        "X-Forwarded-Host",
+                        "recipes.example"
+                    );
+                    httpClient.DefaultRequestHeaders.TryAddWithoutValidation(
+                        "X-Forwarded-For",
+                        "203.0.113.10"
+                    );
+                }
+                : null
+        );
+        return await InvokeWorkflowToolAsync(client, toolName, ToObjectArguments(arguments));
     }
 
     public static Task<CallToolResult> InvokeTargetAsync(
@@ -97,6 +143,33 @@ internal static class McpToolTestHelper
                     }
                 )
             );
+        return usersService;
+    }
+
+    public static IUsersService CreateExplicitAccountUsersService(
+        long accountId = 2,
+        string displayName = "Alice Work"
+    )
+    {
+        IUsersService usersService = A.Fake<IUsersService>();
+        DatabaseResultVariant<SuccessResult<UserDao>, UserNotFoundResult, ForbiddenResult> allowed =
+            new SuccessResult<UserDao>(
+                new()
+                {
+                    Id = accountId,
+                    DisplayName = displayName,
+                    ConcurrencyTag = "v2",
+                }
+            );
+        A.CallTo(() =>
+                usersService.CheckAuthorizationAsync(
+                    Authority,
+                    "alice",
+                    accountId,
+                    A<CancellationToken>._
+                )
+            )
+            .Returns(Task.FromResult(allowed));
         return usersService;
     }
 
@@ -180,16 +253,25 @@ internal static class McpToolTestHelper
         );
     }
 
-    private static Dictionary<string, JsonElement> ToArguments(
-        IReadOnlyDictionary<string, object?>? arguments
-    )
+    private static Dictionary<string, JsonElement> ToArguments(object? arguments)
     {
-        if (arguments is null || arguments.Count == 0)
+        if (arguments is null)
         {
             return new Dictionary<string, JsonElement>();
         }
 
         JsonElement serialized = JsonSerializer.SerializeToElement(arguments);
         return serialized.Deserialize<Dictionary<string, JsonElement>>()!;
+    }
+
+    private static Dictionary<string, object?> ToObjectArguments(object? arguments)
+    {
+        if (arguments is null)
+        {
+            return new Dictionary<string, object?>();
+        }
+
+        JsonElement serialized = JsonSerializer.SerializeToElement(arguments);
+        return serialized.Deserialize<Dictionary<string, object?>>()!;
     }
 }
