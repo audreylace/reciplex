@@ -301,7 +301,7 @@ export const rExpNumberName: ExtractTokenName<RExpNumberToken> = "number";
 /**
  * Regex pattern for matching integer and number literals within S-squared expressions.
  */
-const rExpNumberRegex = /([0-9]([0-9]*))|(([0-9]*)\.[0-9][0-9]*)/y;
+const rExpNumberRegex = /(([0-9]*)\.[0-9][0-9]*)|([0-9]([0-9]*))/y;
 
 /**
  * The token definition for matching integer and number literals within S-squared expressions.
