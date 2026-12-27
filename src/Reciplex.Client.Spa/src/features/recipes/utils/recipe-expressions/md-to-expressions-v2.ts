@@ -1,7 +1,11 @@
 import { is } from "unist-util-is";
 import { visitParents } from "unist-util-visit-parents";
 import type { Node as AstNode } from "unist";
-import type { Root, Text as MdAstTextNode } from "mdast";
+import type {
+  InlineCode as MdAstInlineCode,
+  Root,
+  Text as MdAstTextNode,
+} from "mdast";
 import {
   parseTextForRecipeExpression,
   type ICommandTokens,
@@ -89,36 +93,42 @@ export function recipeSyntaxMarkDownTreeVisiter(
 
       const segments = parseTextForRecipeExpression(textNode.value);
 
-      // failed to parse. Do nothing.
-      if (segments === null || segments.length <= 0) {
-        return;
-      }
-
-      // no commands. Do nothing.
-      if (!segments.some((s) => s.type === "command")) {
-        return;
-      }
-
       const newChildren: AstNode[] = [];
-      for (const segment of segments) {
-        let maybeCommandNode: RecipeAstNodes | MdAstTextNode;
-        switch (segment.type) {
-          case "outside-text": // preserve existing text
-            newChildren.push({
-              value: segment.tokens.map((t) => t.image).join(""),
-              type: "text",
-            } as MdAstTextNode);
-            break;
-          case "command":
-            maybeCommandNode = handleCommand(segment, () => position++);
-            if (
-              maybeCommandNode.type === "recipeIngredientExpression" ||
-              maybeCommandNode.type === "recipeToolExpression"
-            ) {
-              onCreated?.(maybeCommandNode);
-            }
-            newChildren.push(maybeCommandNode);
-            break;
+      if (
+        segments === null ||
+        segments.length <= 0 ||
+        !segments.some((s) => s.type === "command")
+      ) {
+        // Preserve failed expression syntax as inline code so it stands out.
+        const invalidNodes = wrapInvalidExpressions(textNode.value);
+        if (!invalidNodes) {
+          return;
+        }
+        newChildren.push(...invalidNodes);
+      } else {
+        for (const segment of segments) {
+          let maybeCommandNode:
+            | RecipeAstNodes
+            | MdAstTextNode
+            | MdAstInlineCode;
+          switch (segment.type) {
+            case "outside-text": // preserve existing text
+              newChildren.push({
+                value: segment.tokens.map((t) => t.image).join(""),
+                type: "text",
+              } as MdAstTextNode);
+              break;
+            case "command":
+              maybeCommandNode = handleCommand(segment, () => position++);
+              if (
+                maybeCommandNode.type === "recipeIngredientExpression" ||
+                maybeCommandNode.type === "recipeToolExpression"
+              ) {
+                onCreated?.(maybeCommandNode);
+              }
+              newChildren.push(maybeCommandNode);
+              break;
+          }
         }
       }
 
@@ -132,11 +142,35 @@ export function recipeSyntaxMarkDownTreeVisiter(
   });
 }
 
+function wrapInvalidExpressions(
+  text: string,
+): (MdAstTextNode | MdAstInlineCode)[] | null {
+  const expressionRegex = /\(\([\s\S]*?(?:\)\)|$)/g;
+  const nodes: (MdAstTextNode | MdAstInlineCode)[] = [];
+  let lastIndex = 0;
+  for (const match of text.matchAll(expressionRegex)) {
+    const index = match.index ?? 0;
+    if (index > lastIndex) {
+      nodes.push({ type: "text", value: text.slice(lastIndex, index) });
+    }
+    nodes.push({ type: "inlineCode", value: match[0] });
+    lastIndex = index + match[0].length;
+  }
+  if (nodes.length <= 0) {
+    return null;
+  }
+  if (lastIndex < text.length) {
+    nodes.push({ type: "text", value: text.slice(lastIndex) });
+  }
+  return nodes;
+}
+
 function handleCommand(
   commandTokens: ICommandTokens,
   nextId: () => number,
 ):
   | MdAstTextNode
+  | MdAstInlineCode
   | RecipeIngredientExpressionAstNode
   | RecipeToolExpressionAstNode {
   // echo gets turned into a text node
@@ -163,6 +197,6 @@ function handleCommand(
 
   return {
     value: commandTokens.tokens.map((t) => t.image).join(""),
-    type: "text",
+    type: "inlineCode",
   };
 }
