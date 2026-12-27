@@ -30,6 +30,79 @@ For easier local deployment, tag this freshly built image as `latest`:
 podman tag localhost/reciplex-server:$(git rev-parse --short HEAD) localhost/reciplex-server:latest
 ```
 
+#### Cross-building for x86_64 and ARM64
+
+The Dockerfile compiles the frontend and backend on the build host's native
+platform and cross-publishes the .NET server for the target platform, so no
+emulation is needed.
+
+**Docker**
+
+To build both the `linux/amd64` and `linux/arm64` images:
+
+```bash
+./build-container.sh
+```
+
+This creates `reciplex-server:<hash>-amd64` and
+`reciplex-server:<hash>-arm64`. Run the ARM64 image locally with:
+
+```bash
+docker run --rm -p 5000:5000 \
+  -v ~/.config/reciplex/appsettings.json:/etc/opt/reciplex/appsettings.json:ro \
+  -v reciplex-data:/var/opt/reciplex \
+  reciplex-server:$(git rev-parse --short HEAD)-arm64 \
+  -R -C /etc/opt/reciplex/appsettings.json
+```
+
+To export the AMD64 image as a tarball:
+
+```bash
+docker save reciplex-server:$(git rev-parse --short HEAD)-amd64 -o reciplex-server-amd64.tar
+```
+
+Load it on another host with:
+
+```bash
+docker load -i reciplex-server-amd64.tar
+```
+
+To build a single platform manually, use
+`docker buildx build --platform linux/amd64 --tag reciplex-server:custom --load .`
+(or `linux/arm64`).
+
+**Podman**
+
+Podman can build each platform directly when `--platform` is supported by the
+installed Buildah version (otherwise build on a host matching the target
+architecture or configure QEMU/binfmt for foreign architectures):
+
+```bash
+TAG=$(git rev-parse --short HEAD)
+podman build --platform linux/amd64 -t localhost/reciplex-server:${TAG}-amd64 .
+podman build --platform linux/arm64 -t localhost/reciplex-server:${TAG}-arm64 .
+```
+
+Run the ARM64 image locally with:
+
+```bash
+podman run --rm -p 5000:5000 \
+  -v ~/.config/reciplex/appsettings.json:/etc/opt/reciplex/appsettings.json:ro \
+  -v reciplex-data:/var/opt/reciplex \
+  localhost/reciplex-server:${TAG}-arm64 \
+  -R -C /etc/opt/reciplex/appsettings.json
+```
+
+Export the AMD64 image and load it on another host with:
+
+```bash
+podman save -o reciplex-server-amd64.tar localhost/reciplex-server:${TAG}-amd64
+podman load -i reciplex-server-amd64.tar
+```
+
+Tarballs saved by `docker save` can also be loaded with `podman load`, and
+tarballs saved by `podman save` can be loaded with `docker load`.
+
 ### Configuration
 
 Reciplex relies on an external OpenID Connect (OIDC) identity server (such as Authelia, Keycloak, or PocketID)
