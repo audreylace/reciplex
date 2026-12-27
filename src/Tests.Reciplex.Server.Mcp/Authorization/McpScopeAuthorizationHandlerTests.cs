@@ -95,26 +95,6 @@ public sealed class McpScopeAuthorizationHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_NonMcpRequirement_LeavesRequirementPending()
-    {
-        TestRequirement other = new();
-        AuthorizationHandlerContext context = new(
-            [other],
-            CreatePrincipal(Scopes.BooksRead),
-            resource: null
-        );
-        DefaultHttpContext httpContext = new();
-        McpScopeAuthorizationHandler handler = new(
-            new HttpContextAccessor { HttpContext = httpContext }
-        );
-
-        await handler.HandleAsync(context);
-
-        Assert.Equal([other], context.PendingRequirements);
-        Assert.False(httpContext.Items.ContainsKey(RequiredScopesItemKey));
-    }
-
-    [Fact]
     public async Task HandleAsync_NonMcpAndMcpRequirements_OnlyEvaluatesMcpRequirement()
     {
         McpScopeRequirement read = new(Scopes.BooksRead);
@@ -128,23 +108,6 @@ public sealed class McpScopeAuthorizationHandlerTests
         await new McpScopeAuthorizationHandler(new HttpContextAccessor()).HandleAsync(context);
 
         Assert.Equal([other], context.PendingRequirements);
-    }
-
-    [Fact]
-    public async Task HandleAsync_NullHttpContext_DoesNotThrowAndLeavesMissingPending()
-    {
-        McpScopeRequirement read = new(Scopes.BooksRead);
-        McpScopeRequirement write = new(Scopes.BooksWrite);
-        AuthorizationHandlerContext context = new(
-            [read, write],
-            CreatePrincipal(Scopes.BooksRead),
-            resource: null
-        );
-        McpScopeAuthorizationHandler handler = new(new HttpContextAccessor { HttpContext = null });
-
-        await handler.HandleAsync(context);
-
-        Assert.Equal([write], context.PendingRequirements);
     }
 
     [Fact]

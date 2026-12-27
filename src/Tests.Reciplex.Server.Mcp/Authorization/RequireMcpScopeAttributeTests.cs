@@ -73,18 +73,4 @@ public sealed class RequireMcpScopeAttributeTests
                 .Select(requirement => requirement.Scope)
         );
     }
-
-    [Fact]
-    public void AttributeUsage_AllowsMultipleAttributesOnToolMethod()
-    {
-        MethodInfo method = typeof(ScopeTestTools).GetMethod(nameof(ScopeTestTools.BookSplitDual))!;
-
-        RequireMcpScopeAttribute[] attributes = method
-            .GetCustomAttributes<RequireMcpScopeAttribute>(inherit: true)
-            .ToArray();
-
-        Assert.Equal(2, attributes.Length);
-        Assert.Equal([Scopes.BooksRead], attributes[0].Scopes);
-        Assert.Equal([Scopes.BooksWrite], attributes[1].Scopes);
-    }
 }

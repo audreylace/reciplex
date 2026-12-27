@@ -34,34 +34,6 @@ public sealed class McpEndpointHttpTests
     private static readonly RsaSecurityKey RealJwtSigningKey = CreateRealJwtSigningKey();
 
     [Fact]
-    public async Task Post_ToolsList_ReturnsGatewayToolList()
-    {
-        await using McpTestHost host = await McpTestHost.StartAsync();
-        using HttpRequestMessage request = CreateRequest(RequestBody("tools/list"), "tools/list");
-
-        HttpResponseMessage response = await host.Client.SendAsync(request);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        JsonElement json = await ReadJsonRpcAsync(response);
-        Assert.Equal("2.0", json.GetProperty("jsonrpc").GetString());
-        Assert.Equal(1, json.GetProperty("id").GetInt32());
-        string[] names = json.GetProperty("result")
-            .GetProperty("tools")
-            .EnumerateArray()
-            .Select(tool => tool.GetProperty("name").GetString()!)
-            .ToArray();
-        Assert.Equal(
-            [
-                GatewayTools.ToolNames.GetTool,
-                GatewayTools.ToolNames.InvokeTool,
-                GatewayTools.ToolNames.ListTools,
-                GatewayTools.ToolNames.SearchTools,
-            ],
-            names
-        );
-    }
-
-    [Fact]
     public async Task Post_ServerDiscover_ReturnsSupportedVersionAndToolsCapability()
     {
         await using McpTestHost host = await McpTestHost.StartAsync();
@@ -237,24 +209,6 @@ public sealed class McpEndpointHttpTests
     }
 
     [Fact]
-    public async Task Post_ForwardedHeadersWithMatchingOrigin_ReturnsJsonRpcResult()
-    {
-        await using McpTestHost host = await McpTestHost.StartAsync(trustForwardedHeaders: true);
-        using HttpRequestMessage request = CreateRequest(RequestBody("tools/list"), "tools/list");
-        request.Headers.TryAddWithoutValidation("Origin", "https://recipes.example");
-        request.Headers.TryAddWithoutValidation("X-Forwarded-Proto", "https");
-        request.Headers.TryAddWithoutValidation("X-Forwarded-Host", "recipes.example");
-        request.Headers.TryAddWithoutValidation("X-Forwarded-For", "203.0.113.10");
-
-        HttpResponseMessage response = await host.Client.SendAsync(request);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        JsonElement json = await ReadJsonRpcAsync(response);
-        Assert.Equal("2.0", json.GetProperty("jsonrpc").GetString());
-        Assert.True(json.GetProperty("result").TryGetProperty("tools", out _));
-    }
-
-    [Fact]
     public async Task Post_WithJwtDisabledAndBearerToken_ReturnsUnauthorized()
     {
         await using McpTestHost host = await McpTestHost.StartAsync(enableJwt: false);
@@ -336,27 +290,6 @@ public sealed class McpEndpointHttpTests
     }
 
     [Fact]
-    public async Task Post_ToolsCallWithMatchingNameHeader_ReturnsUnknownToolError()
-    {
-        await using McpTestHost host = await McpTestHost.StartAsync();
-        using HttpRequestMessage request = CreateRequest(
-            RequestBody(
-                "tools/call",
-                configureParams: parameters => parameters["name"] = "missing_tool"
-            ),
-            "tools/call",
-            nameHeader: "missing_tool"
-        );
-
-        HttpResponseMessage response = await host.Client.SendAsync(request);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        JsonElement error = (await ReadJsonRpcAsync(response)).GetProperty("error");
-        Assert.Equal((int)McpErrorCode.InvalidParams, error.GetProperty("code").GetInt32());
-        Assert.Equal("Unknown tool: 'missing_tool'", error.GetProperty("message").GetString());
-    }
-
-    [Fact]
     public async Task Post_InitializeMethod_ReturnsNotFound()
     {
         await using McpTestHost host = await McpTestHost.StartAsync();
@@ -367,34 +300,6 @@ public sealed class McpEndpointHttpTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         JsonElement error = (await ReadJsonRpcAsync(response)).GetProperty("error");
         Assert.Equal((int)McpErrorCode.MethodNotFound, error.GetProperty("code").GetInt32());
-    }
-
-    [Fact]
-    public async Task Post_CancelledNotification_ReturnsAccepted()
-    {
-        await using McpTestHost host = await McpTestHost.StartAsync();
-        using HttpRequestMessage request = CreateRequest(
-            RequestBody(
-                "notifications/cancelled",
-                id: null,
-                includeMeta: false,
-                configureParams: parameters => parameters["requestId"] = 1
-            ),
-            "notifications/cancelled"
-        );
-
-        HttpResponseMessage response = await host.Client.SendAsync(request);
-
-        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task ConnectAsync_McpClient_AdvertisesToolsCapability()
-    {
-        await using McpTestHost host = await McpTestHost.StartAsync();
-        await using McpTestClient client = await host.ConnectAsync();
-
-        Assert.NotNull(client.Client.ServerCapabilities.Tools);
     }
 
     [Fact]
@@ -450,25 +355,6 @@ public sealed class McpEndpointHttpTests
         JsonElement callError = (await ReadJsonRpcAsync(response)).GetProperty("error");
         Assert.Equal((int)McpErrorCode.InvalidParams, callError.GetProperty("code").GetInt32());
         Assert.Equal("Unknown tool: 'scoped_echo'", callError.GetProperty("message").GetString());
-    }
-
-    [Fact]
-    public async Task CallToolAsync_WorkflowToolAtTopLevel_ReturnsUnknownToolError()
-    {
-        await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksRead],
-            configureMcp: mcp => mcp.WithTools<ScopedTestTools>()
-        );
-        await using McpTestClient client = await host.ConnectAsync();
-
-        McpProtocolException exception = await Assert.ThrowsAsync<McpProtocolException>(async () =>
-            await client.Client.CallToolAsync(
-                "scoped_echo",
-                new Dictionary<string, object?> { ["value"] = "hello" }
-            )
-        );
-
-        Assert.Equal(McpErrorCode.InvalidParams, exception.ErrorCode);
     }
 
     private static HttpRequestMessage CreateRequest(

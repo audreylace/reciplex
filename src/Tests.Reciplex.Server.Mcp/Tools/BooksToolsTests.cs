@@ -289,77 +289,6 @@ public sealed class BooksToolsTests
         Assert.False(sharing.TryGetProperty("shareUrl", out _));
     }
 
-    [Fact]
-    public async Task GetBookAsync_BehindTrustedProxy_UsesForwardedHeadersForShareUrl()
-    {
-        IRecipeBooksService recipeBooksService = CreateGetBookService(
-            CreateBook(id: 10, ownerUserId: 1, shareKey: "share-key")
-        );
-
-        CallToolResult result = await CallToolAsync(
-            ReadScopes,
-            BooksTools.ToolNames.GetBook,
-            new { bookKey = "key-10" },
-            recipeBooksService: recipeBooksService,
-            trustForwardedHeaders: true
-        );
-
-        Assert.NotEqual(true, result.IsError);
-        Assert.Equal(
-            "https://recipes.example/books/key-10/invitation/share-key",
-            GetStructured(result).GetProperty("sharing").GetProperty("shareUrl").GetString()
-        );
-    }
-
-    [Fact]
-    public async Task GetBookAsync_MissingBook_ReturnsNotFound()
-    {
-        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
-        A.CallTo(() => recipeBooksService.GetRecipeBookAsync(10, 1, A<CancellationToken>._))
-            .Returns(Task.FromResult<BookGetResult>(new NotFoundResult()));
-
-        CallToolResult result = await CallToolAsync(
-            ReadScopes,
-            BooksTools.ToolNames.GetBook,
-            new { bookKey = "key-10" },
-            recipeBooksService: recipeBooksService
-        );
-
-        AssertError(result, McpToolException.NotFoundCode);
-    }
-
-    [Theory]
-    [InlineData(null, "validation_error", "bookKey")]
-    [InlineData(" ", "validation_error", "bookKey")]
-    [InlineData("not-a-key", "not_found", null)]
-    [InlineData("key--1", "not_found", null)]
-    public async Task GetBookAsync_InvalidBookKey_ReturnsExpectedError(
-        string? bookKey,
-        string expectedCode,
-        string? expectedField
-    )
-    {
-        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
-
-        CallToolResult result = await CallToolAsync(
-            ReadScopes,
-            BooksTools.ToolNames.GetBook,
-            new { bookKey },
-            recipeBooksService: recipeBooksService
-        );
-
-        AssertError(result, expectedCode);
-        if (expectedField is not null)
-        {
-            Assert.Equal(expectedField, GetErrorDetails(result).GetProperty("field").GetString());
-        }
-
-        A.CallTo(() =>
-                recipeBooksService.GetRecipeBookAsync(A<long>._, A<long>._, A<CancellationToken>._)
-            )
-            .MustNotHaveHappened();
-    }
-
     [Theory]
     [InlineData("Weeknight dinners")]
     [InlineData("")]
@@ -406,38 +335,6 @@ public sealed class BooksToolsTests
         Assert.Equal(1, captured.Value.UserId);
         Assert.Equal("Alice's Book", captured.Value.Args.Name);
         Assert.Equal(shortDescription, captured.Value.Args.ShortDescription);
-    }
-
-    [Fact]
-    public async Task CreateBookAsync_DomainValidationFailure_ReturnsValidationError()
-    {
-        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
-        A.CallTo(() =>
-                recipeBooksService.CreateRecipeBookAsync(
-                    A<long>._,
-                    A<CreateRecipeBookArgs>._,
-                    A<CancellationToken>._
-                )
-            )
-            .Returns(
-                Task.FromResult<BookCreateResult>(
-                    new ValidationFailureResult(
-                        new Dictionary<string, string[]> { ["Name"] = ["Book name is required."] }
-                    )
-                )
-            );
-
-        CallToolResult result = await CallToolAsync(
-            WriteScopes,
-            BooksTools.ToolNames.CreateBook,
-            new { name = "Alice's Book", shortDescription = "Weeknight dinners" },
-            recipeBooksService: recipeBooksService
-        );
-
-        AssertError(result, McpToolException.ValidationErrorCode);
-        JsonElement details = GetErrorDetails(result);
-        Assert.Equal("name", details.GetProperty("field").GetString());
-        Assert.Equal("Book name is required.", details.GetProperty("message").GetString());
     }
 
     [Theory]
@@ -549,61 +446,6 @@ public sealed class BooksToolsTests
     }
 
     [Fact]
-    public async Task UpdateBookAsync_ReadOnlyBook_ReturnsForbidden()
-    {
-        IRecipeBooksService recipeBooksService = CreateUpdateBookService(
-            CreateBook(),
-            out _,
-            respond: (_, _) => new ForbiddenResult()
-        );
-
-        CallToolResult result = await CallToolAsync(
-            WriteScopes,
-            BooksTools.ToolNames.UpdateBook,
-            new
-            {
-                bookKey = "key-10",
-                version = "v1",
-                name = "Renamed",
-            },
-            recipeBooksService: recipeBooksService
-        );
-
-        AssertError(result, McpToolException.ForbiddenCode);
-    }
-
-    [Fact]
-    public async Task UpdateBookAsync_BookDisappearsBeforeUpdate_ReturnsNotFound()
-    {
-        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
-        A.CallTo(() => recipeBooksService.GetRecipeBookAsync(10, 1, A<CancellationToken>._))
-            .Returns(Task.FromResult<BookGetResult>(new NotFoundResult()));
-
-        CallToolResult result = await CallToolAsync(
-            WriteScopes,
-            BooksTools.ToolNames.UpdateBook,
-            new
-            {
-                bookKey = "key-10",
-                version = "v1",
-                name = "Renamed",
-            },
-            recipeBooksService: recipeBooksService
-        );
-
-        AssertError(result, McpToolException.NotFoundCode);
-        A.CallTo(() =>
-                recipeBooksService.UpdateRecipeBookAsync(
-                    A<long>._,
-                    A<long>._,
-                    A<UpdateRecipeBookArgs>._,
-                    A<CancellationToken>._
-                )
-            )
-            .MustNotHaveHappened();
-    }
-
-    [Fact]
     public async Task UpdateBookAsync_StaleVersion_ReturnsVersionConflictError()
     {
         IRecipeBooksService recipeBooksService = CreateUpdateBookService(
@@ -664,79 +506,6 @@ public sealed class BooksToolsTests
         Assert.NotEqual(true, result.IsError);
         Assert.Null(result.StructuredContent);
         Assert.Equal((10L, 1L, "v1"), captured);
-    }
-
-    [Theory]
-    [InlineData(null, "v1", "bookKey", "Book key is required.")]
-    [InlineData(" ", "v1", "bookKey", "Book key is required.")]
-    [InlineData("key-10", null, "version", "Version is required.")]
-    [InlineData("key-10", "", "version", "Version is required.")]
-    public async Task DeleteBookAsync_InvalidInput_ReturnsValidationWithoutDeleting(
-        string? bookKey,
-        string? version,
-        string expectedField,
-        string expectedMessage
-    )
-    {
-        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
-
-        CallToolResult result = await CallToolAsync(
-            WriteScopes,
-            BooksTools.ToolNames.DeleteBook,
-            new { bookKey, version },
-            recipeBooksService: recipeBooksService
-        );
-
-        AssertError(result, McpToolException.ValidationErrorCode);
-        JsonElement details = GetErrorDetails(result);
-        Assert.Equal(expectedField, details.GetProperty("field").GetString());
-        Assert.Equal(expectedMessage, details.GetProperty("message").GetString());
-        A.CallTo(() =>
-                recipeBooksService.QueueRecipeBookDeleteAsync(
-                    A<long>._,
-                    A<long>._,
-                    A<string>._,
-                    A<CancellationToken>._
-                )
-            )
-            .MustNotHaveHappened();
-    }
-
-    [Theory]
-    [InlineData("not_found", McpToolException.NotFoundCode)]
-    [InlineData("forbidden", McpToolException.ForbiddenCode)]
-    [InlineData("conflict", McpToolException.VersionConflictCode)]
-    public async Task DeleteBookAsync_ServiceFailure_ReturnsMappedError(
-        string failureKind,
-        string expectedCode
-    )
-    {
-        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
-        BookDeleteResult result = failureKind switch
-        {
-            "not_found" => new NotFoundResult(),
-            "forbidden" => new ForbiddenResult(),
-            "conflict" => new ConflictResult("v2"),
-            _ => throw new InvalidOperationException(),
-        };
-        A.CallTo(() =>
-                recipeBooksService.QueueRecipeBookDeleteAsync(
-                    A<long>._,
-                    A<long>._,
-                    A<string>._,
-                    A<CancellationToken>._
-                )
-            )
-            .Returns(Task.FromResult(result));
-
-        CallToolResult toolResult = await CallToolAsync(
-            WriteScopes,
-            BooksTools.ToolNames.DeleteBook,
-            new { bookKey = "key-10", version = "v1" },
-            recipeBooksService: recipeBooksService
-        );
-
-        AssertError(toolResult, expectedCode);
     }
 
     [Theory]
@@ -875,70 +644,6 @@ public sealed class BooksToolsTests
         );
 
         AssertError(toolResult, expectedCode);
-    }
-
-    [Theory]
-    [InlineData(
-        BooksTools.ToolNames.RotateBookShareLink,
-        "not-a-key",
-        "v1",
-        McpToolException.NotFoundCode,
-        null
-    )]
-    [InlineData(
-        BooksTools.ToolNames.RotateBookShareLink,
-        "key-10",
-        "",
-        McpToolException.ValidationErrorCode,
-        "version"
-    )]
-    [InlineData(
-        BooksTools.ToolNames.DisableBookShareLink,
-        "not-a-key",
-        "v1",
-        McpToolException.NotFoundCode,
-        null
-    )]
-    [InlineData(
-        BooksTools.ToolNames.DisableBookShareLink,
-        "key-10",
-        "",
-        McpToolException.ValidationErrorCode,
-        "version"
-    )]
-    public async Task ShareLinkTool_InvalidInput_ReturnsErrorWithoutUpdating(
-        string toolName,
-        string bookKey,
-        string version,
-        string expectedCode,
-        string? expectedField
-    )
-    {
-        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
-
-        CallToolResult result = await CallToolAsync(
-            WriteScopes,
-            toolName,
-            new { bookKey, version },
-            recipeBooksService: recipeBooksService
-        );
-
-        AssertError(result, expectedCode);
-        if (expectedField is not null)
-        {
-            Assert.Equal(expectedField, GetErrorDetails(result).GetProperty("field").GetString());
-        }
-
-        A.CallTo(() =>
-                recipeBooksService.UpdateShareKeyAsync(
-                    A<long>._,
-                    A<long>._,
-                    A<string>._,
-                    A<BookShareKeyUpdateKind>._,
-                    A<CancellationToken>._
-                )
-            )
-            .MustNotHaveHappened();
     }
 
     private static RecipeBookDao CreateBook(

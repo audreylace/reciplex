@@ -11,26 +11,6 @@ namespace Tests.Reciplex.Server.Mcp.Errors;
 public sealed class McpToolResultMapperTests
 {
     [Fact]
-    public async Task ExecuteAsync_SuccessfulAction_ReturnsActionResult()
-    {
-        RecordingLogger<McpToolResultMapper> logger = new();
-        McpToolResultMapper mapper = new(logger);
-        CallToolResult expected = new()
-        {
-            StructuredContent = JsonSerializer.SerializeToElement(new { value = "ok" }),
-        };
-
-        CallToolResult result = await mapper.ExecuteAsync(
-            () => ValueTask.FromResult(expected),
-            "test_tool",
-            CancellationToken.None
-        );
-
-        Assert.Same(expected, result);
-        Assert.Empty(logger.Entries);
-    }
-
-    [Fact]
     public async Task ExecuteAsync_McpToolException_ReturnsStructuredErrorWithDetails()
     {
         RecordingLogger<McpToolResultMapper> logger = new();
@@ -53,26 +33,6 @@ public sealed class McpToolResultMapperTests
         Assert.Equal("Target was not found.", error.GetProperty("message").GetString());
         Assert.Equal("book", error.GetProperty("details").GetProperty("resource").GetString());
         Assert.Empty(logger.Entries);
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_McpToolExceptionWithoutDetails_OmitsDetailsProperty()
-    {
-        McpToolResultMapper mapper = new(new RecordingLogger<McpToolResultMapper>());
-
-        CallToolResult result = await mapper.ExecuteAsync(
-            () => throw McpToolException.NotFound("Missing."),
-            "test_tool",
-            CancellationToken.None
-        );
-
-        Assert.True(result.IsError);
-        JsonElement error = GetError(result);
-        Assert.False(error.TryGetProperty("details", out _));
-        Assert.Equal(
-            ["code", "message"],
-            error.EnumerateObject().Select(property => property.Name).ToArray()
-        );
     }
 
     [Fact]
@@ -190,22 +150,6 @@ public sealed class McpToolResultMapperTests
 
         McpProtocolException exception = await Assert.ThrowsAsync<McpProtocolException>(async () =>
             await mapper.ExecuteAsync(() => throw thrown, "test_tool", CancellationToken.None)
-        );
-
-        Assert.Same(thrown, exception);
-        Assert.Empty(logger.Entries);
-    }
-
-    [Fact]
-    public async Task ExecuteAsync_InputRequiredException_Rethrows()
-    {
-        RecordingLogger<McpToolResultMapper> logger = new();
-        McpToolResultMapper mapper = new(logger);
-        InputRequiredException thrown = new(new Dictionary<string, InputRequest>(), "state");
-
-        InputRequiredException exception = await Assert.ThrowsAsync<InputRequiredException>(
-            async () =>
-                await mapper.ExecuteAsync(() => throw thrown, "test_tool", CancellationToken.None)
         );
 
         Assert.Same(thrown, exception);

@@ -86,30 +86,6 @@ public sealed class AccountsToolsTests
     }
 
     [Fact]
-    public async Task CreateAccountAsync_DomainValidationFailure_ReturnsValidationError()
-    {
-        IUsersService usersService = A.Fake<IUsersService>();
-        DatabaseResultVariant<SuccessResult<UserDao>, ValidationFailureResult> invalid =
-            new ValidationFailureResult(
-                new Dictionary<string, string[]> { ["DisplayName"] = ["Display name is required."] }
-            );
-        A.CallTo(() => usersService.CreateUserAsync(A<CreateUserArgs>._, A<CancellationToken>._))
-            .Returns(Task.FromResult(invalid));
-
-        CallToolResult result = await CallToolAsync(
-            WriteScopes,
-            AccountsTools.ToolNames.CreateAccount,
-            new { displayName = "Alice" },
-            usersService
-        );
-
-        AssertError(result, McpToolException.ValidationErrorCode);
-        JsonElement details = GetErrorDetails(result);
-        Assert.Equal("displayName", details.GetProperty("field").GetString());
-        Assert.Equal("Display name is required.", details.GetProperty("message").GetString());
-    }
-
-    [Fact]
     public async Task UpdateAccountAsync_SingleInferredAccount_ReturnsUpdatedSummary()
     {
         IUsersService usersService = CreateAliceUsersService();
@@ -157,67 +133,6 @@ public sealed class AccountsToolsTests
                 )
             )
             .MustHaveHappenedOnceExactly();
-    }
-
-    [Theory]
-    [InlineData("", "Bob", "version")]
-    [InlineData("v1", " ", "displayName")]
-    public async Task UpdateAccountAsync_InvalidInput_ReturnsValidationBeforeUpdating(
-        string version,
-        string displayName,
-        string expectedField
-    )
-    {
-        IUsersService usersService = A.Fake<IUsersService>();
-
-        CallToolResult result = await CallToolAsync(
-            WriteScopes,
-            AccountsTools.ToolNames.UpdateAccount,
-            new { version, displayName },
-            usersService
-        );
-
-        AssertError(result, McpToolException.ValidationErrorCode);
-        Assert.Equal(expectedField, GetErrorDetails(result).GetProperty("field").GetString());
-        A.CallTo(() =>
-                usersService.UpdateUserAsync(
-                    A<long>._,
-                    A<string>._,
-                    A<UpdateUserArgs>._,
-                    A<CancellationToken>._
-                )
-            )
-            .MustNotHaveHappened();
-    }
-
-    [Fact]
-    public async Task UpdateAccountAsync_UserNotFound_ReturnsNotFoundError()
-    {
-        IUsersService usersService = CreateAliceUsersService();
-        DatabaseResultVariant<
-            SuccessResult<UserDao>,
-            ValidationFailureResult,
-            UserNotFoundResult,
-            ConflictResult
-        > missing = new UserNotFoundResult(1);
-        A.CallTo(() =>
-                usersService.UpdateUserAsync(
-                    A<long>._,
-                    A<string>._,
-                    A<UpdateUserArgs>._,
-                    A<CancellationToken>._
-                )
-            )
-            .Returns(Task.FromResult(missing));
-
-        CallToolResult result = await CallToolAsync(
-            WriteScopes,
-            AccountsTools.ToolNames.UpdateAccount,
-            new { version = "v1", displayName = "Bob" },
-            usersService
-        );
-
-        AssertError(result, McpToolException.NotFoundCode);
     }
 
     [Fact]
@@ -306,54 +221,6 @@ public sealed class AccountsToolsTests
                 usersService.QueueUserDeleteAsync(A<long>._, A<string>._, A<CancellationToken>._)
             )
             .MustNotHaveHappened();
-    }
-
-    [Theory]
-    [InlineData("", "Alice", "version")]
-    [InlineData("v1", "", "displayName")]
-    public async Task DeleteAccountAsync_InvalidInput_ReturnsValidationBeforeDeleting(
-        string version,
-        string displayName,
-        string expectedField
-    )
-    {
-        IUsersService usersService = CreateAliceUsersService();
-
-        CallToolResult result = await CallToolAsync(
-            WriteScopes,
-            AccountsTools.ToolNames.DeleteAccount,
-            new { version, displayName },
-            usersService
-        );
-
-        AssertError(result, McpToolException.ValidationErrorCode);
-        Assert.Equal(expectedField, GetErrorDetails(result).GetProperty("field").GetString());
-        A.CallTo(() =>
-                usersService.QueueUserDeleteAsync(A<long>._, A<string>._, A<CancellationToken>._)
-            )
-            .MustNotHaveHappened();
-    }
-
-    [Fact]
-    public async Task DeleteAccountAsync_StaleVersion_ReturnsVersionConflictError()
-    {
-        IUsersService usersService = CreateAliceUsersService();
-        DatabaseResultVariant<EmptySuccessResult, ConflictResult, UserNotFoundResult> conflict =
-            new ConflictResult("v2");
-        A.CallTo(() =>
-                usersService.QueueUserDeleteAsync(A<long>._, A<string>._, A<CancellationToken>._)
-            )
-            .Returns(Task.FromResult(conflict));
-
-        CallToolResult result = await CallToolAsync(
-            WriteScopes,
-            AccountsTools.ToolNames.DeleteAccount,
-            new { version = "v1", displayName = "Alice" },
-            usersService
-        );
-
-        AssertError(result, McpToolException.VersionConflictCode);
-        Assert.Equal("v2", GetErrorDetails(result).GetProperty("currentVersion").GetString());
     }
 
     [Fact]

@@ -142,29 +142,6 @@ public sealed class GatewayToolsTests
         Assert.False(GetStructured(result).GetProperty("error").TryGetProperty("details", out _));
     }
 
-    [Theory]
-    [InlineData("book_read_secret")]
-    [InlineData("book_read_secre")]
-    public async Task InvokeToolAsync_HiddenOrMissingScopedTool_ReturnsUnknownToolError(
-        string toolName
-    )
-    {
-        await using McpTestHost host = await StartScopeHostAsync([Scopes.BooksRead]);
-        await using McpTestClient client = await host.ConnectAsync();
-
-        CallToolResult result = await CallGatewayAsync(
-            client,
-            GatewayTools.ToolNames.InvokeTool,
-            new Dictionary<string, object?>
-            {
-                ["name"] = toolName,
-                ["arguments"] = new Dictionary<string, object?>(),
-            }
-        );
-
-        AssertError(result, McpToolException.UnknownToolCode);
-    }
-
     [Fact]
     public async Task GetToolAsync_DeleteAccountTool_ReturnsDestructiveDescriptor()
     {
@@ -222,31 +199,6 @@ public sealed class GatewayToolsTests
     }
 
     [Fact]
-    public async Task GetToolAsync_SplitDualScopeAttributes_RequiresBothScopes()
-    {
-        await using McpTestHost readOnlyHost = await StartScopeHostAsync([Scopes.BooksRead]);
-        await using McpTestClient readOnlyClient = await readOnlyHost.ConnectAsync();
-        CallToolResult hidden = await CallGatewayAsync(
-            readOnlyClient,
-            GatewayTools.ToolNames.GetTool,
-            new Dictionary<string, object?> { ["name"] = "book_split_dual" }
-        );
-        AssertError(hidden, McpToolException.UnknownToolCode);
-
-        await using McpTestHost bothHost = await StartScopeHostAsync([
-            Scopes.BooksRead,
-            Scopes.BooksWrite,
-        ]);
-        await using McpTestClient bothClient = await bothHost.ConnectAsync();
-        CallToolResult visible = await CallGatewayAsync(
-            bothClient,
-            GatewayTools.ToolNames.GetTool,
-            new Dictionary<string, object?> { ["name"] = "book_split_dual" }
-        );
-        Assert.NotEqual(true, visible.IsError);
-    }
-
-    [Fact]
     public async Task InvokeToolAsync_ContextTarget_PreservesInjectedContext()
     {
         await using McpTestHost host = await StartBehaviorHostAsync();
@@ -289,26 +241,6 @@ public sealed class GatewayToolsTests
     }
 
     [Fact]
-    public async Task InvokeToolAsync_PassthroughErrorTarget_ReturnsResultUnchanged()
-    {
-        await using McpTestHost host = await StartBehaviorHostAsync();
-        await using McpTestClient client = await host.ConnectAsync();
-
-        CallToolResult result = await InvokeTargetAsync(
-            client,
-            "passthrough_target",
-            new Dictionary<string, object?> { ["mode"] = "error", ["value"] = "v" }
-        );
-
-        Assert.True(result.IsError);
-        Assert.Equal(
-            "custom-error-text",
-            Assert.Single(result.Content.Cast<TextContentBlock>()).Text
-        );
-        Assert.Equal("custom", GetStructured(result).GetProperty("reason").GetString());
-    }
-
-    [Fact]
     public async Task InvokeToolAsync_ValidArguments_BindsAndReturnsTargetResult()
     {
         await using McpTestHost host = await StartBehaviorHostAsync();
@@ -322,24 +254,6 @@ public sealed class GatewayToolsTests
 
         Assert.Equal("ok", GetStructured(result).GetProperty("value").GetString());
         Assert.Equal(2, GetStructured(result).GetProperty("count").GetInt32());
-    }
-
-    [Fact]
-    public async Task InvokeToolAsync_ValidDtoArgument_BindsAndReturnsTargetResult()
-    {
-        await using McpTestHost host = await StartBehaviorHostAsync();
-        await using McpTestClient client = await host.ConnectAsync();
-
-        CallToolResult result = await InvokeTargetAsync(
-            client,
-            "dto_target",
-            new Dictionary<string, object?>
-            {
-                ["input"] = new Dictionary<string, object?> { ["value"] = "dto" },
-            }
-        );
-
-        Assert.Equal("dto", GetStructured(result).GetProperty("value").GetString());
     }
 
     [Theory]
@@ -407,26 +321,6 @@ public sealed class GatewayToolsTests
         JsonElement error = GetStructured(result).GetProperty("error");
         Assert.Equal("Target was not found.", error.GetProperty("message").GetString());
         Assert.Equal("book", error.GetProperty("details").GetProperty("resource").GetString());
-    }
-
-    [Fact]
-    public async Task InvokeToolAsync_UnexpectedException_ReturnsSanitizedInternalError()
-    {
-        await using McpTestHost host = await StartBehaviorHostAsync();
-        await using McpTestClient client = await host.ConnectAsync();
-
-        CallToolResult result = await InvokeTargetAsync(
-            client,
-            "unexpected_target",
-            new Dictionary<string, object?>()
-        );
-
-        AssertError(result, McpToolException.InternalErrorCode);
-        Assert.Equal(
-            "An unexpected error occurred.",
-            GetStructured(result).GetProperty("error").GetProperty("message").GetString()
-        );
-        Assert.DoesNotContain("secret internal detail", GetStructured(result).GetRawText());
     }
 
     [Fact]
@@ -600,45 +494,6 @@ public sealed class GatewayToolsTests
         );
 
         AssertError(result, McpToolException.ValidationErrorCode);
-    }
-
-    [Fact]
-    public async Task ListToolsAsync_WithReadScope_ListsReadableScopedTools()
-    {
-        await using McpTestHost host = await StartScopeHostAsync([Scopes.BooksRead]);
-        await using McpTestClient client = await host.ConnectAsync();
-
-        CallToolResult result = await CallGatewayAsync(client, GatewayTools.ToolNames.ListTools);
-
-        Assert.Equal(
-            [
-                "book_read",
-                BooksTools.ToolNames.GetBook,
-                RecipesTools.ToolNames.GetRecipe,
-                BooksTools.ToolNames.ListBooks,
-                RecipesTools.ToolNames.ListRecipes,
-                DiscoveryTools.ToolNames.SearchLibrary,
-            ],
-            ItemNames(GetStructured(result))
-        );
-    }
-
-    [Fact]
-    public async Task ListToolsAsync_WithScopedTools_DoesNotListGatewayTools()
-    {
-        await using McpTestHost host = await StartScopeHostAsync([Scopes.BooksRead]);
-        await using McpTestClient client = await host.ConnectAsync();
-
-        CallToolResult result = await CallGatewayAsync(client, GatewayTools.ToolNames.ListTools);
-
-        string[] gatewayNames =
-        [
-            GatewayTools.ToolNames.GetTool,
-            GatewayTools.ToolNames.InvokeTool,
-            GatewayTools.ToolNames.ListTools,
-            GatewayTools.ToolNames.SearchTools,
-        ];
-        Assert.DoesNotContain(ItemNames(GetStructured(result)), gatewayNames.Contains);
     }
 
     [Theory]

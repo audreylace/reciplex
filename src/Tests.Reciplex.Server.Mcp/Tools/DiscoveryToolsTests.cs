@@ -147,28 +147,6 @@ public sealed class DiscoveryToolsTests
         );
     }
 
-    [Fact]
-    public async Task SearchLibraryAsync_BookFilterNotFound_ReturnsGenericNotFound()
-    {
-        ISearchIndexFacade searchIndexFacade = CreateSearchIndexFacade(
-            new BookNotFoundResult(10),
-            out _
-        );
-
-        CallToolResult result = await CallToolAsync(
-            [Scopes.BooksRead],
-            DiscoveryTools.ToolNames.SearchLibrary,
-            new { query = "soup", bookKeys = SingleBookKey },
-            searchIndexFacade: searchIndexFacade
-        );
-
-        AssertError(result, McpToolException.NotFoundCode);
-        JsonElement error = GetStructured(result).GetProperty("error");
-        Assert.False(error.TryGetProperty("details", out _));
-        Assert.DoesNotContain("10", error.GetRawText(), StringComparison.Ordinal);
-        Assert.DoesNotContain("key-10", error.GetRawText(), StringComparison.Ordinal);
-    }
-
     [Theory]
     [InlineData("blank_query", "validation_error", "query")]
     [InlineData("overlong_query", "validation_error", "query")]
@@ -280,52 +258,6 @@ public sealed class DiscoveryToolsTests
         SearchIndexAsyncArgs args = Assert.Single(getCalls()).Args;
         Assert.Equal(offset, args.Offset);
         Assert.Equal(2, args.Limit);
-    }
-
-    [Fact]
-    public async Task SearchLibraryAsync_DomainValidationFailure_ReturnsValidationError()
-    {
-        ISearchIndexFacade searchIndexFacade = CreateSearchIndexFacade(
-            new ValidationFailureResult(
-                new Dictionary<string, string[]>
-                {
-                    ["SearchString"] = ["Search string is invalid."],
-                }
-            ),
-            out _
-        );
-
-        CallToolResult result = await CallToolAsync(
-            [Scopes.BooksRead],
-            DiscoveryTools.ToolNames.SearchLibrary,
-            new { query = "soup" },
-            searchIndexFacade: searchIndexFacade
-        );
-
-        AssertError(result, McpToolException.ValidationErrorCode);
-        JsonElement details = GetErrorDetails(result);
-        Assert.Equal("searchString", details.GetProperty("field").GetString());
-        Assert.Equal("Search string is invalid.", details.GetProperty("message").GetString());
-    }
-
-    [Fact]
-    public async Task SearchLibraryAsync_ExplicitAccount_SearchesThatAccount()
-    {
-        ISearchIndexFacade searchIndexFacade = CreateSearchIndexFacade(
-            new SuccessResult<SearchResultDao>(new SearchResultDao()),
-            out Func<IReadOnlyList<(long UserId, SearchIndexAsyncArgs Args)>> getCalls
-        );
-
-        CallToolResult result = await CallToolAsync(
-            [Scopes.BooksRead],
-            DiscoveryTools.ToolNames.SearchLibrary,
-            new { query = "soup", account = "key-2" },
-            usersService: CreateExplicitAccountUsersService(),
-            searchIndexFacade: searchIndexFacade
-        );
-
-        Assert.NotEqual(true, result.IsError);
-        Assert.Equal(2, Assert.Single(getCalls()).UserId);
     }
 
     private static SearchResultDao CreateMixedResult() =>

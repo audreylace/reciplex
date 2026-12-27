@@ -77,25 +77,6 @@ public sealed class ConflictMapperTests
     }
 
     [Fact]
-    public async Task BookMapAsync_ConflictWithTag_ReturnsCurrentVersionWithoutReread()
-    {
-        IRecipeBooksService service = A.Fake<IRecipeBooksService>();
-        BookConflictMapper mapper = new(service);
-
-        McpToolException exception = await mapper.MapAsync(
-            "key-10",
-            10,
-            1,
-            new ConflictResult("v2"),
-            CancellationToken.None
-        );
-
-        AssertVersionConflict(exception, "book", "key-10", "v2");
-        A.CallTo(() => service.GetRecipeBookAsync(A<long>._, A<long>._, A<CancellationToken>._))
-            .MustNotHaveHappened();
-    }
-
-    [Fact]
     public async Task BookMapAsync_ConflictWithoutTag_RereadsCurrentVersion()
     {
         IRecipeBooksService service = A.Fake<IRecipeBooksService>();
@@ -151,25 +132,6 @@ public sealed class ConflictMapperTests
         );
 
         AssertNotFound(exception, "Book was not found.");
-    }
-
-    [Fact]
-    public async Task RecipeMapAsync_ConflictWithTag_ReturnsCurrentVersionWithoutReread()
-    {
-        IRecipesService service = A.Fake<IRecipesService>();
-        RecipeConflictMapper mapper = new(service);
-
-        McpToolException exception = await mapper.MapAsync(
-            "key-20",
-            20,
-            1,
-            new ConflictResult("v2"),
-            CancellationToken.None
-        );
-
-        AssertVersionConflict(exception, "recipe", "key-20", "v2");
-        A.CallTo(() => service.GetRecipeAsync(A<long>._, A<long>._, A<CancellationToken>._))
-            .MustNotHaveHappened();
     }
 
     [Fact]

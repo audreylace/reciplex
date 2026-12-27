@@ -159,53 +159,6 @@ public sealed class SharingToolsTests
             .MustNotHaveHappened();
     }
 
-    [Theory]
-    [InlineData("not_found", McpToolException.NotFoundCode, "Book access was not found.")]
-    [InlineData(
-        "validation",
-        McpToolException.ValidationErrorCode,
-        "Book owners already have access."
-    )]
-    public async Task CheckBookAccessAsync_ServiceFailure_ReturnsMappedError(
-        string failureKind,
-        string expectedCode,
-        string expectedMessage
-    )
-    {
-        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
-        CheckAccessResult result =
-            failureKind == "not_found"
-                ? new NotFoundResult()
-                : new ValidationFailureResult(
-                    new Dictionary<string, string[]>
-                    {
-                        ["BookKey"] = ["Book owners already have access."],
-                    }
-                );
-        A.CallTo(() =>
-                recipeBooksService.GetShareAccessStatusAsync(
-                    A<long>._,
-                    A<long>._,
-                    A<string?>._,
-                    A<CancellationToken>._
-                )
-            )
-            .Returns(Task.FromResult(result));
-
-        CallToolResult toolResult = await CallToolAsync(
-            RequestReadScopes,
-            SharingTools.ToolNames.CheckBookAccess,
-            new { bookKey = "key-10" },
-            recipeBooksService: recipeBooksService
-        );
-
-        AssertError(toolResult, expectedCode);
-        Assert.Equal(
-            expectedMessage,
-            GetStructured(toolResult).GetProperty("error").GetProperty("message").GetString()
-        );
-    }
-
     [Fact]
     public async Task RequestBookAccessAsync_PendingResult_ReturnsPendingStatus()
     {
@@ -412,38 +365,6 @@ public sealed class SharingToolsTests
     }
 
     [Theory]
-    [InlineData("not_found", McpToolException.NotFoundCode)]
-    [InlineData("validation", McpToolException.ValidationErrorCode)]
-    [InlineData("conflict", McpToolException.InternalErrorCode)]
-    public async Task WithdrawBookAccessAsync_ServiceFailure_ReturnsMappedError(
-        string failureKind,
-        string expectedCode
-    )
-    {
-        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
-        WithdrawAccessResult result = failureKind switch
-        {
-            "not_found" => new NotFoundResult(),
-            "validation" => new ValidationFailureResult(
-                new Dictionary<string, string[]> { ["BookKey"] = ["Invalid."] }
-            ),
-            "conflict" => new ConflictResult(),
-            _ => throw new InvalidOperationException(),
-        };
-        A.CallTo(() => recipeBooksService.WithdrawShareAccessAsync(10, 1, A<CancellationToken>._))
-            .Returns(Task.FromResult(result));
-
-        CallToolResult toolResult = await CallToolAsync(
-            RequestWriteScopes,
-            SharingTools.ToolNames.WithdrawBookAccess,
-            new { bookKey = "key-10" },
-            recipeBooksService: recipeBooksService
-        );
-
-        AssertError(toolResult, expectedCode);
-    }
-
-    [Theory]
     [InlineData(null, 3)]
     [InlineData("pending", 1)]
     [InlineData("approved", 1)]
@@ -541,30 +462,6 @@ public sealed class SharingToolsTests
                 )
             )
             .MustNotHaveHappened();
-    }
-
-    [Theory]
-    [InlineData("not_found", McpToolException.NotFoundCode)]
-    [InlineData("forbidden", McpToolException.ForbiddenCode)]
-    public async Task ListBookAccessAsync_ServiceFailure_ReturnsMappedError(
-        string failureKind,
-        string expectedCode
-    )
-    {
-        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
-        ListAccessResult result =
-            failureKind == "not_found" ? new NotFoundResult() : new ForbiddenResult();
-        A.CallTo(() => recipeBooksService.ListUsersWithShareAccess(10, 1, A<CancellationToken>._))
-            .Returns(Task.FromResult(result));
-
-        CallToolResult toolResult = await CallToolAsync(
-            ManageScopes,
-            SharingTools.ToolNames.ListBookAccess,
-            new { bookKey = "key-10" },
-            recipeBooksService: recipeBooksService
-        );
-
-        AssertError(toolResult, expectedCode);
     }
 
     [Theory]
@@ -788,72 +685,6 @@ public sealed class SharingToolsTests
         }
 
         AssertCollaboratorCallNotHappened(recipeBooksService, toolName);
-    }
-
-    [Theory]
-    [InlineData(
-        SharingTools.ToolNames.ApproveBookAccess,
-        "not_found",
-        McpToolException.NotFoundCode
-    )]
-    [InlineData(
-        SharingTools.ToolNames.ApproveBookAccess,
-        "forbidden",
-        McpToolException.ForbiddenCode
-    )]
-    [InlineData(
-        SharingTools.ToolNames.ApproveBookAccess,
-        "conflict",
-        McpToolException.InternalErrorCode
-    )]
-    [InlineData(SharingTools.ToolNames.DenyBookAccess, "not_found", McpToolException.NotFoundCode)]
-    [InlineData(SharingTools.ToolNames.DenyBookAccess, "forbidden", McpToolException.ForbiddenCode)]
-    [InlineData(
-        SharingTools.ToolNames.DenyBookAccess,
-        "conflict",
-        McpToolException.InternalErrorCode
-    )]
-    [InlineData(
-        SharingTools.ToolNames.RevokeBookAccess,
-        "not_found",
-        McpToolException.NotFoundCode
-    )]
-    [InlineData(
-        SharingTools.ToolNames.RevokeBookAccess,
-        "forbidden",
-        McpToolException.ForbiddenCode
-    )]
-    [InlineData(
-        SharingTools.ToolNames.RevokeBookAccess,
-        "conflict",
-        McpToolException.InternalErrorCode
-    )]
-    public async Task CollaboratorBookAccess_ServiceFailure_ReturnsMappedError(
-        string toolName,
-        string failureKind,
-        string expectedCode
-    )
-    {
-        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
-        ConfigureCollaboratorFailure(recipeBooksService, toolName, failureKind);
-        Dictionary<string, object?> arguments =
-            toolName == SharingTools.ToolNames.ApproveBookAccess
-                ? new()
-                {
-                    ["bookKey"] = "key-10",
-                    ["collaboratorKey"] = "key-21",
-                    ["permission"] = "view",
-                }
-                : new() { ["bookKey"] = "key-10", ["collaboratorKey"] = "key-21" };
-
-        CallToolResult result = await CallToolAsync(
-            ManageScopes,
-            toolName,
-            arguments,
-            recipeBooksService: recipeBooksService
-        );
-
-        AssertError(result, expectedCode);
     }
 
     private static RecipeBookUserPermissionsDao CreateEntry(

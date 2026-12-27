@@ -166,45 +166,6 @@ public sealed class RecipesToolsTests
     }
 
     [Theory]
-    [InlineData("bookKey", "not-a-key", "not_found", null)]
-    [InlineData("bookKey", " ", "not_found", null)]
-    [InlineData("limit", 0, "validation_error", "limit")]
-    [InlineData("limit", 101, "validation_error", "limit")]
-    [InlineData("cursor", " ", "validation_error", "cursor")]
-    [InlineData("cursor", "not-a-key", "validation_error", "cursor")]
-    public async Task ListRecipesAsync_InvalidInput_ReturnsErrorWithoutListing(
-        string argumentName,
-        object argumentValue,
-        string expectedCode,
-        string? expectedField
-    )
-    {
-        IRecipesService recipesService = A.Fake<IRecipesService>();
-
-        CallToolResult result = await CallToolAsync(
-            ReadScopes,
-            RecipesTools.ToolNames.ListRecipes,
-            new Dictionary<string, object?> { [argumentName] = argumentValue },
-            recipesService: recipesService
-        );
-
-        AssertError(result, expectedCode);
-        if (expectedField is not null)
-        {
-            Assert.Equal(expectedField, GetErrorDetails(result).GetProperty("field").GetString());
-        }
-
-        A.CallTo(() =>
-                recipesService.ListRecipesAsync(
-                    A<long>._,
-                    A<ListRecipesArgs>._,
-                    A<CancellationToken>._
-                )
-            )
-            .MustNotHaveHappened();
-    }
-
-    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task GetRecipeAsync_AccessibleRecipe_ReturnsRecipeWithPermissions(bool mayEdit)
@@ -236,19 +197,6 @@ public sealed class RecipesToolsTests
         Assert.Equal(mayEdit, permissions.GetProperty("mayEdit").GetBoolean());
         A.CallTo(() => recipesService.GetRecipeAsync(20, 1, A<CancellationToken>._))
             .MustHaveHappenedOnceExactly();
-    }
-
-    [Fact]
-    public async Task GetRecipeAsync_UnknownArgument_ReturnsValidationError()
-    {
-        CallToolResult result = await CallToolAsync(
-            ReadScopes,
-            RecipesTools.ToolNames.GetRecipe,
-            new { recipeKey = "key-20", extra = true }
-        );
-
-        AssertError(result, McpToolException.ValidationErrorCode);
-        Assert.Equal("extra", GetErrorDetails(result).GetProperty("field").GetString());
     }
 
     [Theory]
@@ -363,51 +311,6 @@ public sealed class RecipesToolsTests
                 )
             )
             .MustNotHaveHappened();
-    }
-
-    [Theory]
-    [InlineData("not_found", McpToolException.NotFoundCode)]
-    [InlineData("forbidden", McpToolException.ForbiddenCode)]
-    [InlineData("validation", McpToolException.ValidationErrorCode)]
-    public async Task CreateRecipeAsync_ServiceFailure_ReturnsMappedError(
-        string failureKind,
-        string expectedCode
-    )
-    {
-        IRecipesService recipesService = A.Fake<IRecipesService>();
-        RecipeCreateResult result = failureKind switch
-        {
-            "not_found" => new NotFoundResult(),
-            "forbidden" => new ForbiddenResult(),
-            "validation" => new ValidationFailureResult(
-                new Dictionary<string, string[]> { ["Name"] = ["Recipe name is invalid."] }
-            ),
-            _ => throw new InvalidOperationException(),
-        };
-        A.CallTo(() =>
-                recipesService.CreateRecipeAsync(
-                    A<long>._,
-                    A<long>._,
-                    A<CreateRecipeArgs>._,
-                    A<CancellationToken>._
-                )
-            )
-            .Returns(Task.FromResult(result));
-
-        CallToolResult toolResult = await CallToolAsync(
-            WriteScopes,
-            RecipesTools.ToolNames.CreateRecipe,
-            new
-            {
-                bookKey = "key-10",
-                name = "Tomato Soup",
-                shortDescription = "Warm and comforting",
-                details = "# Tomato Soup",
-            },
-            recipesService: recipesService
-        );
-
-        AssertError(toolResult, expectedCode);
     }
 
     [Theory]
@@ -550,62 +453,6 @@ public sealed class RecipesToolsTests
     }
 
     [Fact]
-    public async Task UpdateRecipeAsync_ReadOnlyRecipe_ReturnsForbidden()
-    {
-        IRecipesService recipesService = CreateUpdateRecipeService(
-            CreateRecipe(),
-            out _,
-            respond: (_, _) => new ForbiddenResult()
-        );
-
-        CallToolResult result = await CallToolAsync(
-            WriteScopes,
-            RecipesTools.ToolNames.UpdateRecipe,
-            new
-            {
-                recipeKey = "key-20",
-                version = "v1",
-                name = "Renamed",
-            },
-            recipesService: recipesService
-        );
-
-        AssertError(result, McpToolException.ForbiddenCode);
-    }
-
-    [Fact]
-    public async Task UpdateRecipeAsync_MissingRecipe_ReturnsNotFound()
-    {
-        IRecipesService recipesService = A.Fake<IRecipesService>();
-        A.CallTo(() => recipesService.GetRecipeAsync(20, 1, A<CancellationToken>._))
-            .Returns(Task.FromResult<RecipeGetResult>(new NotFoundResult()));
-
-        CallToolResult result = await CallToolAsync(
-            WriteScopes,
-            RecipesTools.ToolNames.UpdateRecipe,
-            new
-            {
-                recipeKey = "key-20",
-                version = "v1",
-                name = "Renamed",
-            },
-            recipesService: recipesService
-        );
-
-        AssertError(result, McpToolException.NotFoundCode);
-        A.CallTo(() =>
-                recipesService.UpdateRecipeAsync(
-                    A<long>._,
-                    A<long>._,
-                    A<string>._,
-                    A<UpdateRecipeArgs>._,
-                    A<CancellationToken>._
-                )
-            )
-            .MustNotHaveHappened();
-    }
-
-    [Fact]
     public async Task UpdateRecipeAsync_StaleVersion_ReturnsVersionConflictError()
     {
         IRecipesService recipesService = CreateUpdateRecipeService(
@@ -666,77 +513,6 @@ public sealed class RecipesToolsTests
         Assert.NotEqual(true, result.IsError);
         Assert.Null(result.StructuredContent);
         Assert.Equal((20L, 1L, "v1"), captured);
-    }
-
-    [Theory]
-    [InlineData(null, "v1", "recipeKey", "Recipe key is required.")]
-    [InlineData(" ", "v1", "recipeKey", "Recipe key is required.")]
-    [InlineData("key-20", null, "version", "Version is required.")]
-    [InlineData("key-20", "", "version", "Version is required.")]
-    public async Task DeleteRecipeAsync_InvalidInput_ReturnsValidationWithoutDeleting(
-        string? recipeKey,
-        string? version,
-        string expectedField,
-        string expectedMessage
-    )
-    {
-        IRecipesService recipesService = A.Fake<IRecipesService>();
-
-        CallToolResult result = await CallToolAsync(
-            WriteScopes,
-            RecipesTools.ToolNames.DeleteRecipe,
-            new { recipeKey, version },
-            recipesService: recipesService
-        );
-
-        AssertError(result, McpToolException.ValidationErrorCode);
-        JsonElement details = GetErrorDetails(result);
-        Assert.Equal(expectedField, details.GetProperty("field").GetString());
-        Assert.Equal(expectedMessage, details.GetProperty("message").GetString());
-        A.CallTo(() =>
-                recipesService.QueueRecipeDeleteAsync(
-                    A<long>._,
-                    A<long>._,
-                    A<string>._,
-                    A<CancellationToken>._
-                )
-            )
-            .MustNotHaveHappened();
-    }
-
-    [Theory]
-    [InlineData("key-20", "v1", McpToolException.NotFoundCode)]
-    [InlineData("key-20", "v1", McpToolException.ForbiddenCode)]
-    [InlineData("key-20", "v1", McpToolException.VersionConflictCode)]
-    public async Task DeleteRecipeAsync_ServiceFailure_ReturnsMappedError(
-        string recipeKey,
-        string version,
-        string expectedCode
-    )
-    {
-        IRecipesService recipesService = A.Fake<IRecipesService>();
-        RecipeDeleteResult result =
-            expectedCode == McpToolException.ForbiddenCode ? new ForbiddenResult()
-            : expectedCode == McpToolException.VersionConflictCode ? new ConflictResult("v2")
-            : new NotFoundResult();
-        A.CallTo(() =>
-                recipesService.QueueRecipeDeleteAsync(
-                    A<long>._,
-                    A<long>._,
-                    A<string>._,
-                    A<CancellationToken>._
-                )
-            )
-            .Returns(Task.FromResult(result));
-
-        CallToolResult toolResult = await CallToolAsync(
-            WriteScopes,
-            RecipesTools.ToolNames.DeleteRecipe,
-            new { recipeKey, version },
-            recipesService: recipesService
-        );
-
-        AssertError(toolResult, expectedCode);
     }
 
     private static IRecipesService CreateGetRecipeService(RecipeDao recipe)

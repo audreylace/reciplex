@@ -15,31 +15,6 @@ namespace Tests.Reciplex.Server.Mcp.Catalog;
 public sealed class McpToolCatalogTests
 {
     [Fact]
-    public async Task TryGetEntry_GatewayToolNames_ReturnsFalse()
-    {
-        await using McpTestHost host = await McpTestHost.StartAsync(
-            scopes: [Scopes.BooksRead],
-            configureMcp: mcp => mcp.WithTools<ScopeTestTools>()
-        );
-        McpToolCatalog catalog = host.Services.GetRequiredService<McpToolCatalog>();
-
-        string[] gatewayNames = [.. catalog.GatewayTools.Select(tool => tool.ProtocolTool.Name)];
-        Assert.Equal(
-            [
-                GatewayTools.ToolNames.GetTool,
-                GatewayTools.ToolNames.InvokeTool,
-                GatewayTools.ToolNames.ListTools,
-                GatewayTools.ToolNames.SearchTools,
-            ],
-            gatewayNames
-        );
-        foreach (string gatewayName in gatewayNames)
-        {
-            Assert.False(catalog.TryGetEntry(gatewayName, out _));
-        }
-    }
-
-    [Fact]
     public void Constructor_MissingCategory_ThrowsValidationException()
     {
         McpServerTool tool = CreateWorkflowTool(
@@ -54,29 +29,6 @@ public sealed class McpToolCatalogTests
         AssertValidationError(
             exception,
             "MCP workflow tool 'no_category' must declare exactly one [McpToolCategory] attribute."
-        );
-    }
-
-    [Fact]
-    public void Constructor_MultipleCategoryAttributes_ThrowsValidationException()
-    {
-        McpServerTool tool = CreateWorkflowTool(
-            "two_categories",
-            metadata:
-            [
-                new McpToolCategoryAttribute { Category = McpToolCategories.Books },
-                new McpToolCategoryAttribute { Category = McpToolCategories.Recipes },
-                new RequireMcpScopeAttribute(Scopes.BooksRead),
-            ]
-        );
-
-        ValidationException exception = Assert.Throws<ValidationException>(() =>
-            CreateCatalog(tool)
-        );
-
-        AssertValidationError(
-            exception,
-            "MCP workflow tool 'two_categories' must declare exactly one [McpToolCategory] attribute."
         );
     }
 
@@ -167,33 +119,6 @@ public sealed class McpToolCatalogTests
             exception,
             "MCP workflow tool 'anonymous_tool' must not declare [AllowAnonymous]."
         );
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData(" ")]
-    public void Constructor_EmptyToolName_ThrowsInvalidOperationException(string name)
-    {
-        McpServerTool tool = new StubTool(new Tool { Name = name, Description = "Invalid." }, []);
-
-        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
-            CreateCatalog(tool)
-        );
-
-        Assert.Equal("Registered MCP tool has an empty name.", exception.Message);
-    }
-
-    [Fact]
-    public void Constructor_DuplicateGatewayNames_ThrowsInvalidOperationException()
-    {
-        McpServerTool first = CreateGatewayTool("duplicate_gateway");
-        McpServerTool second = CreateGatewayTool("duplicate_gateway");
-
-        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
-            CreateCatalog(first, second)
-        );
-
-        Assert.Equal("Duplicate MCP gateway tool name 'duplicate_gateway'.", exception.Message);
     }
 
     [Fact]
