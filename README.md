@@ -2,7 +2,9 @@
 
 Reciplex is a self-hosted web application for organizing and viewing recipes formatted with Markdown.
 It features a modern frontend built with React and Material UI (`@mui`), backed by a lightweight,
-ASP.NET core service utilizing SQLite3.
+ASP.NET core service utilizing SQLite3. It also includes a built-in
+[Model Context Protocol](https://modelcontextprotocol.io) (MCP) server so MCP-capable clients can
+discover and manage your recipe books and recipes.
 
 > ⚠️ **Status:** Reciplex is currently a work in progress (Alpha quality).
 
@@ -106,6 +108,36 @@ podman run -d \
 - `-v .../appsettings.json:...:ro`: Mounts your host configuration file into the container as Read-Only (`:ro`) for security
 - `-v reciplex-data:/var/opt/reciplex:Z`: Creates a persistent named volume to save your SQLite database. The `:Z` flag ensures correct SELinux permissions if running on distributions like Fedora, RHEL, or Rocky Linux.
 - `-R -C ...`: Commands passed directly to the ASP.NET engine telling it to reset the default lookup pathways and prioritize your mounted configuration file.
+
+## MCP Server
+
+Reciplex exposes a stateless [Model Context Protocol](https://modelcontextprotocol.io) server over
+Streamable HTTP at:
+
+```
+https://your-reciplex-domain.example.com/api/v1/mcp
+```
+
+The MCP endpoint authenticates requests with a JWT bearer token issued by your configured OIDC
+provider. Tokens must include the `mcp` scope, a user subject, and the permission scopes needed for the
+tools being called (for example `books:read` or `books:write`). Browser cookies are not accepted on
+the MCP endpoint, and client-credentials/machine tokens without a user subject are not supported.
+Set `Reciplex:Jwt:Enable` to `true` and configure a confidential MCP client as described in
+[Identity Provider Configuration](#identity-provider-configuration). OAuth protected-resource metadata
+is available at `/.well-known/oauth-protected-resource`.
+
+To keep tool discovery focused, the MCP server exposes a gateway of four tools at the top level and
+only lists or invokes workflow tools that the caller's scopes permit:
+
+- `search_tools`: searches permitted workflow tools by query and category, or returns a category overview.
+- `list_tools`: lists permitted workflow tools with pagination.
+- `get_tool`: loads one permitted workflow tool's full descriptor and input schema.
+- `invoke_tool`: invokes a permitted workflow tool with the supplied arguments.
+
+Workflow tools are grouped into the `accounts`, `books`, `recipes`, `discovery`, and `sharing`
+categories, covering local account management, recipe books and recipes, share links, book access
+requests, and library search. The `get_recipe_authoring_guide` tool returns the Markdown authoring
+guide, including ingredient and tool expression syntax, before creating or updating recipes.
 
 ## Support and License
 
