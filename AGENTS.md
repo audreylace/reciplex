@@ -90,11 +90,19 @@ PocketID: run `testing/pocketid/register-app.sh` (creates the client and user), 
 - **TS/React:** Prettier + ESLint; TypeScript `strict`.
 - **MUI:** no bare package-root imports (`@mui/material`) — use subpaths (`@mui/material/Button`).
 
+## Testing
+
+- Test assemblies are named `Tests.*` under `src/` and mirror the project they test.
+- Tests live in the same namespace as the type under test, prefixed with `Tests.`, and mirror its folder structure.
+- Name test methods `MethodName_StateUnderTest_ExpectedBehavior`.
+- Each test covers one behavior with focused assertions and an easy-to-follow arrange/act/assert flow; split multi-behavior tests instead of adding `And` cases.
+
 ### When Editing
 
 - Match the surrounding file: comment density, XML docs, naming, blank lines, and error handling. Don't add comments that restate the code; a file with no inline comments should stay that way.
 - Keep diffs minimal. Don't reformat, reorder, or refactor unrelated code.
-- Prefer patterns already present in the file or feature (e.g. `ExecuteUpdateAsync`, `Environment.Exit(-1)`, `sealed record class`) over new abstractions, helpers, or interface members.
+- Prefer patterns already present in the file or feature (e.g. `ExecuteUpdateAsync`, `Environment.Exit(-1)`, classes with `init` properties) over new abstractions, helpers, or interface members.
+- Don't abuse records: use classes with `required`/`init` properties for DTOs, JSON/API responses, and entities. Reserve records for small immutable value objects or discriminated result types where value semantics are actually wanted.
 - Don't add defensive branches for states the app can't reach; follow how neighbors resolve services and handle errors.
 - Check formatting/build, then summarize in a few lines — no walkthrough of every edit.
 

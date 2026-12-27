@@ -11,9 +11,9 @@ export function BookSettingsMenuButtonViaModel({
   return (
     <BookSettingsMenuButton
       bookId={book.id}
-      mayEdit={book?.mayEdit ?? false}
-      mayDelete={book?.mayDelete ?? false}
-      mayManageShareAccess={book?.mayManageAccess ?? false}
+      mayEdit={book.mayEdit}
+      mayDelete={book.mayDelete}
+      mayManageShareAccess={book.mayManageAccess}
     />
   );
 }

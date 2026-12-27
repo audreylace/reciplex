@@ -7,8 +7,13 @@
     <UserSecretsId>8460ebc1-c464-44fe-a5b3-d113bc530372</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Tests.Reciplex.Server.Host" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Reciplex.Server.AccessControl/Reciplex.Server.AccessControl.csproj" />
     <ProjectReference Include="../Reciplex.Server.SearchExporter/Reciplex.Server.SearchExporter.csproj" />
     <ProjectReference Include="..\Reciplex.Server.Database\Reciplex.Server.Database.csproj" />
+    <ProjectReference Include="../Reciplex.Server.Mcp/Reciplex.Server.Mcp.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />

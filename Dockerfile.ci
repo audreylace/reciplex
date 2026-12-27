@@ -1,0 +1,44 @@
+# CI image that runs the C# unit tests, ESLint, and Prettier.
+#
+# Build:
+#   docker build -f Dockerfile.ci -t reciplex-ci .
+# Run:
+#   docker run --rm -v "$PWD/reports:/reports" reciplex-ci
+
+FROM node:24-bookworm AS spa-deps
+RUN corepack enable && corepack prepare yarn@4.15.0 --activate
+WORKDIR /build/src/Reciplex.Client.Spa
+ENV CI=true
+COPY src/Reciplex.Client.Spa/package.json src/Reciplex.Client.Spa/yarn.lock src/Reciplex.Client.Spa/.yarnrc.yml ./
+RUN yarn install --immutable
+COPY src/Reciplex.Client.Spa ./
+
+FROM mcr.microsoft.com/dotnet/sdk:11.0-resolute AS ci
+COPY --from=spa-deps /usr/local/bin/node /usr/local/bin/node
+COPY --from=spa-deps /usr/local/lib/node_modules /usr/local/lib/node_modules
+COPY --from=spa-deps /root/.cache/node/corepack /root/.cache/node/corepack
+RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+    && ln -s /usr/local/lib/node_modules/corepack/dist/corepack.js /usr/local/bin/corepack \
+    && corepack enable
+
+WORKDIR /workspace
+COPY Directory.Build.props Directory.Packages.props reciplex.sln ./
+COPY .config/ ./.config/
+COPY src/*/*.csproj ./
+RUN for file in $(ls *.csproj); do \
+        mkdir -p "src/${file%.*}/" \
+        && mv "$file" "src/${file%.*}/"; \
+    done
+RUN dotnet restore reciplex.sln -p:Configuration=Release && dotnet tool restore
+
+COPY src/ ./src/
+COPY ci/ ./ci/
+COPY --from=spa-deps /build/src/Reciplex.Client.Spa/node_modules ./src/Reciplex.Client.Spa/node_modules
+COPY --from=spa-deps /build/src/Reciplex.Client.Spa/.yarn ./src/Reciplex.Client.Spa/.yarn
+RUN chmod +x ci/run-checks.sh
+
+ENV REPORTS_DIR=/reports
+ENV VSTEST_DISABLE_ARTIFACTS_DIRECTORY_VERIFICATION=1
+VOLUME ["/reports"]
+ENTRYPOINT ["/workspace/ci/run-checks.sh"]

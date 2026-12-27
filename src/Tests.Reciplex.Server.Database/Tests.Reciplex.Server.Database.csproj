@@ -5,7 +5,8 @@
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <!-- xunit owns disposal of the SQLite connection through IAsyncLifetime. -->
-    <NoWarn>$(NoWarn);CA1001</NoWarn>
+    <!-- Test method names use underscores by convention. -->
+    <NoWarn>$(NoWarn);CA1001;CA1707</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

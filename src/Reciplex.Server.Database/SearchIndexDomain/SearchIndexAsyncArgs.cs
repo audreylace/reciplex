@@ -8,6 +8,16 @@ namespace Reciplex.Server.SearchExporter;
 public class SearchIndexAsyncArgs
 {
     /// <summary>
+    /// Maximum length of a search string.
+    /// </summary>
+    public const int SearchStringMaxLength = 100;
+
+    /// <summary>
+    /// Maximum offset accepted for paged searches.
+    /// </summary>
+    public const int MaxOffset = 1000;
+
+    /// <summary>
     /// User supplied search string
     /// </summary>
     public required string SearchString { get; init; }

@@ -1,4 +1,3 @@
-using System.Data;
 using System.Threading.Channels;
 using FluentValidation;
 using FluentValidation.Results;
@@ -43,7 +42,7 @@ public class UsersService(
         ValidationResult validationResult = await validator.ValidateAsync(args, ct);
         if (!validationResult.IsValid)
         {
-            return new ValidationFailureResult();
+            return new ValidationFailureResult(validationResult.ToDictionary());
         }
 
         long now = clock.NowUtcUnixSeconds();
@@ -93,7 +92,7 @@ public class UsersService(
 
         if (userRecord.ConcurrencyTag != concurrencyToken)
         {
-            return new ConflictResult();
+            return new ConflictResult(userRecord.ConcurrencyTag);
         }
 
         long now = clock.NowUtcUnixSeconds();
@@ -106,7 +105,7 @@ public class UsersService(
         {
             await applicationDbContext.SaveChangesAsync(ct);
         }
-        catch (DBConcurrencyException)
+        catch (DbUpdateConcurrencyException)
         {
             return new ConflictResult();
         }
@@ -155,6 +154,7 @@ public class UsersService(
             .Users.AsNoTracking()
             .Where(u => u.Authority == authority && u.Subject == subject)
             .UserNotDeleted()
+            .OrderBy(u => u.Id)
             .Select(userRow => new UserDao()
             {
                 Id = userRow.Id,
@@ -217,7 +217,7 @@ public class UsersService(
 
         if (!validationResult.IsValid)
         {
-            validationResult.ToDictionary();
+            return new ValidationFailureResult(validationResult.ToDictionary());
         }
 
         await using ApplicationDbContext applicationDbContext =
@@ -234,7 +234,7 @@ public class UsersService(
 
         if (u.ConcurrencyTag != concurrencyToken)
         {
-            return new ConflictResult();
+            return new ConflictResult(u.ConcurrencyTag);
         }
 
         long now = clock.NowUtcUnixSeconds();
@@ -246,7 +246,7 @@ public class UsersService(
         {
             await applicationDbContext.SaveChangesAsync(ct);
         }
-        catch (DBConcurrencyException)
+        catch (DbUpdateConcurrencyException)
         {
             return new ConflictResult();
         }

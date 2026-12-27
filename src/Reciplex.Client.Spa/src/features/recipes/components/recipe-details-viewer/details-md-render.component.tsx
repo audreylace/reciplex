@@ -46,6 +46,15 @@ export function DetailsMdRender({
           mt: 0,
           pt: 0,
         },
+        code: {
+          fontFamily: "monospace",
+          bgcolor: "action.selected",
+          border: 1,
+          borderColor: "divider",
+          borderRadius: 0.5,
+          px: 0.75,
+          py: 0.125,
+        },
       }}
     >
       {detailsContext?.component}

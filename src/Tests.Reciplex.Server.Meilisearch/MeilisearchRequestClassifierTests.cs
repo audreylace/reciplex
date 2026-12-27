@@ -68,7 +68,7 @@ public sealed class MeilisearchRequestClassifierTests
     [InlineData("GET", "/tasks/42", "task.status", "/tasks/{task}")]
     [InlineData("POST", "/tasks/42", "other", "/tasks/{task}")]
     [InlineData("GET", "/health", "other", "/other")]
-    public void GetTags_ReturnsExpectedOperationAndCanonicalPath(
+    public void GetTags_KnownRequest_ReturnsExpectedOperationAndCanonicalPath(
         string method,
         string path,
         string expectedOperation,
@@ -90,7 +90,11 @@ public sealed class MeilisearchRequestClassifierTests
     [InlineData("POST", "/indexes/other-index/documents", "/indexes/{uid}/documents")]
     [InlineData("POST", "/indexes/other-index/search", "/indexes/{uid}/search")]
     [InlineData("GET", "/indexes/other-index/unknown", "/indexes/{uid}/other")]
-    public void GetTags_MasksNonAllowlistedIndexUid(string method, string path, string expected)
+    public void GetTags_NonAllowlistedIndexUid_MasksIndexUidAndOmitsIndexTag(
+        string method,
+        string path,
+        string expected
+    )
     {
         Dictionary<string, string> tags = GetTags(
             new MeilisearchRequestClassifier(IndexUid),
@@ -104,19 +108,16 @@ public sealed class MeilisearchRequestClassifierTests
     }
 
     [Fact]
-    public void GetTags_HandlesPathWithoutTrailingSlashAndQueryString()
+    public void GetTags_RequestWithQueryString_IgnoresQueryParameters()
     {
         MeilisearchRequestClassifier classifier = new(IndexUid);
-
-        Dictionary<string, string> createTags = GetTags(classifier, "POST", "/indexes");
-        Assert.Equal("index.create", createTags[MeilisearchRequestClassifier.OperationTag]);
-        Assert.Equal("/indexes", createTags[MeilisearchRequestClassifier.CanonicalPathTag]);
 
         Dictionary<string, string> searchTags = GetTags(
             classifier,
             "POST",
             "/indexes/dev-recipeBooks/search?q=pie&limit=10"
         );
+
         Assert.Equal("search", searchTags[MeilisearchRequestClassifier.OperationTag]);
         Assert.Equal(
             "/indexes/dev-recipeBooks/search",
@@ -126,7 +127,7 @@ public sealed class MeilisearchRequestClassifierTests
     }
 
     [Fact]
-    public void GetTags_ReturnsOtherWhenRequestUriIsNull()
+    public void GetTags_NullRequestUri_ReturnsOtherTags()
     {
         MeilisearchRequestClassifier classifier = new(IndexUid);
         HttpRequestMessage request = new() { Method = HttpMethod.Get };
@@ -138,7 +139,7 @@ public sealed class MeilisearchRequestClassifierTests
     }
 
     [Fact]
-    public void GetTags_ReturnsOtherWhenRequestUriIsRelative()
+    public void GetTags_RelativeRequestUri_ReturnsOtherTags()
     {
         MeilisearchRequestClassifier classifier = new(IndexUid);
         HttpRequestMessage request = new(

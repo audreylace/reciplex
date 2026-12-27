@@ -26,7 +26,7 @@ export function BookTableRow({ book }: { book: IRecipeBookModel }) {
       <TableCell onClick={onClick} role="button">
         <Stack direction="row" sx={{ gap: 1, alignItems: "center" }}>
           {book.name}{" "}
-          {book.ownerId !== userKey && (
+          {userKey !== null && book.ownerId !== userKey && (
             <SharedRecipeBookIndicatorNoLoad bookId={book.id} />
           )}
         </Stack>
@@ -38,9 +38,9 @@ export function BookTableRow({ book }: { book: IRecipeBookModel }) {
       <BookMenuButtonCell
         bookId={book.id}
         bookName={book.name}
-        mayEdit={book.mayEdit ?? false}
-        mayShare={book.mayShare ?? false}
-        mayLeave={book.ownerId !== userKey}
+        mayEdit={book.mayEdit}
+        mayShare={book.mayShare}
+        mayLeave={book.mayLeave}
         shareKey={book.shareKey}
       />
     </TableRow>

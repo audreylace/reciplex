@@ -139,6 +139,12 @@ export type RExpTextLiteralToken = RecipeExpressionToken<
 >;
 
 /**
+ * A character inside a recipe expression that did not match any other token.
+ */
+export type RExpInvalidCharacterToken =
+  RecipeExpressionToken<"invalid-character">;
+
+/**
  * A command atom. Only allows ASCII letters [a-zA-Z] as the start character
  * followed by a [a-zA-Z0-9] sequence. Lexer restricts this to
  * only being allowed following a `RExpStart`, `RExpEnd`, `RExpStartSubExp`
@@ -166,6 +172,7 @@ export type ReciplexExpressionToken =
   | RExpFractionToken
   | RExpWhitespaceToken
   | RExpTextLiteralToken
+  | RExpInvalidCharacterToken
   | RExpAtomToken;
 
 /**
@@ -301,7 +308,7 @@ export const rExpNumberName: ExtractTokenName<RExpNumberToken> = "number";
 /**
  * Regex pattern for matching integer and number literals within S-squared expressions.
  */
-const rExpNumberRegex = /([0-9]([0-9]*))|(([0-9]*)\.[0-9][0-9]*)/y;
+const rExpNumberRegex = /(([0-9]*)\.[0-9][0-9]*)|([0-9]([0-9]*))/y;
 
 /**
  * The token definition for matching integer and number literals within S-squared expressions.
@@ -422,6 +429,22 @@ const rExpTextLiteralTokenDef = createToken({
     ),
   },
   line_breaks: false,
+});
+
+/**
+ * A character inside a recipe expression that did not match any other token.
+ */
+export const rExpInvalidCharacterName: ExtractTokenName<RExpInvalidCharacterToken> =
+  "invalid-character";
+
+/**
+ * Token definition for a character that did not match any other expression token.
+ * This keeps the token stream complete so invalid syntax can still be rendered.
+ */
+const rExpInvalidCharacterTokenDef = createToken({
+  name: rExpInvalidCharacterName,
+  pattern: /[\s\S]/,
+  line_breaks: true,
 });
 
 /**
@@ -636,6 +659,12 @@ export function isNumberLikeToken(
   return true;
 }
 
+export function isInvalidCharacterToken(
+  token: ReciplexExpressionToken | undefined | null,
+): token is RExpInvalidCharacterToken {
+  return token?.tokenType.name === rExpInvalidCharacterName;
+}
+
 export function isTextLikeToken(
   token: ReciplexExpressionToken | undefined | null,
 ): token is RExpTextLiteralToken | RExpQuotedStringToken {
@@ -719,6 +748,7 @@ export const recipeExpressionLexer = new Lexer({
       rExpWhitespaceTokenDef,
       rExpEndTokenDef,
       rExpTextLiteralTokenDef,
+      rExpInvalidCharacterTokenDef,
     ],
   },
   defaultMode: outsideLexerMode,

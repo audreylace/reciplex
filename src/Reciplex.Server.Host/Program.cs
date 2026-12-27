@@ -9,13 +9,18 @@ using NodaTime;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using Reciplex.Server.Abstractions;
+using Reciplex.Server.Abstractions.Metrics;
 using Reciplex.Server.Abstractions.StringIdProvider;
+using Reciplex.Server.AccessControl;
+using Reciplex.Server.AccessControl.Authentication;
+using Reciplex.Server.AccessControl.Authorization;
+using Reciplex.Server.AccessControl.Metadata;
+using Reciplex.Server.AccessControl.Options;
 using Reciplex.Server.Database;
 using Reciplex.Server.Database.SearchIndexDomain;
 using Reciplex.Server.Database.SearchIndexTrackingDomain;
-using Reciplex.Server.Host.AccessControl;
-using Reciplex.Server.Host.Metrics;
 using Reciplex.Server.Host.Options;
+using Reciplex.Server.Mcp;
 using Reciplex.Server.Meilisearch;
 using Reciplex.Server.SearchExporter;
 using Reciplex.Server.SearchExporter.Options;
@@ -26,6 +31,8 @@ namespace Reciplex.Server.Host;
 
 public class Program
 {
+    private const string ApiScopePolicy = "ReciplexApiScope";
+
     /// <summary>
     /// Main entry point for application
     /// </summary>
@@ -50,12 +57,19 @@ public class Program
 
         AddDataProtection(builder);
 
-        builder.Services.AddAuthorization();
+        builder.Services.AddAuthorization(options =>
+        {
+            options.AddPolicy(
+                ApiScopePolicy,
+                policy => policy.AddRequirements(new ScopeRequirement(Scopes.Api))
+            );
+        });
         builder.Services.AddAuthentication();
 
         builder.Services.AddHealthChecks().AddDbContextCheck<ApplicationDbContext>();
 
         builder.Services.AddControllersWithViews();
+        builder.Services.AddReciplexMcp();
 
         builder.Services.AddSingleton<IClock>(SystemClock.Instance);
 
@@ -123,7 +137,9 @@ public class Program
         UseProxySupport(app);
         app.UseAuthorization();
         app.UseRateLimiter();
-        app.MapGroup("/api/v1").MapControllers();
+        app.MapProtectedResourceMetadata();
+        app.MapGroup("/api/v1").MapControllers().RequireAuthorization(ApiScopePolicy);
+        app.MapReciplexMcp();
         app.MapStaticAssets();
         app.MapFallbackToFile("index.html");
 

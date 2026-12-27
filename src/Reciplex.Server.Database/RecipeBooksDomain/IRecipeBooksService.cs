@@ -235,6 +235,59 @@ public interface IRecipeBooksService
     > WithdrawShareAccessAsync(long bookId, long userId, CancellationToken ct);
 
     /// <summary>
+    /// Approves or updates an existing access entry for a collaborator
+    /// </summary>
+    /// <param name="bookId">the id of the book</param>
+    /// <param name="userId">the id of the user performing the action</param>
+    /// <param name="collaboratorId">the id of the user whose access is being approved</param>
+    /// <param name="mayEdit">whether the collaborator may edit the book</param>
+    /// <param name="ct">token to stop the async operation</param>
+    /// <returns>the updated access entry</returns>
+    Task<
+        DatabaseResultVariant<
+            SuccessResult<RecipeBookUserPermissionsDao>,
+            NotFoundResult,
+            ForbiddenResult,
+            ConflictResult
+        >
+    > ApproveShareAccessAsync(
+        long bookId,
+        long userId,
+        long collaboratorId,
+        bool mayEdit,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// Denies an existing access entry for a collaborator while retaining the entry
+    /// </summary>
+    /// <param name="bookId">the id of the book</param>
+    /// <param name="userId">the id of the user performing the action</param>
+    /// <param name="collaboratorId">the id of the user whose access is being denied</param>
+    /// <param name="ct">token to stop the async operation</param>
+    /// <returns>the updated access entry</returns>
+    Task<
+        DatabaseResultVariant<
+            SuccessResult<RecipeBookUserPermissionsDao>,
+            NotFoundResult,
+            ForbiddenResult,
+            ConflictResult
+        >
+    > DenyShareAccessAsync(long bookId, long userId, long collaboratorId, CancellationToken ct);
+
+    /// <summary>
+    /// Removes an existing access entry for a collaborator
+    /// </summary>
+    /// <param name="bookId">the id of the book</param>
+    /// <param name="userId">the id of the user performing the action</param>
+    /// <param name="collaboratorId">the id of the user whose access is being revoked</param>
+    /// <param name="ct">token to stop the async operation</param>
+    /// <returns>the outcome of the operation</returns>
+    Task<
+        DatabaseResultVariant<EmptySuccessResult, NotFoundResult, ForbiddenResult, ConflictResult>
+    > RevokeShareAccessAsync(long bookId, long userId, long collaboratorId, CancellationToken ct);
+
+    /// <summary>
     /// Lists all the users with access to the recipe book who are not the owner
     /// </summary>
     /// <param name="bookId">the id of the book</param>

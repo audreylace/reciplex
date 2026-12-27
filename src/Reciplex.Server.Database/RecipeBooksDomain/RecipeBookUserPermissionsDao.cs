@@ -7,6 +7,11 @@ namespace Reciplex.Server.Database.RecipeBooksDomain;
 public class RecipeBookUserPermissionsDao
 {
     /// <summary>
+    /// Access entry primary key.
+    /// </summary>
+    public long Id { get; init; }
+
+    /// <summary>
     /// User key
     /// </summary>
     public required long UserId { get; init; }
@@ -15,6 +20,16 @@ public class RecipeBookUserPermissionsDao
     /// Books primary key.
     /// </summary>
     public required long BookId { get; init; }
+
+    /// <summary>
+    /// When the access entry was created in UTC unix seconds.
+    /// </summary>
+    public long Created { get; init; }
+
+    /// <summary>
+    /// The access entry concurrency tag.
+    /// </summary>
+    public string ConcurrencyTag { get; init; } = "";
 
     /// <summary>
     /// User has access to the book. If false

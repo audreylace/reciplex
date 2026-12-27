@@ -26,6 +26,8 @@ public class RecipeBookAccessRequestStatus()
         BookId = bookId;
         Name = book.Name;
         ShortDescription = book.ShortDescription;
+        MayEditBook =
+            userAccessEntry is { Reviewed: true, MayViewBook: true } && userAccessEntry.MayEditBook;
         Status = userAccessEntry switch
         {
             { MayViewBook: false, Reviewed: true } => throw new ArgumentException(
@@ -57,4 +59,9 @@ public class RecipeBookAccessRequestStatus()
     /// Status of the request
     /// </summary>
     public required RequestAccessToRecipeBookStatus Status { get; init; }
+
+    /// <summary>
+    /// Whether the user can edit the book when access is approved
+    /// </summary>
+    public bool MayEditBook { get; init; }
 }

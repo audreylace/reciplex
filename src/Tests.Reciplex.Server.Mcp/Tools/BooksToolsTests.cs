@@ -1,0 +1,678 @@
+using System.Text.Json;
+using FakeItEasy;
+using ModelContextProtocol.Protocol;
+using NodaTime;
+using Reciplex.Server.AccessControl;
+using Reciplex.Server.Database.RecipeBooksDomain;
+using Reciplex.Server.Database.Results;
+using Reciplex.Server.Database.UsersDomain;
+using Reciplex.Server.Mcp;
+using Reciplex.Server.Mcp.Errors;
+using Reciplex.Server.Mcp.Tools;
+using static Tests.Reciplex.Server.Mcp.Tools.McpToolTestHelper;
+using BookCreateResult = Reciplex.Server.Database.Results.DatabaseResultVariant<
+    Reciplex.Server.Database.Results.SuccessResult<Reciplex.Server.Database.RecipeBooksDomain.RecipeBookDao>,
+    Reciplex.Server.Database.Results.ValidationFailureResult
+>;
+using BookDeleteResult = Reciplex.Server.Database.Results.DatabaseResultVariant<
+    Reciplex.Server.Database.Results.EmptySuccessResult,
+    Reciplex.Server.Database.Results.NotFoundResult,
+    Reciplex.Server.Database.Results.ForbiddenResult,
+    Reciplex.Server.Database.Results.ConflictResult
+>;
+using BookGetResult = Reciplex.Server.Database.Results.DatabaseResultVariant<
+    Reciplex.Server.Database.Results.SuccessResult<Reciplex.Server.Database.RecipeBooksDomain.RecipeBookDao>,
+    Reciplex.Server.Database.Results.NotFoundResult
+>;
+using BookListResult = Reciplex.Server.Database.Results.DatabaseResultVariant<
+    Reciplex.Server.Database.Results.SuccessResult<System.Collections.Generic.List<Reciplex.Server.Database.RecipeBooksDomain.RecipeBookDao>>,
+    Reciplex.Server.Database.Results.ValidationFailureResult
+>;
+using BookUpdateResult = Reciplex.Server.Database.Results.DatabaseResultVariant<
+    Reciplex.Server.Database.Results.SuccessResult<Reciplex.Server.Database.RecipeBooksDomain.RecipeBookDao>,
+    Reciplex.Server.Database.Results.NotFoundResult,
+    Reciplex.Server.Database.Results.ForbiddenResult,
+    Reciplex.Server.Database.Results.ValidationFailureResult,
+    Reciplex.Server.Database.Results.ConflictResult
+>;
+
+namespace Tests.Reciplex.Server.Mcp.Tools;
+
+public sealed class BooksToolsTests
+{
+    private static readonly Instant Created = Instant.FromUnixTimeSeconds(1_700_000_000);
+    private static readonly Instant LastModified = Instant.FromUnixTimeSeconds(1_700_000_100);
+    private static readonly Instant Updated = Instant.FromUnixTimeSeconds(1_700_000_130);
+    private static readonly string[] ReadScopes = [Scopes.BooksRead];
+    private static readonly string[] WriteScopes = [Scopes.BooksRead, Scopes.BooksWrite];
+
+    [Fact]
+    public async Task ListBooksAsync_AccessibleBooks_ReturnsMappedItems()
+    {
+        List<RecipeBookDao> books =
+        [
+            CreateBook(id: 10, ownerUserId: 1, name: "Alice's Book", shareKey: "share/key?v=1"),
+            CreateBook(
+                id: 11,
+                ownerUserId: 99,
+                name: "Shared Book",
+                shareKey: "shared-secret",
+                mayDelete: false,
+                mayShare: false,
+                mayManageAccess: false
+            ),
+        ];
+        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
+        A.CallTo(() =>
+                recipeBooksService.ListRecipeBooksAsync(
+                    A<long>._,
+                    A<ListRecipeBooksArgs>._,
+                    A<CancellationToken>._
+                )
+            )
+            .Returns(
+                Task.FromResult<BookListResult>(
+                    new SuccessResult<System.Collections.Generic.List<RecipeBookDao>>(books)
+                )
+            );
+
+        CallToolResult result = await CallToolAsync(
+            ReadScopes,
+            BooksTools.ToolNames.ListBooks,
+            recipeBooksService: recipeBooksService
+        );
+
+        Assert.NotEqual(true, result.IsError);
+        JsonElement structured = GetStructured(result);
+        Assert.False(structured.TryGetProperty("nextCursor", out _));
+        JsonElement[] items = [.. structured.GetProperty("items").EnumerateArray()];
+        Assert.Equal(2, items.Length);
+
+        JsonElement owned = items[0];
+        Assert.Equal("key-10", owned.GetProperty("bookKey").GetString());
+        Assert.Equal("Alice's Book", owned.GetProperty("name").GetString());
+        Assert.True(owned.GetProperty("owned").GetBoolean());
+        Assert.False(owned.GetProperty("mayEdit").GetBoolean());
+        Assert.EndsWith(
+            "/books/key-10/invitation/share%2Fkey%3Fv%3D1",
+            owned.GetProperty("sharing").GetProperty("shareUrl").GetString()
+        );
+
+        JsonElement shared = items[1];
+        Assert.Equal("key-11", shared.GetProperty("bookKey").GetString());
+        Assert.False(shared.GetProperty("owned").GetBoolean());
+        Assert.True(shared.GetProperty("sharing").GetProperty("enabled").GetBoolean());
+        Assert.False(shared.GetProperty("sharing").TryGetProperty("shareUrl", out _));
+    }
+
+    [Fact]
+    public async Task ListBooksAsync_WithLimitAndCursor_ReturnsNextPage()
+    {
+        List<RecipeBookDao> allBooks =
+        [
+            CreateBook(id: 1),
+            CreateBook(id: 2),
+            CreateBook(id: 3),
+            CreateBook(id: 4),
+        ];
+        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
+        A.CallTo(() =>
+                recipeBooksService.ListRecipeBooksAsync(
+                    A<long>._,
+                    A<ListRecipeBooksArgs>._,
+                    A<CancellationToken>._
+                )
+            )
+            .ReturnsLazily(call =>
+            {
+                ListRecipeBooksArgs args = call.GetArgument<ListRecipeBooksArgs>(1)!;
+                long after = args.AfterBookKey ?? 0;
+                List<RecipeBookDao> page =
+                [
+                    .. allBooks.Where(book => book.Id > after).Take(args.ResultCount),
+                ];
+                return Task.FromResult<BookListResult>(
+                    new SuccessResult<System.Collections.Generic.List<RecipeBookDao>>(page)
+                );
+            });
+        await using McpTestHost host = await McpTestHost.StartAsync(
+            scopes: ReadScopes,
+            usersService: CreateAliceUsersService(),
+            recipeBooksService: recipeBooksService
+        );
+        await using McpTestClient client = await host.ConnectAsync(subject: "alice");
+
+        CallToolResult firstResult = await InvokeWorkflowToolAsync(
+            client,
+            BooksTools.ToolNames.ListBooks,
+            new Dictionary<string, object?> { ["limit"] = 2 }
+        );
+        JsonElement firstPage = GetStructured(firstResult);
+        Assert.Equal(
+            ["key-1", "key-2"],
+            firstPage
+                .GetProperty("items")
+                .EnumerateArray()
+                .Select(item => item.GetProperty("bookKey").GetString()!)
+                .ToArray()
+        );
+        string cursor = firstPage.GetProperty("nextCursor").GetString()!;
+
+        CallToolResult secondResult = await InvokeWorkflowToolAsync(
+            client,
+            BooksTools.ToolNames.ListBooks,
+            new Dictionary<string, object?> { ["limit"] = 2, ["cursor"] = cursor }
+        );
+
+        Assert.Equal("key-2", cursor);
+        JsonElement secondPage = GetStructured(secondResult);
+        Assert.Equal(
+            ["key-3", "key-4"],
+            secondPage
+                .GetProperty("items")
+                .EnumerateArray()
+                .Select(item => item.GetProperty("bookKey").GetString()!)
+                .ToArray()
+        );
+        Assert.False(secondPage.TryGetProperty("nextCursor", out _));
+    }
+
+    [Theory]
+    [InlineData("limit", 0)]
+    [InlineData("cursor", "not-a-key")]
+    public async Task ListBooksAsync_InvalidPagingArgument_ReturnsValidationError(
+        string argumentName,
+        object argumentValue
+    )
+    {
+        CallToolResult result = await CallToolAsync(
+            ReadScopes,
+            BooksTools.ToolNames.ListBooks,
+            new Dictionary<string, object?> { [argumentName] = argumentValue }
+        );
+
+        AssertError(result, McpToolException.ValidationErrorCode);
+        Assert.Equal(argumentName, GetErrorDetails(result).GetProperty("field").GetString());
+    }
+
+    [Fact]
+    public async Task GetBookAsync_AccessibleBook_ReturnsBookWithPermissionsAndSharing()
+    {
+        RecipeBookDao book = CreateBook(
+            id: 10,
+            ownerUserId: 1,
+            name: "Alice's Book",
+            shareKey: "share/key?v=1"
+        );
+        IRecipeBooksService recipeBooksService = CreateGetBookService(book);
+
+        CallToolResult result = await CallToolAsync(
+            WriteScopes,
+            BooksTools.ToolNames.GetBook,
+            new { bookKey = "key-10" },
+            recipeBooksService: recipeBooksService
+        );
+
+        Assert.NotEqual(true, result.IsError);
+        JsonElement structured = GetStructured(result);
+        Assert.Equal("key-10", structured.GetProperty("bookKey").GetString());
+        Assert.Equal("Alice's Book", structured.GetProperty("name").GetString());
+        Assert.Equal("Book description", structured.GetProperty("shortDescription").GetString());
+        Assert.True(structured.GetProperty("owned").GetBoolean());
+        Assert.True(structured.GetProperty("mayEdit").GetBoolean());
+        Assert.Equal("v1", structured.GetProperty("version").GetString());
+        Assert.False(structured.TryGetProperty("created", out _));
+        Assert.False(structured.TryGetProperty("lastModified", out _));
+        JsonElement sharing = structured.GetProperty("sharing");
+        Assert.True(sharing.GetProperty("enabled").GetBoolean());
+        Assert.EndsWith(
+            "/books/key-10/invitation/share%2Fkey%3Fv%3D1",
+            sharing.GetProperty("shareUrl").GetString()
+        );
+    }
+
+    [Fact]
+    public async Task GetBookAsync_ReadOnlyScope_ReturnsMayEditFalse()
+    {
+        RecipeBookDao book = CreateBook(mayEdit: true);
+        IRecipeBooksService recipeBooksService = CreateGetBookService(book);
+
+        CallToolResult result = await CallToolAsync(
+            ReadScopes,
+            BooksTools.ToolNames.GetBook,
+            new { bookKey = "key-10" },
+            recipeBooksService: recipeBooksService
+        );
+
+        Assert.NotEqual(true, result.IsError);
+        JsonElement structured = GetStructured(result);
+        Assert.True(structured.GetProperty("owned").GetBoolean());
+        Assert.False(structured.GetProperty("mayEdit").GetBoolean());
+    }
+
+    [Fact]
+    public async Task GetBookAsync_MultipleAccountsAndInvalidBookKey_ReturnsAccountAmbiguous()
+    {
+        IUsersService usersService = A.Fake<IUsersService>();
+        A.CallTo(() =>
+                usersService.GetUsersBySubjectAsync(Authority, "alice", A<CancellationToken>._)
+            )
+            .Returns(
+                Task.FromResult(
+                    new List<UserDao>
+                    {
+                        new()
+                        {
+                            Id = 1,
+                            DisplayName = "Alice",
+                            ConcurrencyTag = "v1",
+                        },
+                        new()
+                        {
+                            Id = 2,
+                            DisplayName = "Alice Work",
+                            ConcurrencyTag = "v2",
+                        },
+                    }
+                )
+            );
+        CallToolResult result = await CallToolAsync(
+            ReadScopes,
+            BooksTools.ToolNames.GetBook,
+            new { bookKey = "not-a-key" },
+            usersService: usersService
+        );
+
+        AssertError(result, McpToolException.AccountAmbiguousCode);
+        JsonElement accounts = GetErrorDetails(result).GetProperty("accounts");
+        Assert.Equal(2, accounts.GetArrayLength());
+        Assert.Equal("key-1", accounts[0].GetProperty("accountKey").GetString());
+    }
+
+    [Fact]
+    public async Task GetBookAsync_SharedBookWithoutSharePermission_OmitsShareUrl()
+    {
+        RecipeBookDao book = CreateBook(
+            id: 11,
+            ownerUserId: 99,
+            shareKey: "shared-secret",
+            mayDelete: false,
+            mayShare: false,
+            mayManageAccess: false
+        );
+        IRecipeBooksService recipeBooksService = CreateGetBookService(book);
+
+        CallToolResult result = await CallToolAsync(
+            ReadScopes,
+            BooksTools.ToolNames.GetBook,
+            new { bookKey = "key-11" },
+            recipeBooksService: recipeBooksService
+        );
+
+        Assert.NotEqual(true, result.IsError);
+        JsonElement structured = GetStructured(result);
+        Assert.False(structured.GetProperty("owned").GetBoolean());
+        JsonElement sharing = structured.GetProperty("sharing");
+        Assert.True(sharing.GetProperty("enabled").GetBoolean());
+        Assert.False(sharing.TryGetProperty("shareUrl", out _));
+    }
+
+    [Theory]
+    [InlineData("Weeknight dinners")]
+    [InlineData("")]
+    public async Task CreateBookAsync_ValidInput_ReturnsCreatedBook(string shortDescription)
+    {
+        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
+        A.CallTo(() =>
+                recipeBooksService.CreateRecipeBookAsync(
+                    A<long>._,
+                    A<CreateRecipeBookArgs>._,
+                    A<CancellationToken>._
+                )
+            )
+            .ReturnsLazily(call =>
+            {
+                CreateRecipeBookArgs args = call.GetArgument<CreateRecipeBookArgs>(1)!;
+                return Task.FromResult<BookCreateResult>(
+                    new SuccessResult<RecipeBookDao>(
+                        CreateBook(
+                            id: 10,
+                            name: args.Name,
+                            shortDescription: args.ShortDescription
+                        )
+                    )
+                );
+            });
+
+        CallToolResult result = await CallToolAsync(
+            WriteScopes,
+            BooksTools.ToolNames.CreateBook,
+            new { name = "Alice's Book", shortDescription },
+            recipeBooksService: recipeBooksService
+        );
+
+        Assert.NotEqual(true, result.IsError);
+        JsonElement structured = GetStructured(result);
+        Assert.Equal("key-10", structured.GetProperty("bookKey").GetString());
+        Assert.Equal("Alice's Book", structured.GetProperty("name").GetString());
+        Assert.Equal(shortDescription, structured.GetProperty("shortDescription").GetString());
+    }
+
+    [Theory]
+    [InlineData(true, "Renamed", false, null, "Renamed", "Book description")]
+    [InlineData(false, null, true, "Updated description", "Alice's Book", "Updated description")]
+    [InlineData(true, "Renamed", true, "Updated description", "Renamed", "Updated description")]
+    [InlineData(true, "Renamed", true, "", "Renamed", "")]
+    public async Task UpdateBookAsync_SuppliedFieldsMerged_PreservesOmittedFields(
+        bool includeName,
+        string? name,
+        bool includeShortDescription,
+        string? shortDescription,
+        string expectedName,
+        string expectedShortDescription
+    )
+    {
+        RecipeBookDao current = CreateBook();
+        IRecipeBooksService recipeBooksService = CreateUpdateBookService(current);
+        Dictionary<string, object?> arguments = new()
+        {
+            ["bookKey"] = "key-10",
+            ["version"] = "v1",
+        };
+        if (includeName)
+        {
+            arguments["name"] = name;
+        }
+
+        if (includeShortDescription)
+        {
+            arguments["shortDescription"] = shortDescription;
+        }
+
+        CallToolResult result = await CallToolAsync(
+            WriteScopes,
+            BooksTools.ToolNames.UpdateBook,
+            arguments,
+            recipeBooksService: recipeBooksService
+        );
+
+        Assert.NotEqual(true, result.IsError);
+        JsonElement structured = GetStructured(result);
+        Assert.Equal(expectedName, structured.GetProperty("name").GetString());
+        Assert.Equal(
+            expectedShortDescription,
+            structured.GetProperty("shortDescription").GetString()
+        );
+    }
+
+    [Theory]
+    [InlineData("no_fields", "validation_error", null)]
+    [InlineData("null_name", "validation_error", "name")]
+    [InlineData("missing_version", "validation_error", "version")]
+    [InlineData("invalid_key", "not_found", null)]
+    public async Task UpdateBookAsync_InvalidInput_ReturnsError(
+        string scenario,
+        string expectedCode,
+        string? expectedField
+    )
+    {
+        Dictionary<string, object?> arguments = new()
+        {
+            ["bookKey"] = "key-10",
+            ["version"] = "v1",
+        };
+        switch (scenario)
+        {
+            case "null_name":
+                arguments["name"] = null;
+                break;
+            case "missing_version":
+                arguments["version"] = "";
+                arguments["name"] = "Renamed";
+                break;
+            case "invalid_key":
+                arguments["bookKey"] = "not-a-key";
+                arguments["name"] = "Renamed";
+                break;
+        }
+
+        CallToolResult result = await CallToolAsync(
+            WriteScopes,
+            BooksTools.ToolNames.UpdateBook,
+            arguments
+        );
+
+        AssertError(result, expectedCode);
+        if (expectedField is not null)
+        {
+            Assert.Equal(expectedField, GetErrorDetails(result).GetProperty("field").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task UpdateBookAsync_StaleVersion_ReturnsVersionConflictError()
+    {
+        IRecipeBooksService recipeBooksService = CreateUpdateBookService(
+            CreateBook(),
+            respond: (_, _) => new ConflictResult("v2")
+        );
+
+        CallToolResult result = await CallToolAsync(
+            WriteScopes,
+            BooksTools.ToolNames.UpdateBook,
+            new
+            {
+                bookKey = "key-10",
+                version = "v1",
+                name = "Renamed",
+            },
+            recipeBooksService: recipeBooksService
+        );
+
+        AssertError(result, McpToolException.VersionConflictCode);
+        JsonElement details = GetErrorDetails(result);
+        Assert.Equal("book", details.GetProperty("resource").GetString());
+        Assert.Equal("key-10", details.GetProperty("key").GetString());
+        Assert.Equal("v2", details.GetProperty("currentVersion").GetString());
+    }
+
+    [Fact]
+    public async Task DeleteBookAsync_ValidInput_ReturnsPlainSuccess()
+    {
+        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
+        A.CallTo(() =>
+                recipeBooksService.QueueRecipeBookDeleteAsync(
+                    A<long>._,
+                    A<long>._,
+                    A<string>._,
+                    A<CancellationToken>._
+                )
+            )
+            .Returns(Task.FromResult<BookDeleteResult>(new EmptySuccessResult()));
+
+        CallToolResult result = await CallToolAsync(
+            WriteScopes,
+            BooksTools.ToolNames.DeleteBook,
+            new { bookKey = "key-10", version = "v1" },
+            recipeBooksService: recipeBooksService
+        );
+
+        Assert.NotEqual(true, result.IsError);
+        Assert.Null(result.StructuredContent);
+    }
+
+    [Theory]
+    [InlineData(BooksTools.ToolNames.RotateBookShareLink, "Regenerate")]
+    [InlineData(BooksTools.ToolNames.DisableBookShareLink, "Clear")]
+    public async Task ShareLinkTool_ValidInput_ReturnsMappedBook(
+        string toolName,
+        string expectedKind
+    )
+    {
+        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
+        A.CallTo(() =>
+                recipeBooksService.UpdateShareKeyAsync(
+                    A<long>._,
+                    A<long>._,
+                    A<string>._,
+                    A<BookShareKeyUpdateKind>._,
+                    A<CancellationToken>._
+                )
+            )
+            .ReturnsLazily(call =>
+            {
+                BookShareKeyUpdateKind kind = call.GetArgument<BookShareKeyUpdateKind>(3);
+                RecipeBookDao updated = CreateBook(
+                    shareKey: kind == BookShareKeyUpdateKind.Regenerate ? "new-key" : ""
+                );
+                return Task.FromResult<BookUpdateResult>(new SuccessResult<RecipeBookDao>(updated));
+            });
+
+        CallToolResult result = await CallToolAsync(
+            WriteScopes,
+            toolName,
+            new { bookKey = "key-10", version = "v1" },
+            recipeBooksService: recipeBooksService
+        );
+
+        Assert.NotEqual(true, result.IsError);
+        JsonElement sharing = GetStructured(result).GetProperty("sharing");
+        if (expectedKind == "Regenerate")
+        {
+            Assert.True(sharing.GetProperty("enabled").GetBoolean());
+            Assert.EndsWith(
+                "/books/key-10/invitation/new-key",
+                sharing.GetProperty("shareUrl").GetString()
+            );
+        }
+        else
+        {
+            Assert.False(sharing.GetProperty("enabled").GetBoolean());
+            Assert.False(sharing.TryGetProperty("shareUrl", out _));
+        }
+    }
+
+    [Theory]
+    [InlineData("not_found", McpToolException.NotFoundCode)]
+    [InlineData("forbidden", McpToolException.ForbiddenCode)]
+    [InlineData("validation", McpToolException.ValidationErrorCode)]
+    [InlineData("conflict", McpToolException.VersionConflictCode)]
+    public async Task ShareLinkTool_ServiceFailure_ReturnsMappedError(
+        string failureKind,
+        string expectedCode
+    )
+    {
+        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
+        BookUpdateResult result = failureKind switch
+        {
+            "not_found" => new NotFoundResult(),
+            "forbidden" => new ForbiddenResult(),
+            "validation" => new ValidationFailureResult(
+                new Dictionary<string, string[]> { ["Name"] = ["Book name is invalid."] }
+            ),
+            "conflict" => new ConflictResult("v2"),
+            _ => throw new InvalidOperationException(),
+        };
+        A.CallTo(() =>
+                recipeBooksService.UpdateShareKeyAsync(
+                    A<long>._,
+                    A<long>._,
+                    A<string>._,
+                    A<BookShareKeyUpdateKind>._,
+                    A<CancellationToken>._
+                )
+            )
+            .Returns(Task.FromResult(result));
+
+        CallToolResult toolResult = await CallToolAsync(
+            WriteScopes,
+            BooksTools.ToolNames.RotateBookShareLink,
+            new { bookKey = "key-10", version = "v1" },
+            recipeBooksService: recipeBooksService
+        );
+
+        AssertError(toolResult, expectedCode);
+    }
+
+    private static RecipeBookDao CreateBook(
+        long id = 10,
+        long ownerUserId = 1,
+        string name = "Alice's Book",
+        string shortDescription = "Book description",
+        string concurrencyTag = "v1",
+        bool mayEdit = true,
+        bool mayDelete = true,
+        bool mayShare = true,
+        bool mayManageAccess = true,
+        string shareKey = "",
+        Instant? lastModified = null
+    ) =>
+        new()
+        {
+            Id = id,
+            Name = name,
+            ShortDescription = shortDescription,
+            OwningUserId = ownerUserId,
+            ConcurrencyTag = concurrencyTag,
+            LastModified = lastModified ?? LastModified,
+            Created = Created,
+            MayEditBook = mayEdit,
+            MayDeleteBook = mayDelete,
+            MayShareBook = mayShare,
+            MayManageAccess = mayManageAccess,
+            ShareKey = shareKey,
+        };
+
+    private static IRecipeBooksService CreateGetBookService(RecipeBookDao book)
+    {
+        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
+        A.CallTo(() =>
+                recipeBooksService.GetRecipeBookAsync(A<long>._, A<long>._, A<CancellationToken>._)
+            )
+            .Returns(Task.FromResult<BookGetResult>(new SuccessResult<RecipeBookDao>(book)));
+        return recipeBooksService;
+    }
+
+    private static IRecipeBooksService CreateUpdateBookService(
+        RecipeBookDao current,
+        Func<RecipeBookDao, UpdateRecipeBookArgs, BookUpdateResult>? respond = null
+    )
+    {
+        IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
+        A.CallTo(() =>
+                recipeBooksService.GetRecipeBookAsync(current.Id, A<long>._, A<CancellationToken>._)
+            )
+            .Returns(Task.FromResult<BookGetResult>(new SuccessResult<RecipeBookDao>(current)));
+        A.CallTo(() =>
+                recipeBooksService.UpdateRecipeBookAsync(
+                    A<long>._,
+                    A<long>._,
+                    A<UpdateRecipeBookArgs>._,
+                    A<CancellationToken>._
+                )
+            )
+            .ReturnsLazily(call =>
+            {
+                UpdateRecipeBookArgs updateArgs = call.GetArgument<UpdateRecipeBookArgs>(2)!;
+                BookUpdateResult result = respond is not null
+                    ? respond(current, updateArgs)
+                    : new SuccessResult<RecipeBookDao>(
+                        CreateBook(
+                            id: current.Id,
+                            ownerUserId: current.OwningUserId,
+                            name: updateArgs.Name,
+                            shortDescription: updateArgs.ShortDescription,
+                            concurrencyTag: "v2",
+                            mayEdit: current.MayEditBook,
+                            mayDelete: current.MayDeleteBook,
+                            mayShare: current.MayShareBook,
+                            mayManageAccess: current.MayManageAccess,
+                            shareKey: current.ShareKey,
+                            lastModified: Updated
+                        )
+                    );
+                return Task.FromResult(result);
+            });
+        return recipeBooksService;
+    }
+}

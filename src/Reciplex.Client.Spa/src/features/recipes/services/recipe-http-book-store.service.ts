@@ -63,23 +63,28 @@ interface IRecipeBookJson {
   /**
    * True when the user can delete the recipe book and all of its data.
    */
-  mayDelete?: boolean;
+  mayDelete: boolean;
 
   /**
    * True when the user can edit the recipe book's top level
    * fields and manipulate recipes.
    */
-  mayEdit?: boolean;
+  mayEdit: boolean;
 
   /**
    * True if the user can share this book.
    */
-  mayShare?: boolean;
+  mayShare: boolean;
 
   /**
    * True if this user can manage who has access to the book.
    */
-  mayManageAccess?: boolean;
+  mayManageAccess: boolean;
+
+  /**
+   * True if the user can leave the recipe book.
+   */
+  mayLeave: boolean;
 
   /**
    * The share key used to authenticate access
@@ -681,11 +686,12 @@ export class RecipeHttpBookStore implements IRecipeBookStore {
       name: recipeBook.name,
       shortDescription: recipeBook.shortDescription,
       ownerId: recipeBook.owningUserKey,
-      mayDelete: recipeBook.mayDelete,
-      mayEdit: recipeBook.mayEdit,
+      mayDelete: recipeBook.mayDelete ?? false,
+      mayEdit: recipeBook.mayEdit ?? false,
       versionTag: recipeBook.concurrencyTag,
-      mayShare: recipeBook.mayShare,
-      mayManageAccess: recipeBook.mayManageAccess,
+      mayShare: recipeBook.mayShare ?? false,
+      mayManageAccess: recipeBook.mayManageAccess ?? false,
+      mayLeave: recipeBook.mayLeave ?? false,
       shareKey: recipeBook.shareKey,
     };
 

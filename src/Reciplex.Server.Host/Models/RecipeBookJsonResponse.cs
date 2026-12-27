@@ -26,6 +26,11 @@ public class RecipeBookJsonResponse
     public required bool MayManageAccess { get; init; }
 
     /// <summary>
+    /// If the user can leave the book
+    /// </summary>
+    public required bool MayLeave { get; init; }
+
+    /// <summary>
     /// The key used to create share links for the recipe book
     /// </summary>
     public required string? ShareKey { get; init; }

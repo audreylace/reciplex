@@ -6,7 +6,7 @@ namespace Reciplex.Server.Database.RecipeBooksDomain;
 /// <summary>
 /// Validates <see cref="UpdateRecipeBookArgs"/>
 /// </summary>
-sealed class UpdateRecipeBookArgsValidator : AbstractValidator<UpdateRecipeBookArgs>
+public sealed class UpdateRecipeBookArgsValidator : AbstractValidator<UpdateRecipeBookArgs>
 {
     /// <summary>
     /// Default constructor

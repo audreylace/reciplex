@@ -45,20 +45,24 @@ export interface IRecipeBookModel {
   /**
    * True when the user can delete the recipe book and all of its data.
    */
-  mayDelete?: boolean;
+  mayDelete: boolean;
   /**
    * True when the user can edit the recipe book's top level
    * fields and add recipes.
    */
-  mayEdit?: boolean;
+  mayEdit: boolean;
   /**
    * True if the user can share this book.
    */
-  mayShare?: boolean;
+  mayShare: boolean;
   /**
    * True if this user can manage who has access to the book.
    */
-  mayManageAccess?: boolean;
+  mayManageAccess: boolean;
+  /**
+   * True if the user can leave the recipe book.
+   */
+  mayLeave: boolean;
   /** the key used to authenticate join requests */
   shareKey?: string;
 }

@@ -12,10 +12,14 @@ sealed class SearchIndexAsyncArgsValidator : AbstractValidator<SearchIndexAsyncA
     /// </summary>
     public SearchIndexAsyncArgsValidator()
     {
-        RuleFor(r => r.SearchString).MaximumLength(100).NotNull();
+        RuleFor(r => r.SearchString)
+            .MaximumLength(SearchIndexAsyncArgs.SearchStringMaxLength)
+            .NotNull();
         RuleFor(r => r.MaxBooks).GreaterThan(0);
         RuleFor(r => r.Limit).GreaterThan(0);
-        RuleFor(r => r.Offset).GreaterThanOrEqualTo(0);
+        RuleFor(r => r.Offset)
+            .GreaterThanOrEqualTo(0)
+            .LessThanOrEqualTo(SearchIndexAsyncArgs.MaxOffset);
         RuleFor(r => r.DocumentKinds)
             .Must(list =>
             {

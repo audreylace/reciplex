@@ -21,6 +21,7 @@ export function NameAndShortDescriptionForm({
   onSuccess,
   pending,
   showError,
+  errorMessage,
   onReset,
   submitText,
   values,
@@ -73,7 +74,9 @@ export function NameAndShortDescriptionForm({
           </legend>
           {pending && <LinearProgress aria-label="Creating..." />}
           {showConflict && <ConcurrencyConflictAlert onReset={onReset} />}
-          {showError && <OperationFailedAlert onRetry={onReset} />}
+          {showError && (
+            <OperationFailedAlert onRetry={onReset} message={errorMessage} />
+          )}
           <TextField
             label={nameLabel}
             error={!!errors.name}
@@ -145,6 +148,8 @@ export interface INameAndShortDescriptionFormProps {
   pending?: boolean;
   /** shows the action failed banner */
   showError?: boolean;
+  /** optional custom message for the action failed banner */
+  errorMessage?: string;
   /** text for the button */
   submitText: string;
   /** starting values for the form */
