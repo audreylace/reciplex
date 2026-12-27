@@ -5,6 +5,7 @@ import {
 import {
   isAtomToken,
   isClosingToken,
+  isInvalidCharacterToken,
   isNumberLikeToken,
   isOpeningToken,
   isOutsideLikeToken,
@@ -102,7 +103,13 @@ function extractCommandSegment(
   }
 
   if (!isClosingToken(tokens[endOffset])) {
-    return null;
+    return {
+      type: "command",
+      tokens: tokens.slice(startOffset) as [
+        ReciplexExpressionToken,
+        ...ReciplexExpressionToken[],
+      ],
+    };
   }
 
   endOffset++; // have to increment by 1 to pull in end token
@@ -111,6 +118,14 @@ function extractCommandSegment(
     ReciplexExpressionToken,
     ...ReciplexExpressionToken[],
   ];
+
+  if (expressionTokens.some(isInvalidCharacterToken)) {
+    return {
+      type: "command",
+      tokens: expressionTokens,
+    };
+  }
+
   const tokensOfInterest = expressionTokens.filter(
     (t) => isAtomToken(t) || isNumberLikeToken(t) || isTextLikeToken(t),
   );
@@ -174,11 +189,8 @@ function isArrayExpressionArgs(
  */
 export function parseTextForRecipeExpression(
   freeText: string,
-): ReturnType<typeof extractExpressionFromTokens> | null {
+): ReturnType<typeof extractExpressionFromTokens> {
   const lexerTokens = recipeExpressionLexer.tokenize(freeText);
-  if (lexerTokens.errors.length > 0) {
-    return null;
-  }
   return extractExpressionFromTokens(
     lexerTokens.tokens as ReciplexExpressionToken[],
   );
