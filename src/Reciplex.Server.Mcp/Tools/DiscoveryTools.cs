@@ -106,7 +106,7 @@ public sealed class DiscoveryTools(
             Limit = limit ?? DefaultLimit,
             Offset = offset ?? 0,
         };
-        McpArgumentValidator.ThrowIfInvalid(
+        McpArgumentValidator.ThrowFirstErrorIfInvalid(
             await new SearchLibraryArgsValidator().ValidateAsync(searchArgs, cancellationToken)
         );
 

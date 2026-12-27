@@ -42,7 +42,7 @@ internal static class McpArgumentValidator
     /// Throws a validation tool error for the first FluentValidation failure.
     /// </summary>
     /// <param name="validationResult">the validation result to inspect</param>
-    public static void ThrowIfInvalid(ValidationResult validationResult)
+    public static void ThrowFirstErrorIfInvalid(ValidationResult validationResult)
     {
         if (validationResult.IsValid)
         {

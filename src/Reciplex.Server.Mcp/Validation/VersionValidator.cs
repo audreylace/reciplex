@@ -30,6 +30,6 @@ internal sealed class VersionValidator : AbstractValidator<string>
             throw McpToolException.Validation("Version is required.", "version");
         }
 
-        McpArgumentValidator.ThrowIfInvalid(new VersionValidator().Validate(version));
+        McpArgumentValidator.ThrowFirstErrorIfInvalid(new VersionValidator().Validate(version));
     }
 }

@@ -430,7 +430,7 @@ public sealed class BooksTools(
             ShortDescription = updatedShortDescription,
             ConcurrencyTag = version,
         };
-        McpArgumentValidator.ThrowIfInvalid(
+        McpArgumentValidator.ThrowFirstErrorIfInvalid(
             await new UpdateRecipeBookArgsValidator().ValidateAsync(updateArgs, cancellationToken)
         );
 

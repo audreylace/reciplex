@@ -93,7 +93,7 @@ public sealed class GatewayTools(
             Category = category,
             Limit = limit ?? DefaultSearchLimit,
         };
-        McpArgumentValidator.ThrowIfInvalid(
+        McpArgumentValidator.ThrowFirstErrorIfInvalid(
             await new SearchToolsArgsValidator().ValidateAsync(searchArgs, cancellationToken)
         );
 

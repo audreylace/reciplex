@@ -321,7 +321,7 @@ public sealed class RecipesTools(
             createArgs,
             cancellationToken
         );
-        McpArgumentValidator.ThrowIfInvalid(validationResult);
+        McpArgumentValidator.ThrowFirstErrorIfInvalid(validationResult);
         long bookId = McpArgumentValidator.DecodeRequiredKey(
             stringIdProvider,
             bookKey,
@@ -488,7 +488,7 @@ public sealed class RecipesTools(
             ShortDescription = updatedShortDescription,
             Details = updatedDetails,
         };
-        McpArgumentValidator.ThrowIfInvalid(
+        McpArgumentValidator.ThrowFirstErrorIfInvalid(
             await new UpdateRecipeArgsValidator().ValidateAsync(updateArgs, cancellationToken)
         );
 

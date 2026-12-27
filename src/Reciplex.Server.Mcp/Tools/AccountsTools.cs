@@ -182,7 +182,7 @@ public sealed class AccountsTools(
             args,
             cancellationToken
         );
-        McpArgumentValidator.ThrowIfInvalid(displayNameValidation);
+        McpArgumentValidator.ThrowFirstErrorIfInvalid(displayNameValidation);
         VersionValidator.ValidateOrThrow(version);
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -253,7 +253,7 @@ public sealed class AccountsTools(
         McpArgumentValidator.RejectUnknownArguments(context, "version", "displayName", "account");
         VersionValidator.ValidateOrThrow(version);
         UpdateUserArgs displayNameArgs = new() { DisplayName = displayName };
-        McpArgumentValidator.ThrowIfInvalid(
+        McpArgumentValidator.ThrowFirstErrorIfInvalid(
             await new UpdateUserArgsValidator().ValidateAsync(displayNameArgs, cancellationToken)
         );
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
@@ -267,7 +267,7 @@ public sealed class AccountsTools(
             .Equal(resolvedAccount.DisplayName)
             .WithMessage("Account display name does not match the resolved account.")
             .OverridePropertyName("displayName");
-        McpArgumentValidator.ThrowIfInvalid(
+        McpArgumentValidator.ThrowFirstErrorIfInvalid(
             await displayNameMatchValidator.ValidateAsync(displayName, cancellationToken)
         );
 
