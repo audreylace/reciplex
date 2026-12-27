@@ -25,13 +25,11 @@ namespace Reciplex.Server.Mcp.Tools;
 /// <param name="recipesService">the recipes domain service</param>
 /// <param name="stringIdProvider">maps ids to opaque keys</param>
 /// <param name="accountResolver">resolves the target account</param>
-/// <param name="conflictMapper">maps stale mutations to version-conflict tool errors</param>
 [McpServerToolType]
 public sealed class RecipesTools(
     IRecipesService recipesService,
     IStringIdProvider stringIdProvider,
-    McpAccountResolver accountResolver,
-    RecipeConflictMapper conflictMapper
+    McpAccountResolver accountResolver
 )
 {
     /// <summary>
@@ -516,7 +514,7 @@ public sealed class RecipesTools(
             ValidationFailureResult failure => throw McpArgumentValidator.ToValidationException(
                 failure
             ),
-            ConflictResult conflict => throw await conflictMapper.MapAsync(
+            ConflictResult conflict => throw await MapConflictAsync(
                 recipeKey,
                 recipeId,
                 resolvedAccount.UserId,
@@ -596,7 +594,7 @@ public sealed class RecipesTools(
                     "You do not have permission to delete this recipe."
                 );
             case ConflictResult conflict:
-                throw await conflictMapper.MapAsync(
+                throw await MapConflictAsync(
                     recipeKey,
                     recipeId,
                     resolvedAccount.UserId,
@@ -607,6 +605,41 @@ public sealed class RecipesTools(
                 throw new InvalidOperationException("Unexpected delete recipe result.");
         }
     }
+
+    /// <summary>
+    /// Maps a stale recipe mutation using the conflict's tag or a fallback read.
+    /// </summary>
+    /// <param name="recipeKey">the opaque recipe key</param>
+    /// <param name="recipeId">the recipe id</param>
+    /// <param name="accountUserId">the resolved account's user id</param>
+    /// <param name="conflict">the domain conflict result</param>
+    /// <param name="cancellationToken">the cancellation token</param>
+    /// <returns>the version-conflict exception, or not-found when unreadable</returns>
+    private Task<McpToolException> MapConflictAsync(
+        string recipeKey,
+        long recipeId,
+        long accountUserId,
+        ConflictResult conflict,
+        CancellationToken cancellationToken
+    ) =>
+        McpConflictMapper.MapAsync(
+            "recipe",
+            recipeKey,
+            "Recipe was not found.",
+            conflict,
+            async ct =>
+            {
+                DatabaseResultVariant<SuccessResult<RecipeDao>, NotFoundResult> current =
+                    await recipesService.GetRecipeAsync(recipeId, accountUserId, ct);
+                return current.Result switch
+                {
+                    SuccessResult<RecipeDao> success => success.Value.ConcurrencyTag,
+                    NotFoundResult => null,
+                    _ => throw new InvalidOperationException("Unexpected get recipe result."),
+                };
+            },
+            cancellationToken
+        );
 
     /// <summary>
     /// Maps a recipe for the resolved account.

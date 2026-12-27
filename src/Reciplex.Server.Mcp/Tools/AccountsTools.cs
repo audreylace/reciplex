@@ -22,13 +22,11 @@ namespace Reciplex.Server.Mcp.Tools;
 /// </summary>
 /// <param name="usersService">the user domain service</param>
 /// <param name="accountResolver">resolves the target account</param>
-/// <param name="accountConflictMapper">maps stale account mutations to version conflicts</param>
 /// <param name="stringIdProvider">maps user ids to opaque account keys</param>
 [McpServerToolType]
 public sealed class AccountsTools(
     IUsersService usersService,
     McpAccountResolver accountResolver,
-    AccountConflictMapper accountConflictMapper,
     IStringIdProvider stringIdProvider
 )
 {
@@ -209,7 +207,7 @@ public sealed class AccountsTools(
                 failure
             ),
             UserNotFoundResult => throw McpToolException.NotFound("Account was not found."),
-            ConflictResult conflict => throw await accountConflictMapper.MapAsync(
+            ConflictResult conflict => throw await MapConflictAsync(
                 resolvedAccount,
                 conflict,
                 cancellationToken
@@ -285,15 +283,42 @@ public sealed class AccountsTools(
             case UserNotFoundResult:
                 throw McpToolException.NotFound("Account was not found.");
             case ConflictResult conflict:
-                throw await accountConflictMapper.MapAsync(
-                    resolvedAccount,
-                    conflict,
-                    cancellationToken
-                );
+                throw await MapConflictAsync(resolvedAccount, conflict, cancellationToken);
             default:
                 throw new InvalidOperationException("Unexpected delete account result.");
         }
     }
+
+    /// <summary>
+    /// Maps a stale account mutation using the conflict's tag or a fallback read.
+    /// </summary>
+    /// <param name="resolvedAccount">the resolved account</param>
+    /// <param name="conflict">the domain conflict result</param>
+    /// <param name="cancellationToken">the cancellation token</param>
+    /// <returns>the version-conflict exception, or not-found when unreadable</returns>
+    private Task<McpToolException> MapConflictAsync(
+        McpAccountResolver.ResolvedAccount resolvedAccount,
+        ConflictResult conflict,
+        CancellationToken cancellationToken
+    ) =>
+        McpConflictMapper.MapAsync(
+            "account",
+            resolvedAccount.AccountKey,
+            "Account was not found.",
+            conflict,
+            async ct =>
+            {
+                DatabaseResultVariant<SuccessResult<UserDao>, UserNotFoundResult> current =
+                    await usersService.GetUserAsync(resolvedAccount.UserId, ct);
+                return current.Result switch
+                {
+                    SuccessResult<UserDao> success => success.Value.ConcurrencyTag,
+                    UserNotFoundResult => null,
+                    _ => throw new InvalidOperationException("Unexpected get account result."),
+                };
+            },
+            cancellationToken
+        );
 
     /// <summary>
     /// Maps a user to its MCP account summary.

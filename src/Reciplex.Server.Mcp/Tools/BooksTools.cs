@@ -26,14 +26,12 @@ namespace Reciplex.Server.Mcp.Tools;
 /// <param name="stringIdProvider">maps ids to opaque keys</param>
 /// <param name="publicUrlBuilder">builds public share URLs</param>
 /// <param name="accountResolver">resolves the target account</param>
-/// <param name="conflictMapper">maps stale mutations to version-conflict tool errors</param>
 [McpServerToolType]
 public sealed class BooksTools(
     IRecipeBooksService recipeBooksService,
     IStringIdProvider stringIdProvider,
     McpPublicUrlBuilder publicUrlBuilder,
-    McpAccountResolver accountResolver,
-    BookConflictMapper conflictMapper
+    McpAccountResolver accountResolver
 )
 {
     /// <summary>
@@ -453,7 +451,7 @@ public sealed class BooksTools(
             ValidationFailureResult failure => throw McpArgumentValidator.ToValidationException(
                 failure
             ),
-            ConflictResult conflict => throw await conflictMapper.MapAsync(
+            ConflictResult conflict => throw await MapConflictAsync(
                 bookKey,
                 bookId,
                 resolvedAccount.UserId,
@@ -531,7 +529,7 @@ public sealed class BooksTools(
             case ForbiddenResult:
                 throw McpToolException.Forbidden("You do not have permission to delete this book.");
             case ConflictResult conflict:
-                throw await conflictMapper.MapAsync(
+                throw await MapConflictAsync(
                     bookKey,
                     bookId,
                     resolvedAccount.UserId,
@@ -617,7 +615,7 @@ public sealed class BooksTools(
             ValidationFailureResult failure => throw McpArgumentValidator.ToValidationException(
                 failure
             ),
-            ConflictResult conflict => throw await conflictMapper.MapAsync(
+            ConflictResult conflict => throw await MapConflictAsync(
                 bookKey,
                 bookId,
                 resolvedAccount.UserId,
@@ -702,7 +700,7 @@ public sealed class BooksTools(
             ValidationFailureResult failure => throw McpArgumentValidator.ToValidationException(
                 failure
             ),
-            ConflictResult conflict => throw await conflictMapper.MapAsync(
+            ConflictResult conflict => throw await MapConflictAsync(
                 bookKey,
                 bookId,
                 resolvedAccount.UserId,
@@ -712,6 +710,41 @@ public sealed class BooksTools(
             _ => throw new InvalidOperationException("Unexpected disable book share link result."),
         };
     }
+
+    /// <summary>
+    /// Maps a stale book mutation using the conflict's tag or a fallback read.
+    /// </summary>
+    /// <param name="bookKey">the opaque book key</param>
+    /// <param name="bookId">the book id</param>
+    /// <param name="accountUserId">the resolved account's user id</param>
+    /// <param name="conflict">the domain conflict result</param>
+    /// <param name="cancellationToken">the cancellation token</param>
+    /// <returns>the version-conflict exception, or not-found when unreadable</returns>
+    private Task<McpToolException> MapConflictAsync(
+        string bookKey,
+        long bookId,
+        long accountUserId,
+        ConflictResult conflict,
+        CancellationToken cancellationToken
+    ) =>
+        McpConflictMapper.MapAsync(
+            "book",
+            bookKey,
+            "Book was not found.",
+            conflict,
+            async ct =>
+            {
+                DatabaseResultVariant<SuccessResult<RecipeBookDao>, NotFoundResult> current =
+                    await recipeBooksService.GetRecipeBookAsync(bookId, accountUserId, ct);
+                return current.Result switch
+                {
+                    SuccessResult<RecipeBookDao> success => success.Value.ConcurrencyTag,
+                    NotFoundResult => null,
+                    _ => throw new InvalidOperationException("Unexpected get book result."),
+                };
+            },
+            cancellationToken
+        );
 
     /// <summary>
     /// Maps a recipe book for the resolved account.

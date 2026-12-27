@@ -40,10 +40,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<McpToolSearchIndex>();
         services.AddHostedService<McpToolSearchIndexInitializer>();
         services.AddSingleton<McpAccountResolver>();
-        services.AddSingleton<AccountConflictMapper>();
         services.AddSingleton<McpPublicUrlBuilder>();
-        services.AddSingleton<BookConflictMapper>();
-        services.AddSingleton<RecipeConflictMapper>();
         services.AddScoped<McpToolResultMapper>();
 
         JsonSerializerOptions mcpToolSerializerOptions = new(McpJsonUtilities.DefaultOptions)
