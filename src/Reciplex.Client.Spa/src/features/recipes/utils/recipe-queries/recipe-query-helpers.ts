@@ -1,6 +1,7 @@
 import { type QueryClient } from "@tanstack/react-query";
 import type {
   IRecipeBookModel,
+  IRecipeListEntryJsonResponse,
   IRecipeModel,
 } from "../../services/recipe-types";
 import {
@@ -175,18 +176,22 @@ function updateRecipeCacheData(
   // entries are found.
   client.setQueriesData(
     { queryKey: [recipeQueryKeyRoot(userKey), recipeListCacheKeyBranch] },
-    (old: IRecipeModel[] | null | undefined) => {
+    (old: IRecipeListEntryJsonResponse[] | null | undefined) => {
       if (!old) {
         return old;
       }
-      const index = old.findIndex((r) => r.id === id);
+      const index = old.findIndex((r) => r.recipeKey === id);
       if (index === -1) {
         return old;
       }
 
       const newList = old.slice(0);
       if (data) {
-        newList.splice(index, 1, data);
+        newList.splice(index, 1, {
+          ...newList[index],
+          name: data.name,
+          shortDescription: data.shortDescription,
+        });
       } else {
         newList.splice(index, 1);
       }
