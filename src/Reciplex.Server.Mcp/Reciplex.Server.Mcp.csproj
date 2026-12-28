@@ -25,5 +25,9 @@
       Include="Content/RecipeAuthoringGuide.md"
       LogicalName="Reciplex.Server.Mcp.Content.RecipeAuthoringGuide.md"
     />
+    <EmbeddedResource
+      Include="Content/ServerInstructions.md"
+      LogicalName="Reciplex.Server.Mcp.Content.ServerInstructions.md"
+    />
   </ItemGroup>
 </Project>
