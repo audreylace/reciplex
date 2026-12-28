@@ -196,7 +196,21 @@ To get `ClientId` and `ClientSecret` likely involves setting up Caddy and Pocket
 # 1. PocketID Master Key
 openssl rand -base64 32 >> ~/.secret-staging/pocketid.key
 
-# 2. OpenID Connect Secrets Configurations
+# 2. Meilisearch Master Key and Reciplex Search Settings
+MEILI_MASTER_KEY=$(openssl rand -base64 32)
+printf '%s' "$MEILI_MASTER_KEY" > ~/.secret-staging/meilisearch_master_key
+cat << EOF > ~/.secret-staging/search-secrets.settings.json
+{
+  "Reciplex": {
+    "SearchExporter": {
+      "AuthenticationToken": "$MEILI_MASTER_KEY"
+    }
+  }
+}
+EOF
+unset MEILI_MASTER_KEY
+
+# 3. OpenID Connect Secrets Configurations
 cat << 'EOF' > ~/.secret-staging/oidc-secrets.settings.json
 {
   "Reciplex": {
@@ -208,17 +222,19 @@ cat << 'EOF' > ~/.secret-staging/oidc-secrets.settings.json
 }
 EOF
 
-# 3. Data Protection Keypairs
+# 4. Data Protection Keypairs
 openssl genrsa -out ~/.secret-staging/dp_key.pem 4096
 openssl req -new -x509 -key ~/.secret-staging/dp_key.pem -out ~/.secret-staging/dp_cert.pem -days 365 -subj "/CN=ReciplexDataProtectionCert"
 
-# 4. Import files directly into Podman Secret Store
+# 5. Import files directly into Podman Secret Store
 podman secret create pocketidKey ~/.secret-staging/pocketid.key
+podman secret create meilisearchMasterKey ~/.secret-staging/meilisearch_master_key
+podman secret create reciplexSearchSecretsSettingsJson ~/.secret-staging/search-secrets.settings.json
 podman secret create reciplexOidcSecretsSettingsJson ~/.secret-staging/oidc-secrets.settings.json
 podman secret create reciplexDpKey ~/.secret-staging/dp_key.pem
 podman secret create reciplexDpCert ~/.secret-staging/dp_cert.pem
 
-# 5. Securely purge staging workspace
+# 6. Securely purge staging workspace
 rm -rf ~/.secret-staging
 ```
 
@@ -263,6 +279,13 @@ rm -rf ~/.secret-staging
       "Enable": true,
       "DatabaseConnection": "Data Source=/var/opt/reciplex/recipe-book.db;Mode=ReadWriteCreate;Cache=Private;",
       "EnableMigrations": true
+    },
+    "SearchExporter": {
+      "Enable": true,
+      "Host": "http://meilisearch:7700",
+      "IndexPrefix": "",
+      "SearchExportBatchSize": 20,
+      "SearchDeleteBatchSize": 20
     }
   }
 }
@@ -279,6 +302,21 @@ with a 30 second clock skew.
 `BackChannelHostOverride` is an origin only (`http://pocketid:1411`); the request path is preserved, so userinfo, query, fragment, and paths in the override are rejected at startup. Rewrites apply only to requests whose scheme, host, and port match `Authority`, and the original authority is preserved in the `Host` header.
 
 An HTTPS `Authority` with an HTTP `BackChannelHostOverride` requires `InsecureDisableHttps: true`, as in the example. That flag and `InsecureAcceptAnyServerCertificate` are only for a trusted local/container network, not public providers. Discovery, token, userinfo, and JWKS endpoints must be on the `Authority` origin and must not redirect: automatic redirects are disabled, and cross-origin requests through the override client are rejected.
+
+**Search Index Configuration (`Reciplex:SearchExporter`)**
+
+Reciplex uses Meilisearch for recipe and recipe-book search. SQLite remains the source of truth, and background services keep the search index in sync. The `SearchExporter` section in `appsettings.json` accepts these options:
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `Enable` | `false` | Enables search export and lookup. If `false`, no Meilisearch container or token is needed, and pending search-deletion tracker rows are purged instead of synced. |
+| `Host` | empty | Base URL of the Meilisearch service as reachable from the Reciplex container. On the shared `reciplex.network`, use `http://meilisearch:7700`. |
+| `AuthenticationToken` | empty | Bearer token for Meilisearch. This is stored in `search-secrets.settings.json` rather than `appsettings.json`. Use the Meilisearch master key, or a scoped API key with permission to read/write/delete indexes, documents, and index settings. |
+| `IndexPrefix` | empty | Optional prefix prepended verbatim to every index UID (`recipeBooks` by default). Include your own separator, for example `prod-`, when multiple Reciplex instances share one Meilisearch server. |
+| `SearchExportBatchSize` | `20` | Maximum number of records exported per batch. Larger batches sync faster but use more RAM on both Reciplex and Meilisearch. |
+| `SearchDeleteBatchSize` | `20` | Maximum number of records deleted per batch. Larger batches purge deleted records faster at the cost of more CPU and RAM. |
+
+When enabled, Reciplex creates the `recipeBooks` index (or `<IndexPrefix>recipeBooks`) with primary key `id`, configures the required filterable attributes, and begins exporting recipes and books. If Meilisearch is unreachable, the background services keep retrying, but search requests fail until it recovers. To force a full rebuild after changing the index configuration or recovering stale documents, stop the Reciplex container and run it once with the same configuration arguments plus `--reset-search-export` (rebuilds from SQLite using the existing index) or `--reset-search-index` (drops the remote index first, then rebuilds).
 
 **Caddy Application Settings (`~/.config/caddy/Caddyfile`)**
 
@@ -419,6 +457,48 @@ VolumeName=pocketid-volume
 Label=Stores Pocketid data
 ```
 
+**Meilisearch Container (`meilisearch.container`)**
+
+Meilisearch is only reachable on the internal `reciplex` network; no host port is published. The master key is injected as `MEILI_MASTER_KEY` from the Podman secret, and `MEILI_ENV=production` requires the master key to be set.
+
+```Ini, TOML
+[Container]
+ContainerName=meilisearch
+Image=docker.io/getmeili/meilisearch:latest
+Network=reciplex.network
+Volume=meilisearch-volume:/meili_data:U
+UserNS=auto:size=2000
+Secret=meilisearchMasterKey,type=env,target=MEILI_MASTER_KEY
+AutoUpdate=registry
+
+Environment=MEILI_ENV=production
+Environment=MEILI_NO_ANALYTICS=true
+
+HealthCmd=curl -fsS http://127.0.0.1:7700/health
+HealthInterval=1m30s
+HealthTimeout=5s
+HealthRetries=2
+HealthStartPeriod=10s
+
+[Service]
+Restart=always
+CPUQuota=200%
+MemoryHigh=512M
+MemoryMax=768M
+MemorySwapMax=768M
+
+[Install]
+WantedBy=default.target
+```
+
+**Meilisearch Volume (`meilisearch.volume`)**
+
+```Ini, TOML
+[Volume]
+VolumeName=meilisearch-volume
+Label=Stores Meilisearch data
+```
+
 **Reciplex Container (`reciplex.container`)**
 
 ```Ini, TOML
@@ -433,10 +513,11 @@ AutoUpdate=local
 
 Volume=%h/.config/reciplex/appsettings.json:/etc/opt/reciplex/appsettings.json:ro
 Secret=reciplexOidcSecretsSettingsJson,target=/etc/opt/reciplex/oidc-secrets.settings.json,mode=0440,uid=0,gid=1654
+Secret=reciplexSearchSecretsSettingsJson,target=/etc/opt/reciplex/search-secrets.settings.json,mode=0440,uid=0,gid=1654
 Secret=reciplexDpKey,target=/etc/opt/reciplex/data-protection/key.pem,mode=0440,uid=0,gid=1654
 Secret=reciplexDpCert,target=/etc/opt/reciplex/data-protection/cert.pem,mode=0440,uid=0,gid=1654
 
-Exec=-R -C /etc/opt/reciplex/appsettings.json -C /etc/opt/reciplex/oidc-secrets.settings.json
+Exec=-R -C /etc/opt/reciplex/appsettings.json -C /etc/opt/reciplex/oidc-secrets.settings.json -C /etc/opt/reciplex/search-secrets.settings.json
 
 PublishPort=127.0.0.1:5000:5000
 
@@ -469,7 +550,7 @@ export XDG_RUNTIME_DIR=/run/user/$(id -u)
 systemctl --user daemon-reload
 
 # Start the cluster units
-systemctl --user start caddy pocketid reciplex
+systemctl --user start caddy pocketid meilisearch reciplex
 ```
 
 ### 5. Configure nftables

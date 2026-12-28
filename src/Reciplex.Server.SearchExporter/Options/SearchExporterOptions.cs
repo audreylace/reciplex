@@ -30,7 +30,7 @@ public class SearchExporterOptions
     /// <summary>
     /// The max number of records to export to the search index in one batch.
     /// Larger sizes result in more RAM usage on both the service side and
-    /// search database but ensure records are synced fasted.
+    /// search database but ensure records are synced faster.
     /// </summary>
     public int SearchExportBatchSize { get; set; } = 20;
 
