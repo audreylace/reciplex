@@ -62,21 +62,6 @@ public sealed class RecipesTools(
     }
 
     /// <summary>
-    /// The default page size when the caller omits the limit.
-    /// </summary>
-    private const int DefaultLimit = 25;
-
-    /// <summary>
-    /// The minimum allowed page size.
-    /// </summary>
-    private const int MinLimit = 1;
-
-    /// <summary>
-    /// The maximum allowed page size.
-    /// </summary>
-    private const int MaxLimit = 100;
-
-    /// <summary>
     /// Lists recipes from viewable books, oldest first.
     /// </summary>
     /// <param name="context">the current request context</param>
@@ -106,7 +91,8 @@ public sealed class RecipesTools(
         ClaimsPrincipal user,
         [Description("Optional opaque book key to restrict recipes to one book.")]
             string? bookKey = null,
-        [Description("Page size from 1 to 100; defaults to 25.")] int? limit = DefaultLimit,
+        [Description("Page size from 1 to 100; defaults to 25.")]
+            int? limit = McpArgumentValidator.DefaultLimit,
         [Description("Continuation token returned by a previous page.")] string? cursor = null,
         [Description("Optional account key; inferred when the caller has one account.")]
             string? account = null,
@@ -120,42 +106,12 @@ public sealed class RecipesTools(
             "cursor",
             "account"
         );
-
-        int effectiveLimit = limit ?? DefaultLimit;
-        if (effectiveLimit is < MinLimit or > MaxLimit)
-        {
-            throw McpToolException.Validation(
-                $"Limit must be between {MinLimit} and {MaxLimit}.",
-                "limit"
-            );
-        }
-
-        long? afterRecipeId = null;
-        if (cursor is not null)
-        {
-            if (string.IsNullOrWhiteSpace(cursor))
-            {
-                throw McpToolException.Validation("Cursor must not be empty.", "cursor");
-            }
-
-            if (stringIdProvider.AsNonNegativeLong(cursor) is not long decodedRecipeId)
-            {
-                throw McpToolException.Validation("Cursor is invalid.", "cursor");
-            }
-
-            afterRecipeId = decodedRecipeId;
-        }
-
-        long? bookId = null;
-        if (bookKey is not null)
-        {
-            if (stringIdProvider.AsNonNegativeLong(bookKey) is not long decodedBookId)
-            {
-                throw McpToolException.NotFound("Book was not found.");
-            }
-
-            bookId = decodedBookId;
-        }
+        (int effectiveLimit, long? afterRecipeId) = McpArgumentValidator.ParsePage(
+            stringIdProvider,
+            limit,
+            cursor
+        );
+        long? bookId = McpArgumentValidator.DecodeOptionalBookId(stringIdProvider, bookKey);
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -229,13 +185,7 @@ public sealed class RecipesTools(
     )
     {
         McpArgumentValidator.RejectUnknownArguments(context, "recipeKey", "account");
-        long recipeId = McpArgumentValidator.DecodeRequiredKey(
-            stringIdProvider,
-            recipeKey,
-            "recipeKey",
-            "Recipe key",
-            "Recipe was not found."
-        );
+        long recipeId = McpArgumentValidator.DecodeRequiredRecipeId(stringIdProvider, recipeKey);
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -321,13 +271,7 @@ public sealed class RecipesTools(
             cancellationToken
         );
         McpArgumentValidator.ThrowFirstErrorIfInvalid(validationResult);
-        long bookId = McpArgumentValidator.DecodeRequiredKey(
-            stringIdProvider,
-            bookKey,
-            "bookKey",
-            "Book key",
-            "Book was not found."
-        );
+        long bookId = McpArgumentValidator.DecodeRequiredBookId(stringIdProvider, bookKey);
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -419,10 +363,19 @@ public sealed class RecipesTools(
         );
         // Optional strings bind to null both when omitted and when supplied as null;
         // inspect raw arguments to treat omission as "preserve" and explicit null as invalid.
-        bool hasName = context.Params?.Arguments?.ContainsKey("name") == true;
-        bool hasShortDescription =
-            context.Params?.Arguments?.ContainsKey("shortDescription") == true;
-        bool hasDetails = context.Params?.Arguments?.ContainsKey("details") == true;
+        bool hasName = McpArgumentValidator.HasProvidedArgument(context, "name", name, "Name");
+        bool hasShortDescription = McpArgumentValidator.HasProvidedArgument(
+            context,
+            "shortDescription",
+            shortDescription,
+            "Short description"
+        );
+        bool hasDetails = McpArgumentValidator.HasProvidedArgument(
+            context,
+            "details",
+            details,
+            "Details"
+        );
         if (!hasName && !hasShortDescription && !hasDetails)
         {
             throw McpToolException.Validation(
@@ -430,32 +383,8 @@ public sealed class RecipesTools(
             );
         }
 
-        if (hasName && name is null)
-        {
-            throw McpToolException.Validation("Name must not be null.", "name");
-        }
-
-        if (hasShortDescription && shortDescription is null)
-        {
-            throw McpToolException.Validation(
-                "Short description must not be null.",
-                "shortDescription"
-            );
-        }
-
-        if (hasDetails && details is null)
-        {
-            throw McpToolException.Validation("Details must not be null.", "details");
-        }
-
         VersionValidator.ValidateOrThrow(version);
-        long recipeId = McpArgumentValidator.DecodeRequiredKey(
-            stringIdProvider,
-            recipeKey,
-            "recipeKey",
-            "Recipe key",
-            "Recipe was not found."
-        );
+        long recipeId = McpArgumentValidator.DecodeRequiredRecipeId(stringIdProvider, recipeKey);
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -577,13 +506,7 @@ public sealed class RecipesTools(
     {
         McpArgumentValidator.RejectUnknownArguments(context, "recipeKey", "version", "account");
         VersionValidator.ValidateOrThrow(version);
-        long recipeId = McpArgumentValidator.DecodeRequiredKey(
-            stringIdProvider,
-            recipeKey,
-            "recipeKey",
-            "Recipe key",
-            "Recipe was not found."
-        );
+        long recipeId = McpArgumentValidator.DecodeRequiredRecipeId(stringIdProvider, recipeKey);
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,

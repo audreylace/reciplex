@@ -109,13 +109,7 @@ public sealed class SharingTools(
             throw McpToolException.Validation("Share key must not be empty.", "shareKey");
         }
 
-        long bookId = McpArgumentValidator.DecodeRequiredKey(
-            stringIdProvider,
-            bookKey,
-            "bookKey",
-            "Book key",
-            "Book was not found."
-        );
+        long bookId = McpArgumentValidator.DecodeRequiredBookId(stringIdProvider, bookKey);
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -188,13 +182,7 @@ public sealed class SharingTools(
             throw McpToolException.Validation("Share key must not be empty.", "shareKey");
         }
 
-        long bookId = McpArgumentValidator.DecodeRequiredKey(
-            stringIdProvider,
-            bookKey,
-            "bookKey",
-            "Book key",
-            "Book was not found."
-        );
+        long bookId = McpArgumentValidator.DecodeRequiredBookId(stringIdProvider, bookKey);
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -262,13 +250,7 @@ public sealed class SharingTools(
     )
     {
         McpArgumentValidator.RejectUnknownArguments(context, "bookKey", "account");
-        long bookId = McpArgumentValidator.DecodeRequiredKey(
-            stringIdProvider,
-            bookKey,
-            "bookKey",
-            "Book key",
-            "Book was not found."
-        );
+        long bookId = McpArgumentValidator.DecodeRequiredBookId(stringIdProvider, bookKey);
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -348,13 +330,7 @@ public sealed class SharingTools(
             );
         }
 
-        long bookId = McpArgumentValidator.DecodeRequiredKey(
-            stringIdProvider,
-            bookKey,
-            "bookKey",
-            "Book key",
-            "Book was not found."
-        );
+        long bookId = McpArgumentValidator.DecodeRequiredBookId(stringIdProvider, bookKey);
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -446,20 +422,11 @@ public sealed class SharingTools(
             throw McpToolException.Validation("Permission must be view or edit.", "permission");
         }
 
-        long bookId = McpArgumentValidator.DecodeRequiredKey(
-            stringIdProvider,
-            bookKey,
-            "bookKey",
-            "Book key",
-            "Book was not found."
-        );
+        long bookId = McpArgumentValidator.DecodeRequiredBookId(stringIdProvider, bookKey);
 
-        long collaboratorId = McpArgumentValidator.DecodeRequiredKey(
+        long collaboratorId = McpArgumentValidator.DecodeRequiredCollaboratorId(
             stringIdProvider,
-            collaboratorKey,
-            "collaboratorKey",
-            "Collaborator key",
-            "Access entry was not found."
+            collaboratorKey
         );
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
@@ -540,20 +507,11 @@ public sealed class SharingTools(
             "collaboratorKey",
             "account"
         );
-        long bookId = McpArgumentValidator.DecodeRequiredKey(
-            stringIdProvider,
-            bookKey,
-            "bookKey",
-            "Book key",
-            "Book was not found."
-        );
+        long bookId = McpArgumentValidator.DecodeRequiredBookId(stringIdProvider, bookKey);
 
-        long collaboratorId = McpArgumentValidator.DecodeRequiredKey(
+        long collaboratorId = McpArgumentValidator.DecodeRequiredCollaboratorId(
             stringIdProvider,
-            collaboratorKey,
-            "collaboratorKey",
-            "Collaborator key",
-            "Access entry was not found."
+            collaboratorKey
         );
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
@@ -629,20 +587,11 @@ public sealed class SharingTools(
             "collaboratorKey",
             "account"
         );
-        long bookId = McpArgumentValidator.DecodeRequiredKey(
-            stringIdProvider,
-            bookKey,
-            "bookKey",
-            "Book key",
-            "Book was not found."
-        );
+        long bookId = McpArgumentValidator.DecodeRequiredBookId(stringIdProvider, bookKey);
 
-        long collaboratorId = McpArgumentValidator.DecodeRequiredKey(
+        long collaboratorId = McpArgumentValidator.DecodeRequiredCollaboratorId(
             stringIdProvider,
-            collaboratorKey,
-            "collaboratorKey",
-            "Collaborator key",
-            "Access entry was not found."
+            collaboratorKey
         );
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
