@@ -474,6 +474,7 @@ public class Program
                     .AddHttpClientInstrumentation()
                     .AddMeter("Reciplex.*")
                     .AddMeter("Microsoft.EntityFrameworkCore")
+                    .AddMeter("Experimental.ModelContextProtocol")
                     .AddOtlpExporter(options =>
                     {
                         // Pointing to VictoriaMetrics OTLP ingest endpoint
