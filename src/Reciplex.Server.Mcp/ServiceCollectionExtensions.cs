@@ -21,6 +21,16 @@ namespace Reciplex.Server.Mcp;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
+    /// Instructions describing recipe authoring and MCP tool usage.
+    /// </summary>
+    private const string ServerInstructions =
+        "Recipe details use Markdown with inline (( i ... )) ingredient and (( t ... )) or (( tQ ... )) tool syntax; "
+        + "never put expressions in code spans or fenced code blocks. "
+        + "Call get_recipe_authoring_guide before creating or updating recipes. "
+        + "Use canonical names without inline-text overrides in Ingredients and Tools lists, "
+        + "and put custom inline text only on prose references in Instructions.";
+
+    /// <summary>
     /// Registers the stateless Reciplex MCP server and its tool authorization support.
     /// </summary>
     /// <param name="services">the service collection to add the MCP server to</param>
@@ -62,8 +72,7 @@ public static class ServiceCollectionExtensions
                 {
                     Tools = new ToolsCapability { ListChanged = false },
                 };
-                options.ServerInstructions =
-                    "Recipe details use Markdown with inline (( i ... )) ingredient and (( t ... )) or (( tQ ... )) tool syntax; never put expressions in code spans or fenced code blocks. Call get_recipe_authoring_guide before creating or updating recipes. Use canonical names without inline-text overrides in Ingredients and Tools lists, and put custom inline text only on prose references in Instructions.";
+                options.ServerInstructions = ServerInstructions;
             })
             .WithHttpTransport(options =>
             {
