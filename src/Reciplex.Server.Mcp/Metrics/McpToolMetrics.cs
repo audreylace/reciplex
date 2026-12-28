@@ -28,14 +28,9 @@ public sealed class McpToolMetrics
     public const string ToolNameTag = "gen_ai.tool.name";
 
     /// <summary>
-    /// The tag name for the error type when an invocation fails.
+    /// The tag name for whether the invocation failed.
     /// </summary>
-    public const string ErrorTypeTag = "error.type";
-
-    /// <summary>
-    /// The error type recorded when a workflow tool returns an error result.
-    /// </summary>
-    public const string ToolErrorType = "tool_error";
+    public const string IsErrorTag = "is_error";
 
     /// <summary>
     /// Counter of workflow tool invocations routed through the gateway.
@@ -78,9 +73,11 @@ public sealed class McpToolMetrics
     /// <param name="isError">whether the invocation failed</param>
     public void RecordToolInvocation(string toolName, TimeSpan duration, bool isError)
     {
-        KeyValuePair<string, object?>[] tags = isError
-            ? [new(ToolNameTag, toolName), new(ErrorTypeTag, ToolErrorType)]
-            : [new(ToolNameTag, toolName)];
+        KeyValuePair<string, object?>[] tags =
+        [
+            new(ToolNameTag, toolName),
+            new(IsErrorTag, isError),
+        ];
         _invocations.Add(1, tags);
         _duration.Record(duration.TotalSeconds, tags);
     }

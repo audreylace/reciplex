@@ -36,6 +36,7 @@ public sealed class McpToolMetricsTests
                 && MeasurementSucceededFor(measurement, SuccessToolName)
         );
         Assert.Equal(1, invocation.Value);
+        Assert.Equal(false, invocation.Tags[McpToolMetrics.IsErrorTag]);
         MetricMeasurement duration = Assert.Single(
             recorded,
             measurement =>
@@ -67,14 +68,14 @@ public sealed class McpToolMetricsTests
                 measurement.InstrumentName == McpToolMetrics.InvocationsInstrumentName
                 && MeasurementSucceededFor(measurement, ErrorToolName)
         );
-        Assert.Equal(McpToolMetrics.ToolErrorType, invocation.Tags[McpToolMetrics.ErrorTypeTag]);
+        Assert.Equal(true, invocation.Tags[McpToolMetrics.IsErrorTag]);
         MetricMeasurement duration = Assert.Single(
             recorded,
             measurement =>
                 measurement.InstrumentName == McpToolMetrics.DurationInstrumentName
                 && MeasurementSucceededFor(measurement, ErrorToolName)
         );
-        Assert.Equal(McpToolMetrics.ToolErrorType, duration.Tags[McpToolMetrics.ErrorTypeTag]);
+        Assert.Equal(true, duration.Tags[McpToolMetrics.IsErrorTag]);
     }
 
     private static Task<McpTestHost> StartMetricsHostAsync() =>
