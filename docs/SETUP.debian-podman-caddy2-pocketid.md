@@ -286,6 +286,14 @@ rm -rf ~/.secret-staging
       "IndexPrefix": "",
       "SearchExportBatchSize": 20,
       "SearchDeleteBatchSize": 20
+    },
+    "RateLimiting": {
+      "Enable": true
+    },
+    "Metrics": {
+      "Enable": false,
+      "ExportUri": "http://victoriametrics:8428/opentelemetry/v1/metrics",
+      "ServiceName": "Reciplex"
     }
   }
 }
@@ -317,6 +325,41 @@ Reciplex uses Meilisearch for recipe and recipe-book search. SQLite remains the 
 | `SearchDeleteBatchSize` | `20` | Maximum number of records deleted per batch. Larger batches purge deleted records faster at the cost of more CPU and RAM. |
 
 When enabled, Reciplex creates the `recipeBooks` index (or `<IndexPrefix>recipeBooks`) with primary key `id`, configures the required filterable attributes, and begins exporting recipes and books. If Meilisearch is unreachable, the background services keep retrying, but search requests fail until it recovers. To force a full rebuild after changing the index configuration or recovering stale documents, stop the Reciplex container and run it once with the same configuration arguments plus `--reset-search-export` (rebuilds from SQLite using the existing index) or `--reset-search-index` (drops the remote index first, then rebuilds).
+
+**Rate Limiting Configuration (`Reciplex:RateLimiting`)**
+
+Rate limiting is disabled by default. When enabled, authenticated requests are limited per authenticated OIDC/JWT identity using a sliding window, while unauthenticated requests must pass both a global anonymous token bucket and a per-IP fixed window. Rejected requests receive HTTP `429 Too Many Requests` with the body `Too many requests.` and are not queued. The `RateLimiting` section accepts:
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `Enable` | `false` | Enables all rate limiters. If `false`, requests bypass rate limiting. |
+| `AuthUserWindowSeconds` | `10` | Sliding-window duration in seconds for each authenticated identity. |
+| `AuthUserWindowSegments` | `4` | Number of segments in the authenticated sliding window. |
+| `AuthUserMaxRequests` | `100` | Maximum requests per authenticated identity during the sliding window. |
+| `PerIpMaxRequests` | `200` | Maximum requests per anonymous client IP during the fixed window. |
+| `PerIpWindowSeconds` | `60` | Fixed-window duration in seconds for the per-IP anonymous limiter. |
+| `GlobalBucketMaxTokens` | `1000` | Maximum token capacity of the global anonymous token bucket. |
+| `GlobalBucketReplenishRate` | `20` | Tokens added to the global anonymous token bucket per replenishment period. |
+| `GlobalBucketReplenishPeriodSeconds` | `1` | Replenishment period in seconds for the global anonymous token bucket. |
+
+When running behind Caddy, keep `Reciplex:Routing:InsecureTrustProxy` enabled as in the example so forwarded client IP addresses are used for the per-IP limiter. Authenticated identities bypass the anonymous limiters and are keyed by their token issuer and subject, so a single user cannot affect another user's sliding window.
+
+**Metrics Configuration (`Reciplex:Metrics`)**
+
+Reciplex can export metrics using OpenTelemetry over OTLP/HTTP protobuf. Metrics export is disabled by default. The `Metrics` section accepts:
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `Enable` | `false` | Enables OpenTelemetry metric collection and OTLP export. |
+| `ExportUri` | empty | Absolute OTLP/HTTP endpoint URI. Required when `Enable` is `true`; startup fails if it is blank. For VictoriaMetrics on the shared network, use `http://victoriametrics:8428/opentelemetry/v1/metrics`. |
+| `ServiceName` | `Reciplex` | Value of the OpenTelemetry `service.name` resource attribute attached to exported metrics. |
+
+When enabled, instrumentation covers ASP.NET Core, .NET runtime, process, HTTP clients, and Entity Framework Core. Application-specific meters are also exported:
+
+- `Reciplex.SearchExporter`: `reciplex.search_exporter.leases.broken`, `reciplex.search_exporter.batches.poisoned`, `reciplex.search_exporter.rows.failed`, `reciplex.search_exporter.rows.purged`, `reciplex.search_exporter.task.errors`, and `reciplex.search_exporter.operation.duration`.
+- `Reciplex.Database.Deletion`: `reciplex.database.cross_sync.repaired` and `reciplex.database.task.errors`.
+
+To enable export, add the optional VictoriaMetrics container below (or point `ExportUri` at another OTLP/HTTP metrics endpoint such as VictoriaMetrics, and set `Enable` to `true`).
 
 **Caddy Application Settings (`~/.config/caddy/Caddyfile`)**
 
@@ -499,6 +542,41 @@ VolumeName=meilisearch-volume
 Label=Stores Meilisearch data
 ```
 
+**VictoriaMetrics Container (`victoriametrics.container`, optional)**
+
+Required only when `Reciplex:Metrics:Enable` is `true`. It receives OTLP metrics from Reciplex on the internal `reciplex` network. The loopback port is published so the metrics can be queried from the host if needed.
+
+```Ini, TOML
+[Container]
+ContainerName=victoriametrics
+Image=docker.io/victoriametrics/victoria-metrics:latest
+Network=reciplex.network
+Volume=victoriametrics-volume:/storage-data:U
+UserNS=auto:size=2000
+AutoUpdate=registry
+
+Exec=--storageDataPath=/storage-data --httpListenAddr=:8428
+PublishPort=127.0.0.1:8428:8428
+
+[Service]
+Restart=always
+CPUQuota=100%
+MemoryHigh=180M
+MemoryMax=256M
+MemorySwapMax=256M
+
+[Install]
+WantedBy=default.target
+```
+
+**VictoriaMetrics Volume (`victoriametrics.volume`, optional)**
+
+```Ini, TOML
+[Volume]
+VolumeName=victoriametrics-volume
+Label=Stores VictoriaMetrics data
+```
+
 **Reciplex Container (`reciplex.container`)**
 
 ```Ini, TOML
@@ -549,7 +627,7 @@ export XDG_RUNTIME_DIR=/run/user/$(id -u)
 # pull in config
 systemctl --user daemon-reload
 
-# Start the cluster units
+# Start the cluster units (add victoriametrics if Metrics.Enable is true)
 systemctl --user start caddy pocketid meilisearch reciplex
 ```
 
