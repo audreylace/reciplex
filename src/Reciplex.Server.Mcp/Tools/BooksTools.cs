@@ -417,6 +417,19 @@ public sealed class BooksTools(
             NotFoundResult => throw McpToolException.NotFound("Book was not found."),
             _ => throw new InvalidOperationException("Unexpected get book result."),
         };
+
+        // bail early if the book has been updated
+        if (current.ConcurrencyTag != version)
+        {
+            throw await MapConflictAsync(
+                bookKey,
+                bookId,
+                resolvedAccount.UserId,
+                new ConflictResult(current.ConcurrencyTag),
+                cancellationToken
+            );
+        }
+
         // Omitted fields preserve current values, while supplied fields replace them.
         // Unlike the REST full-replace update, callers may send only the fields to change;
         // the full merged book is still replaced in the domain update below.

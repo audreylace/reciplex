@@ -475,6 +475,19 @@ public sealed class RecipesTools(
             NotFoundResult => throw McpToolException.NotFound("Recipe was not found."),
             _ => throw new InvalidOperationException("Unexpected get recipe result."),
         };
+
+        // bail early if the recipe has been updated
+        if (current.ConcurrencyTag != version)
+        {
+            throw await MapConflictAsync(
+                recipeKey,
+                recipeId,
+                resolvedAccount.UserId,
+                new ConflictResult(current.ConcurrencyTag),
+                cancellationToken
+            );
+        }
+
         // Omitted fields preserve current values, while supplied fields replace them.
         // Unlike the REST full-replace update, callers may send only the fields to change;
         // the full merged recipe is still replaced in the domain update below.
