@@ -31,7 +31,7 @@ public class AppRateLimitingOptions
     public int AuthUserMaxRequests { get; set; } = 100;
 
     /// <summary>
-    /// The max number of requests in the window
+    /// The max number of requests per IP in the window
     /// </summary>
     public int PerIpMaxRequests { get; set; } = 200;
 
@@ -51,7 +51,7 @@ public class AppRateLimitingOptions
     public int GlobalBucketReplenishRate { get; set; } = 20;
 
     /// <summary>
-    /// The rate of replenishment
+    /// The number of seconds between token bucket replenishments
     /// </summary>
     public long GlobalBucketReplenishPeriodSeconds { get; set; } = 1;
 }

@@ -16,7 +16,7 @@ public class AppMetricsOptions
     public bool Enable { get; set; }
 
     /// <summary>
-    /// The path to the victoria metric server
+    /// The OTLP/HTTP endpoint URI to export metrics to
     /// </summary>
     public string ExportUri { get; set; } = "";
 

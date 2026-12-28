@@ -108,9 +108,8 @@ PocketID: run `testing/pocketid/register-app.sh` (creates the client and user), 
 
 ## Known Issues & Gotchas
 
-1. **Dev DB shows migrations as "Pending"** — `Dangerous_UseEnsureCreation: true` creates the schema without applying migrations, so `__EFMigrationsHistory` is missing.
-2. **OIDC is required for most operations** — without a provider (or with `Oidc.Enable: false`), authenticated endpoints fail.
-3. **Data protection** — production requires an encryption certificate (`Reciplex:DataProtection:EncryptionCertificate`/`EncryptionPrivateKey`) or startup throws. In dev, `InsecureDisableEncryption: true` disables encryption at rest and keys go to the default key ring; `KeyStorageDirectory` is the binding option (the committed `KeyDirectory` key does not bind).
+1. **OIDC is required for most operations** — without a provider (or with `Oidc.Enable: false`), authenticated endpoints fail.
+2. **Data protection** — production requires an encryption certificate (`Reciplex:DataProtection:EncryptionCertificate`/`EncryptionPrivateKey`) or startup throws. In dev, `InsecureDisableEncryption: true` disables encryption at rest and keys go to the default key ring; `KeyStorageDirectory` is the binding option (the committed `KeyDirectory` key does not bind).
 
 ## Container Deployment
 
