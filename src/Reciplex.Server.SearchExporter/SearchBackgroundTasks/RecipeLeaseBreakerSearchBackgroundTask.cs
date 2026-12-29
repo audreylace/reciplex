@@ -13,20 +13,28 @@ namespace Reciplex.Server.SearchExporter.SearchBackgroundTasks;
 /// <param name="repo">repository holding database rows storing search export state</param>
 /// <param name="logger">logger for the hosted service</param>
 /// <param name="metrics">metrics for the search background tasks</param>
+/// <param name="timeProvider">time provider for scheduling</param>
 sealed class RecipeLeaseBreakerSearchBackgroundTask(
     IRecipeSearchExportStatusRepository repo,
     ILogger<RecipeLeaseBreakerSearchBackgroundTask> logger,
-    SearchExporterMetrics metrics
+    SearchExporterMetrics metrics,
+    TimeProvider timeProvider
 ) : ISearchBackgroundTask
 {
     /// <inheritdoc />
     public async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using PeriodicTimer periodicTimer = new(TimeSpan.FromMinutes(1));
+        JitteredInterval interval = new(
+            TimeSpan.FromMinutes(1),
+            TimeSpan.FromSeconds(10),
+            timeProvider
+        );
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
+                await interval.WaitAsync(stoppingToken);
+
                 int brokenLeases = await repo.BreakLeasesAsync(
                     TimeSpan.FromMinutes(10),
                     TimeSpan.FromMinutes(10),
@@ -41,8 +49,6 @@ sealed class RecipeLeaseBreakerSearchBackgroundTask(
                     repo.SignalExtractionWork();
                     repo.SignalDeletionWork();
                 }
-
-                await periodicTimer.WaitForNextTickAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

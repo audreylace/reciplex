@@ -19,6 +19,7 @@ namespace Reciplex.Server.SearchExporter.SearchBackgroundTasks;
 /// <param name="leaseRenewer">instance for renewing leases</param>
 /// <param name="logger">instance logger</param>
 /// <param name="metrics">metrics for the search background tasks</param>
+/// <param name="timeProvider">time provider for scheduling</param>
 sealed class RowsDeletionSearchBackgroundTask(
     IRecipeSearchExportStatusRepository exportStatusRepo,
     ISearchIndexRepository searchIndexRepo,
@@ -26,12 +27,27 @@ sealed class RowsDeletionSearchBackgroundTask(
     IConcurrencyTagProvider concurrencyTagProvider,
     LeaseRenewer leaseRenewer,
     ILogger<RowsDeletionSearchBackgroundTask> logger,
-    SearchExporterMetrics metrics
+    SearchExporterMetrics metrics,
+    TimeProvider timeProvider
 ) : ISearchBackgroundTask
 {
     /// <inheritdoc />
     public async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        JitteredInterval interval = new(
+            TimeSpan.FromMinutes(10),
+            TimeSpan.FromMinutes(1),
+            timeProvider
+        );
+        try
+        {
+            await exportStatusRepo.WaitForDeletionWorkAsync(interval.GetDelay(), stoppingToken);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            return;
+        }
+
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -47,7 +63,7 @@ sealed class RowsDeletionSearchBackgroundTask(
                 if (entries.Count < 1)
                 {
                     await exportStatusRepo.WaitForDeletionWorkAsync(
-                        TimeSpan.FromMinutes(10),
+                        interval.GetDelay(),
                         stoppingToken
                     );
                 }

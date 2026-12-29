@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Reciplex.Server.Abstractions;
 using Reciplex.Server.Database.SearchIndexTrackingDomain;
 using Reciplex.Server.SearchExporter.Loggers;
 
@@ -9,9 +10,11 @@ namespace Reciplex.Server.SearchExporter;
 /// </summary>
 /// <param name="recipeSearchExportStatusRepository">repository storing search status rows</param>
 /// <param name="logger">logger for this class</param>
+/// <param name="timeProvider">time provider for scheduling</param>
 public sealed class LeaseRenewer(
     IRecipeSearchExportStatusRepository recipeSearchExportStatusRepository,
-    ILogger<LeaseRenewer> logger
+    ILogger<LeaseRenewer> logger,
+    TimeProvider timeProvider
 )
 {
     /// <summary>
@@ -34,12 +37,12 @@ public sealed class LeaseRenewer(
     )
     {
         int retry = 0;
-        using PeriodicTimer periodicTimer = new(frequency);
+        JitteredInterval interval = new(frequency, TimeSpan.FromSeconds(1), timeProvider);
         while (!ct.IsCancellationRequested)
         {
             try
             {
-                await periodicTimer.WaitForNextTickAsync(ct);
+                await interval.WaitAsync(ct);
                 if (
                     await recipeSearchExportStatusRepository.RenewLeasesAsync(
                         ids,

@@ -15,26 +15,33 @@ namespace Reciplex.Server.SearchExporter.SearchBackgroundTasks;
 /// <param name="repository">repository managing recipe search rows</param>
 /// <param name="logger">logger for the hosted service</param>
 /// <param name="metrics">metrics for the search background tasks</param>
+/// <param name="timeProvider">time provider for scheduling</param>
 sealed class RecipesThatFailToDeleteSearchBackgroundTask(
     IRecipeSearchExportStatusRepository repository,
     ILogger<RecipesThatFailToDeleteSearchBackgroundTask> logger,
-    SearchExporterMetrics metrics
+    SearchExporterMetrics metrics,
+    TimeProvider timeProvider
 ) : ISearchBackgroundTask
 {
     /// <inheritdoc />
     public async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using PeriodicTimer periodicTimer = new(TimeSpan.FromMinutes(10));
+        JitteredInterval interval = new(
+            TimeSpan.FromMinutes(10),
+            TimeSpan.FromMinutes(1),
+            timeProvider
+        );
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
+                await interval.WaitAsync(stoppingToken);
+
                 int purged = await repository.PurgeRowsWithMaxDeleteAttemptsAsync(
                     20,
                     stoppingToken
                 );
                 metrics.RowsPurged(SearchExporterMetrics.PurgeReasonMaxDeleteAttempts, purged);
-                await periodicTimer.WaitForNextTickAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

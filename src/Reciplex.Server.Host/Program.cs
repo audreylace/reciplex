@@ -72,6 +72,7 @@ public class Program
         builder.Services.AddReciplexMcp();
 
         builder.Services.AddSingleton<IClock>(SystemClock.Instance);
+        builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
 
         AddAntiforgery(builder);
 

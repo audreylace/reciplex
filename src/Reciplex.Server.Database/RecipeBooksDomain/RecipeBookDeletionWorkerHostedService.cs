@@ -15,21 +15,37 @@ namespace Reciplex.Server.Database.RecipeBooksDomain;
 /// <param name="recipesService">service for getting recipe data</param>
 /// <param name="searchExportStatusRepository">service with search export status</para>
 /// <param name="metrics">metrics for the deletion workers</param>
+/// <param name="timeProvider">time provider for scheduling</param>
 sealed class RecipeBookDeletionWorkerHostedService(
     ILogger<RecipeBookDeletionWorkerHostedService> logger,
     IRecipeBooksService booksService,
     IRecipesService recipesService,
     IRecipeSearchExportStatusRepository searchExportStatusRepository,
-    DeletionMetrics metrics
+    DeletionMetrics metrics,
+    TimeProvider timeProvider
 ) : BackgroundService
 {
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         logger.Info_RecipeBookLoopStarting();
+        JitteredInterval interval = new(
+            TimeSpan.FromMinutes(1),
+            TimeSpan.FromSeconds(10),
+            timeProvider
+        );
+        try
+        {
+            await booksService.WaitForDeleteSignal(interval.GetDelay(), stoppingToken);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            return;
+        }
+
         while (!stoppingToken.IsCancellationRequested)
         {
-            await RunLoopOnceAsync(stoppingToken);
+            await RunLoopOnceAsync(interval, stoppingToken);
         }
         logger.Info_RecipeBookLoopStopping();
     }
@@ -37,8 +53,9 @@ sealed class RecipeBookDeletionWorkerHostedService(
     /// <summary>
     /// Runs the loop once
     /// </summary>
+    /// <param name="interval">jittered delay between polls</param>
     /// <param name="ct">async cancellation token</param>
-    private async Task RunLoopOnceAsync(CancellationToken ct)
+    private async Task RunLoopOnceAsync(JitteredInterval interval, CancellationToken ct)
     {
         try
         {
@@ -54,7 +71,7 @@ sealed class RecipeBookDeletionWorkerHostedService(
             }
             else
             {
-                await booksService.WaitForDeleteSignal(TimeSpan.FromMinutes(1), ct);
+                await booksService.WaitForDeleteSignal(interval.GetDelay(), ct);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
