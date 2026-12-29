@@ -3,7 +3,6 @@ import {
   BookLayoutCrumbs,
   type IBookLayoutCrumbsProps,
 } from "../book-layout-crumb/book-layout-crumbs.component";
-import { TopSearch } from "../top-search/top-search.component";
 
 /**
  * Customized version of the application layout bar for the recipe
@@ -13,20 +12,10 @@ import { TopSearch } from "../top-search/top-search.component";
 export function BookLayoutNavigationBar(props: IBookLayoutCrumbsProps) {
   return (
     <>
-      <AppNavigation
-        fixed
-        removeLinks
-        removeGrow
-        beforeLoginIcon={<TopSearch />}
-      >
+      <AppNavigation fixed removeLinks removeGrow>
         <BookLayoutCrumbs {...props} />
       </AppNavigation>
-      <AppNavigation
-        invisible
-        removeLinks
-        removeGrow
-        beforeLoginIcon={<TopSearch />}
-      >
+      <AppNavigation invisible removeLinks removeGrow>
         <BookLayoutCrumbs {...props} />
       </AppNavigation>
     </>

@@ -191,6 +191,25 @@ export const router = createBrowserRouter([
   },
   {
     ErrorBoundary: ErrorBoundary,
+    path: "/search",
+    lazy: async () => {
+      const Component =
+        await import("./layouts/default/default-layout-without-search");
+      return { Component: Component.DefaultLayoutWithoutSearch };
+    },
+    children: [
+      {
+        path: "",
+        lazy: async () => {
+          const Component =
+            await import("./features/recipes/pages/search/search-page.component");
+          return { Component: Component.SearchPage };
+        },
+      },
+    ],
+  },
+  {
+    ErrorBoundary: ErrorBoundary,
     path: "/",
     lazy: async () => {
       const Component = await import("./layouts/default/default-layout");
@@ -204,14 +223,6 @@ export const router = createBrowserRouter([
       {
         path: "books/:bookId/invitation",
         lazy: invitePageComponent,
-      },
-      {
-        path: "/search",
-        lazy: async () => {
-          const Component =
-            await import("./features/recipes/pages/search/search-page.component");
-          return { Component: Component.SearchPage };
-        },
       },
       {
         path: "/",
