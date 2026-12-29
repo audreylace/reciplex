@@ -17,11 +17,13 @@ namespace Reciplex.Server.SearchExporter.HostedServices;
 /// <param name="recipeSearchExportStatusRepository">search status repository</param>
 /// <param name="logger">application logger</param>
 /// <param name="metrics">metrics for the search background tasks</param>
+/// <param name="timeProvider">time provider for scheduling</param>
 sealed class PurgeMarkedForDeletionHostedService(
     IOptions<SearchExporterOptions> options,
     IRecipeSearchExportStatusRepository recipeSearchExportStatusRepository,
     ILogger<PurgeMarkedForDeletionHostedService> logger,
-    SearchExporterMetrics metrics
+    SearchExporterMetrics metrics,
+    TimeProvider timeProvider
 ) : BackgroundService
 {
     /// <inheritdoc />
@@ -33,6 +35,23 @@ sealed class PurgeMarkedForDeletionHostedService(
         }
 
         logger.Info_Starting();
+        JitteredInterval interval = new(
+            TimeSpan.FromMinutes(10),
+            TimeSpan.FromMinutes(1),
+            timeProvider
+        );
+        try
+        {
+            await recipeSearchExportStatusRepository.WaitForDeletionWorkAsync(
+                interval.GetDelay(),
+                stoppingToken
+            );
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            return;
+        }
+
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -44,7 +63,7 @@ sealed class PurgeMarkedForDeletionHostedService(
 
                 metrics.RowsPurged(SearchExporterMetrics.PurgeReasonSearchDisabled, purged);
                 await recipeSearchExportStatusRepository.WaitForDeletionWorkAsync(
-                    TimeSpan.FromMinutes(10),
+                    interval.GetDelay(),
                     stoppingToken
                 );
             }

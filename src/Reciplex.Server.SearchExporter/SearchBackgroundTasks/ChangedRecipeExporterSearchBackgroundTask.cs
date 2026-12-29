@@ -18,18 +18,37 @@ namespace Reciplex.Server.SearchExporter.SearchBackgroundTasks;
 /// <param name="notifyService">notifies when recipes have changed</param>
 /// <param name="searchExporterStrategy">strategy for exporting recipes to the search index</param>
 /// <param name="metrics">metrics for the search background tasks</param>
+/// <param name="timeProvider">time provider for scheduling</param>
 sealed class ChangedRecipeExporterSearchBackgroundTask(
     IRecipeSearchExportStatusRepository exportStatusRepository,
     IOptions<SearchExporterOptions> options,
     IConcurrencyTagProvider tagProvider,
     ILogger<ChangedRecipeExporterSearchBackgroundTask> logger,
     RecipeSearchIndexExporterStrategy searchExporterStrategy,
-    SearchExporterMetrics metrics
+    SearchExporterMetrics metrics,
+    TimeProvider timeProvider
 ) : ISearchBackgroundTask
 {
     /// <inheritdoc />
     public async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        JitteredInterval interval = new(
+            TimeSpan.FromMinutes(10),
+            TimeSpan.FromMinutes(1),
+            timeProvider
+        );
+        try
+        {
+            await exportStatusRepository.WaitForExtractionWorkAsync(
+                interval.GetDelay(),
+                stoppingToken
+            );
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            return;
+        }
+
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -61,7 +80,7 @@ sealed class ChangedRecipeExporterSearchBackgroundTask(
                 else
                 {
                     await exportStatusRepository.WaitForExtractionWorkAsync(
-                        TimeSpan.FromMinutes(10),
+                        interval.GetDelay(),
                         stoppingToken
                     );
                 }

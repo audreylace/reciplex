@@ -13,26 +13,34 @@ namespace Reciplex.Server.Database.RecipesDomain;
 /// <param name="recipeSearchExportStatusRepository">repository for recipe search extraction status</param>
 /// <param name="logger">logger for this instance</param>
 /// <param name="metrics">metrics for the deletion workers</param>
+/// <param name="timeProvider">time provider for scheduling</param>
 sealed class RecipeDeletionHostedService(
     IRecipesService recipesService,
     IRecipeSearchExportStatusRepository recipeSearchExportStatusRepository,
     ILogger<RecipeDeletionHostedService> logger,
-    DeletionMetrics metrics
+    DeletionMetrics metrics,
+    TimeProvider timeProvider
 ) : BackgroundService
 {
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         logger.Info_StartingRecipePurgeWorker();
-        using PeriodicTimer periodicTimer = new(TimeSpan.FromMinutes(1));
+        JitteredInterval interval = new(
+            TimeSpan.FromMinutes(1),
+            TimeSpan.FromSeconds(10),
+            timeProvider
+        );
         Stopwatch stopwatch = new();
         stopwatch.Start();
         bool isFirst = true; // flag to ensure cross sync runs at startup
 
-        while (await periodicTimer.WaitForNextTickAsync(stoppingToken))
+        while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
+                await interval.WaitAsync(stoppingToken);
+
                 if (stopwatch.Elapsed > TimeSpan.FromMinutes(10) || isFirst)
                 {
                     stopwatch.Restart();

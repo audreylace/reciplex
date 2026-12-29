@@ -14,17 +14,33 @@ namespace Reciplex.Server.Database.UsersDomain;
 /// <param name="recipeBooksService">book repository</param>
 /// <param name="logger">logger for this instance</param>
 /// <param name="metrics">metrics for the deletion workers</param>
+/// <param name="timeProvider">time provider for scheduling</param>
 sealed class UserDeletionHostedService(
     IUsersService usersService,
     IRecipeBooksService recipeBooksService,
     ILogger<UserDeletionHostedService> logger,
-    DeletionMetrics metrics
+    DeletionMetrics metrics,
+    TimeProvider timeProvider
 ) : BackgroundService
 {
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         logger.Info_LoopStarting();
+        JitteredInterval interval = new(
+            TimeSpan.FromMinutes(1),
+            TimeSpan.FromSeconds(10),
+            timeProvider
+        );
+        try
+        {
+            await usersService.WaitForSignal(interval.GetDelay(), stoppingToken);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            return;
+        }
+
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -33,7 +49,7 @@ sealed class UserDeletionHostedService(
                     await usersService.GetNextUserQueuedForDeletionAsync(stoppingToken);
                 if (nextEntry.Result is EmptySuccessResult)
                 {
-                    await usersService.WaitForSignal(TimeSpan.FromMinutes(1), stoppingToken);
+                    await usersService.WaitForSignal(interval.GetDelay(), stoppingToken);
                 }
                 else if (nextEntry.Result is SuccessResult<UserDao> successResult)
                 {

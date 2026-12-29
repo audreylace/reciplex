@@ -17,12 +17,14 @@ namespace Reciplex.Server.SearchExporter.HostedServices;
 /// <param name="options">search options</param>
 /// <param name="logger">Logger for this instance</param>
 /// <param name="metrics">metrics for the search background tasks</param>
+/// <param name="timeProvider">time provider for scheduling</param>
 sealed class RecipeSearchHostedBackgroundService(
     IEnumerable<ISearchBackgroundTask> searchBackgroundTasks,
     ISearchIndexRepository searchIndexRepository,
     IOptions<SearchExporterOptions> options,
     ILogger<RecipeSearchHostedBackgroundService> logger,
-    SearchExporterMetrics metrics
+    SearchExporterMetrics metrics,
+    TimeProvider timeProvider
 ) : BackgroundService
 {
     /// <inheritdoc />
@@ -33,6 +35,11 @@ sealed class RecipeSearchHostedBackgroundService(
             return;
         }
 
+        JitteredInterval interval = new(
+            TimeSpan.FromMinutes(1),
+            TimeSpan.FromSeconds(10),
+            timeProvider
+        );
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -52,7 +59,14 @@ sealed class RecipeSearchHostedBackgroundService(
                 logger.Error_MainLoopCaughtException(ex);
             }
 
-            await SafeDelay.DelayAsync(TimeSpan.FromMinutes(1), stoppingToken);
+            try
+            {
+                await interval.WaitAsync(stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                return;
+            }
         }
     }
 
@@ -60,7 +74,6 @@ sealed class RecipeSearchHostedBackgroundService(
     {
         using CancellationTokenSource cancellationTokenSource =
             CancellationTokenSource.CreateLinkedTokenSource(ct);
-        using PeriodicTimer periodicTimer = new(TimeSpan.FromMinutes(1));
         List<Task> backgroundTasks = [];
         try
         {
