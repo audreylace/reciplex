@@ -13,6 +13,7 @@ import AccountCircle from "@mui/icons-material/AccountCircle";
 import { makeBookListPath } from "../../../recipes/route-utils";
 import useScrollTrigger from "@mui/material/useScrollTrigger";
 import { MaybeRenderInvisible } from "../maybe-render-invisible/maybe-render-invisible.component";
+import { TopSearch } from "../../../recipes/components/top-search/top-search.component";
 
 export function AppNavigation({
   children,
@@ -20,7 +21,7 @@ export function AppNavigation({
   invisible,
   removeLinks,
   removeGrow,
-  beforeLoginIcon,
+  showSearch = true,
 }: IAppNavigationProps) {
   const navigate = useNavigate();
 
@@ -56,7 +57,7 @@ export function AppNavigation({
             )}
             {children}
             {!removeGrow && <Box sx={{ flex: "1 0 auto" }}></Box>}
-            {beforeLoginIcon}
+            {showSearch && <TopSearch />}
             <IconButton
               size="large"
               aria-label="account of current user"
@@ -80,8 +81,7 @@ export interface IAppNavigationProps extends PropsWithChildren {
   removeLinks?: boolean;
   removeGrow?: boolean;
   /**
-   * component to render on the right next to the login icon. The login icon is placed
-   * after this element.
+   * show the search box next to the login icon. Defaults to true.
    */
-  beforeLoginIcon?: React.ReactNode;
+  showSearch?: boolean;
 }

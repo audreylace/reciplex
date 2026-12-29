@@ -12,23 +12,32 @@ import ErrorIcon from "@mui/icons-material/Error";
 import Box from "@mui/material/Box";
 import { SearchIconButton } from "./search-icon-button.component";
 import { TopSearchResultCard } from "./top-search-result-card.component";
+import { useActiveUserKey } from "../../../auth/hooks/useActiveUser.hook";
+import { useNeedChallengeQuery } from "../../../auth/hooks/useNeedChallengeQuery.hook";
 
 /**
  * Search bar on book and recipe pages
  */
 export function TopSearch() {
   const navigate = useNavigate();
+  const userKey = useActiveUserKey();
+  const challengeQuery = useNeedChallengeQuery();
   const [searchValue, setSearchValue] = useState<string>("");
   const theme = useTheme();
   const isSmall = useMediaQuery(theme.breakpoints.down("sm"));
+  const isAuthenticated = challengeQuery.isSuccess && !challengeQuery.data;
   const {
     isLoading: searchLoading,
     data: searchData,
     isError,
   } = useRecipeAndBookSearch({
     searchString: searchValue,
-    disable: isSmall || !searchValue,
+    disable: isSmall || !searchValue || !userKey || !isAuthenticated,
   });
+
+  if (!userKey || !isAuthenticated) {
+    return null;
+  }
 
   if (isSmall) {
     return <SearchIconButton />;

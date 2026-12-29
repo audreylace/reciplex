@@ -3,6 +3,7 @@ import { useActiveUserKey } from "../../auth/hooks/useActiveUser.hook";
 import { useRecipeStoreContext } from "./useRecipeStoreContext.hook";
 import { AssertString } from "../../sentinel/stringUtilities";
 import { recipeBookSharedAccessQueryKey } from "../utils/recipe-queries/recipe-query-key-factory";
+import { clearSearchData } from "../utils/recipe-queries/recipe-query-helpers";
 
 /**
  * mutation for requesting access to a recipe book
@@ -19,6 +20,7 @@ export function useRequestAccessToBookMutation() {
         shareKey,
       ),
     onSuccess: (newData, oldData) => {
+      clearSearchData(queryClient, AssertString(userKey));
       queryClient.resetQueries({
         queryKey: recipeBookSharedAccessQueryKey(
           AssertString(userKey),
