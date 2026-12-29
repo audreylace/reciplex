@@ -6,6 +6,7 @@ import type {
 } from "../services/recipe-types";
 import { useRecipeStoreContext } from "./useRecipeStoreContext.hook";
 import { recipeBookAccessQueryKey } from "../utils/recipe-queries/recipe-query-key-factory";
+import { clearSearchData } from "../utils/recipe-queries/recipe-query-helpers";
 
 /**
  * Mutation to modify the list of the users with access
@@ -36,6 +37,7 @@ export function usePatchUsersWithBookAccess() {
         return;
       }
 
+      clearSearchData(queryClient, currentUserKey);
       queryClient.setQueriesData(
         {
           queryKey: recipeBookAccessQueryKey(

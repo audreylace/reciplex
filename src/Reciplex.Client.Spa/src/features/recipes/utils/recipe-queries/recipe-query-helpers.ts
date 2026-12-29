@@ -11,7 +11,7 @@ import {
   recipeListCacheKeyBranch,
   recipeQueryKey,
   recipeQueryKeyRoot,
-  searchRecipesQueryKey,
+  recipeSearchCacheKeyBranch,
   type IRecipeListArgsKeyNode,
 } from "./recipe-query-key-factory";
 /**
@@ -67,12 +67,9 @@ export function updateRecipeInCache(
 export function clearSearchData(client: QueryClient, userKey: string) {
   // for any mutation we just reset all of the search data since mutations can have unpredictable results
   // on what the search engine returns. Easier to clear then divine how it will behave.
-  client.setQueriesData(
-    { queryKey: [recipeQueryKeyRoot(userKey), searchRecipesQueryKey] },
-    () => {
-      return null;
-    },
-  );
+  client.resetQueries({
+    queryKey: [recipeQueryKeyRoot(userKey), recipeSearchCacheKeyBranch],
+  });
 }
 
 export function updateRecipeBookInCache(
