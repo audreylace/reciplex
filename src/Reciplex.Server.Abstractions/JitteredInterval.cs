@@ -6,9 +6,24 @@ namespace Reciplex.Server.Abstractions;
 /// </summary>
 public sealed class JitteredInterval
 {
+    /// <summary>
+    /// Nominal delay between iterations after the first.
+    /// </summary>
     private readonly TimeSpan _frequency;
+
+    /// <summary>
+    /// Maximum amount each delay may deviate from <see cref="_frequency"/>.
+    /// </summary>
     private readonly TimeSpan _skew;
+
+    /// <summary>
+    /// Time provider used to wait for the computed delays.
+    /// </summary>
     private readonly TimeProvider _timeProvider;
+
+    /// <summary>
+    /// Whether the next delay is the initial delay used to stagger startup.
+    /// </summary>
     private bool _isFirst = true;
 
     /// <summary>
