@@ -285,7 +285,8 @@ public sealed class GatewayTools(
         return await resultMapper.ExecuteAsync(
             () => entry.Tool.InvokeAsync(targetContext, cancellationToken),
             entry.Name,
-            cancellationToken
+            cancellationToken,
+            recordMetrics: true
         );
     }
 

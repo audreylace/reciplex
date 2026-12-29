@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
@@ -9,7 +10,10 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Reciplex.Server.Mcp.Authorization;
 using Reciplex.Server.Mcp.Catalog;
+using Reciplex.Server.Mcp.Content;
 using Reciplex.Server.Mcp.Errors;
+using Reciplex.Server.Mcp.Metrics;
+using Reciplex.Server.Mcp.Options;
 using Reciplex.Server.Mcp.Search;
 using Reciplex.Server.Mcp.Tools;
 
@@ -24,9 +28,14 @@ public static class ServiceCollectionExtensions
     /// Registers the stateless Reciplex MCP server and its tool authorization support.
     /// </summary>
     /// <param name="services">the service collection to add the MCP server to</param>
+    /// <param name="serverInfoOptions">optional server implementation metadata</param>
     /// <returns>the MCP server builder for registering tools</returns>
-    public static IMcpServerBuilder AddReciplexMcp(this IServiceCollection services)
+    public static IMcpServerBuilder AddReciplexMcp(
+        this IServiceCollection services,
+        McpServerInfoOptions? serverInfoOptions = null
+    )
     {
+        McpServerInfoOptions serverInfo = serverInfoOptions ?? new();
         services.AddAuthorization();
         services.AddHttpContextAccessor();
         services
@@ -41,6 +50,7 @@ public static class ServiceCollectionExtensions
         services.AddHostedService<McpToolSearchIndexInitializer>();
         services.AddSingleton<McpAccountResolver>();
         services.AddSingleton<McpPublicUrlBuilder>();
+        services.AddSingleton<McpToolMetrics>();
         services.AddScoped<McpToolResultMapper>();
 
         JsonSerializerOptions mcpToolSerializerOptions = new(McpJsonUtilities.DefaultOptions)
@@ -53,17 +63,18 @@ public static class ServiceCollectionExtensions
             {
                 options.ServerInfo = new Implementation
                 {
-                    Name = "Reciplex",
-                    Version =
-                        typeof(ServiceCollectionExtensions).Assembly.GetName().Version?.ToString()
-                        ?? "0.0.0",
+                    Name = serverInfo.Name,
+                    Title = serverInfo.Title,
+                    Description = serverInfo.Description,
+                    Version = GetServerVersion(),
                 };
                 options.Capabilities = new ServerCapabilities
                 {
                     Tools = new ToolsCapability { ListChanged = false },
                 };
-                options.ServerInstructions =
-                    "Recipe details use Markdown with inline (( i ... )) ingredient and (( t ... )) or (( tQ ... )) tool syntax; never put expressions in code spans or fenced code blocks. Call get_recipe_authoring_guide before creating or updating recipes. Use canonical names without inline-text overrides in Ingredients and Tools lists, and put custom inline text only on prose references in Instructions.";
+                options.ServerInstructions = string.IsNullOrWhiteSpace(serverInfo.Instructions)
+                    ? ServerInstructions.Markdown
+                    : serverInfo.Instructions;
             })
             .WithHttpTransport(options =>
             {
@@ -82,6 +93,20 @@ public static class ServiceCollectionExtensions
             {
                 filters.AddCallToolFilter(McpToolErrorFilter.MapToolErrors);
             });
+    }
+
+    /// <summary>
+    /// Gets the server assembly's informational version.
+    /// </summary>
+    /// <returns>the informational version, or the assembly version fallback</returns>
+    private static string GetServerVersion()
+    {
+        Assembly assembly = typeof(ServiceCollectionExtensions).Assembly;
+        return assembly
+                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+                ?.InformationalVersion
+            ?? assembly.GetName().Version?.ToString()
+            ?? "0.0.0";
     }
 
     /// <summary>

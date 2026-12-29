@@ -74,21 +74,6 @@ public sealed class BooksTools(
     }
 
     /// <summary>
-    /// The default page size when the caller omits the limit.
-    /// </summary>
-    private const int DefaultLimit = 25;
-
-    /// <summary>
-    /// The minimum allowed page size.
-    /// </summary>
-    private const int MinLimit = 1;
-
-    /// <summary>
-    /// The maximum allowed page size.
-    /// </summary>
-    private const int MaxLimit = 100;
-
-    /// <summary>
     /// Lists recipe books accessible to the resolved account, oldest first.
     /// </summary>
     /// <param name="context">the current request context</param>
@@ -115,7 +100,8 @@ public sealed class BooksTools(
     public async Task<Page<Book>> ListBooksAsync(
         RequestContext<CallToolRequestParams> context,
         ClaimsPrincipal user,
-        [Description("Page size from 1 to 100; defaults to 25.")] int? limit = DefaultLimit,
+        [Description("Page size from 1 to 100; defaults to 25.")]
+            int? limit = McpArgumentValidator.DefaultLimit,
         [Description("Continuation token returned by a previous page.")] string? cursor = null,
         [Description("Optional account key; inferred when the caller has one account.")]
             string? account = null,
@@ -123,31 +109,11 @@ public sealed class BooksTools(
     )
     {
         McpArgumentValidator.RejectUnknownArguments(context, "limit", "cursor", "account");
-
-        int effectiveLimit = limit ?? DefaultLimit;
-        if (effectiveLimit is < MinLimit or > MaxLimit)
-        {
-            throw McpToolException.Validation(
-                $"Limit must be between {MinLimit} and {MaxLimit}.",
-                "limit"
-            );
-        }
-
-        long? afterBookId = null;
-        if (cursor is not null)
-        {
-            if (string.IsNullOrWhiteSpace(cursor))
-            {
-                throw McpToolException.Validation("Cursor must not be empty.", "cursor");
-            }
-
-            if (stringIdProvider.AsNonNegativeLong(cursor) is not long decodedBookId)
-            {
-                throw McpToolException.Validation("Cursor is invalid.", "cursor");
-            }
-
-            afterBookId = decodedBookId;
-        }
+        (int effectiveLimit, long? afterBookId) = McpArgumentValidator.ParsePage(
+            stringIdProvider,
+            limit,
+            cursor
+        );
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -230,13 +196,7 @@ public sealed class BooksTools(
             cancellationToken
         );
 
-        long bookId = McpArgumentValidator.DecodeRequiredKey(
-            stringIdProvider,
-            bookKey,
-            "bookKey",
-            "Book key",
-            "Book was not found."
-        );
+        long bookId = McpArgumentValidator.DecodeRequiredBookId(stringIdProvider, bookKey);
 
         DatabaseResultVariant<SuccessResult<RecipeBookDao>, NotFoundResult> result =
             await recipeBooksService.GetRecipeBookAsync(
@@ -367,9 +327,13 @@ public sealed class BooksTools(
         );
         // Optional strings bind to null both when omitted and when supplied as null;
         // inspect raw arguments to treat omission as "preserve" and explicit null as invalid.
-        bool hasName = context.Params?.Arguments?.ContainsKey("name") == true;
-        bool hasShortDescription =
-            context.Params?.Arguments?.ContainsKey("shortDescription") == true;
+        bool hasName = McpArgumentValidator.HasProvidedArgument(context, "name", name, "Name");
+        bool hasShortDescription = McpArgumentValidator.HasProvidedArgument(
+            context,
+            "shortDescription",
+            shortDescription,
+            "Short description"
+        );
         if (!hasName && !hasShortDescription)
         {
             throw McpToolException.Validation(
@@ -377,27 +341,8 @@ public sealed class BooksTools(
             );
         }
 
-        if (hasName && name is null)
-        {
-            throw McpToolException.Validation("Name must not be null.", "name");
-        }
-
-        if (hasShortDescription && shortDescription is null)
-        {
-            throw McpToolException.Validation(
-                "Short description must not be null.",
-                "shortDescription"
-            );
-        }
-
         VersionValidator.ValidateOrThrow(version);
-        long bookId = McpArgumentValidator.DecodeRequiredKey(
-            stringIdProvider,
-            bookKey,
-            "bookKey",
-            "Book key",
-            "Book was not found."
-        );
+        long bookId = McpArgumentValidator.DecodeRequiredBookId(stringIdProvider, bookKey);
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -417,6 +362,19 @@ public sealed class BooksTools(
             NotFoundResult => throw McpToolException.NotFound("Book was not found."),
             _ => throw new InvalidOperationException("Unexpected get book result."),
         };
+
+        // bail early if the book has been updated
+        if (current.ConcurrencyTag != version)
+        {
+            throw await MapConflictAsync(
+                bookKey,
+                bookId,
+                resolvedAccount.UserId,
+                new ConflictResult(current.ConcurrencyTag),
+                cancellationToken
+            );
+        }
+
         // Omitted fields preserve current values, while supplied fields replace them.
         // Unlike the REST full-replace update, callers may send only the fields to change;
         // the full merged book is still replaced in the domain update below.
@@ -505,13 +463,7 @@ public sealed class BooksTools(
     {
         McpArgumentValidator.RejectUnknownArguments(context, "bookKey", "version", "account");
         VersionValidator.ValidateOrThrow(version);
-        long bookId = McpArgumentValidator.DecodeRequiredKey(
-            stringIdProvider,
-            bookKey,
-            "bookKey",
-            "Book key",
-            "Book was not found."
-        );
+        long bookId = McpArgumentValidator.DecodeRequiredBookId(stringIdProvider, bookKey);
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -588,13 +540,7 @@ public sealed class BooksTools(
     {
         McpArgumentValidator.RejectUnknownArguments(context, "bookKey", "version", "account");
         VersionValidator.ValidateOrThrow(version);
-        long bookId = McpArgumentValidator.DecodeRequiredKey(
-            stringIdProvider,
-            bookKey,
-            "bookKey",
-            "Book key",
-            "Book was not found."
-        );
+        long bookId = McpArgumentValidator.DecodeRequiredBookId(stringIdProvider, bookKey);
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -677,13 +623,7 @@ public sealed class BooksTools(
     {
         McpArgumentValidator.RejectUnknownArguments(context, "bookKey", "version", "account");
         VersionValidator.ValidateOrThrow(version);
-        long bookId = McpArgumentValidator.DecodeRequiredKey(
-            stringIdProvider,
-            bookKey,
-            "bookKey",
-            "Book key",
-            "Book was not found."
-        );
+        long bookId = McpArgumentValidator.DecodeRequiredBookId(stringIdProvider, bookKey);
 
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,

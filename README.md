@@ -21,7 +21,9 @@ the image locally from the repository root.
 To build the image and tag it automatically using the short Git hash of your current branch checkout, run:
 
 ```bash
-podman build -t reciplex-server:$(git rev-parse --short HEAD) .
+podman build \
+  --build-arg SOURCE_REVISION_ID=$(git rev-parse HEAD) \
+  -t reciplex-server:$(git rev-parse --short HEAD) .
 ```
 
 For easier local deployment, tag this freshly built image as `latest`:
@@ -68,7 +70,7 @@ docker load -i reciplex-server-amd64.tar
 ```
 
 To build a single platform manually, use
-`docker buildx build --platform linux/amd64 --tag reciplex-server:custom --load .`
+`docker buildx build --platform linux/amd64 --build-arg SOURCE_REVISION_ID=$(git rev-parse HEAD) --tag reciplex-server:custom --load .`
 (or `linux/arm64`).
 
 **Podman**
@@ -79,8 +81,9 @@ architecture or configure QEMU/binfmt for foreign architectures):
 
 ```bash
 TAG=$(git rev-parse --short HEAD)
-podman build --platform linux/amd64 -t localhost/reciplex-server:${TAG}-amd64 .
-podman build --platform linux/arm64 -t localhost/reciplex-server:${TAG}-arm64 .
+REVISION_ID=$(git rev-parse HEAD)
+podman build --platform linux/amd64 --build-arg SOURCE_REVISION_ID=${REVISION_ID} -t localhost/reciplex-server:${TAG}-amd64 .
+podman build --platform linux/arm64 --build-arg SOURCE_REVISION_ID=${REVISION_ID} -t localhost/reciplex-server:${TAG}-arm64 .
 ```
 
 Run the ARM64 image locally with:

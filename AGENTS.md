@@ -114,7 +114,7 @@ PocketID: run `testing/pocketid/register-app.sh` (creates the client and user), 
 ## Container Deployment
 
 ```bash
-podman build -t reciplex-server:$(git rev-parse --short HEAD) .
+podman build --build-arg SOURCE_REVISION_ID=$(git rev-parse HEAD) -t reciplex-server:$(git rev-parse --short HEAD) .
 podman tag localhost/reciplex-server:$(git rev-parse --short HEAD) localhost/reciplex-server:latest
 
 podman run -d --name reciplex -p 5000:5000 \

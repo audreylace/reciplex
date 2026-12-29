@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using Reciplex.Server.Mcp.Loggers;
+using Reciplex.Server.Mcp.Metrics;
 
 namespace Reciplex.Server.Mcp.Errors;
 
@@ -11,7 +13,8 @@ namespace Reciplex.Server.Mcp.Errors;
 /// Maps tool failures to SDK tool results.
 /// </summary>
 /// <param name="logger">the logger used for unexpected failures</param>
-public sealed class McpToolResultMapper(ILogger<McpToolResultMapper> logger)
+/// <param name="metrics">the metrics recorder for workflow tool invocations</param>
+public sealed class McpToolResultMapper(ILogger<McpToolResultMapper> logger, McpToolMetrics metrics)
 {
     /// <summary>
     /// Executes a tool operation and maps failures to stable tool error results.
@@ -19,16 +22,22 @@ public sealed class McpToolResultMapper(ILogger<McpToolResultMapper> logger)
     /// <param name="action">the operation</param>
     /// <param name="toolName">the tool name for logging</param>
     /// <param name="cancellationToken">the request cancellation token</param>
+    /// <param name="recordMetrics">whether to record workflow tool invocation metrics. Defaults to false.</param>
     /// <returns>the tool result</returns>
     public async ValueTask<CallToolResult> ExecuteAsync(
         Func<ValueTask<CallToolResult>> action,
         string toolName,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool recordMetrics = false
     )
     {
+        long startTimestamp = Stopwatch.GetTimestamp();
+        bool isError = true;
         try
         {
-            return await action();
+            CallToolResult result = await action();
+            isError = result.IsError == true;
+            return result;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -58,6 +67,17 @@ public sealed class McpToolResultMapper(ILogger<McpToolResultMapper> logger)
         {
             logger.Error_ToolExecutionFailed(toolName, exception);
             return ErrorResult(McpToolException.Internal());
+        }
+        finally
+        {
+            if (recordMetrics)
+            {
+                metrics.RecordToolInvocation(
+                    toolName,
+                    Stopwatch.GetElapsedTime(startTimestamp),
+                    isError
+                );
+            }
         }
     }
 

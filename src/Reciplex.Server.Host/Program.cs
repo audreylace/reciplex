@@ -21,6 +21,7 @@ using Reciplex.Server.Database.SearchIndexDomain;
 using Reciplex.Server.Database.SearchIndexTrackingDomain;
 using Reciplex.Server.Host.Options;
 using Reciplex.Server.Mcp;
+using Reciplex.Server.Mcp.Options;
 using Reciplex.Server.Meilisearch;
 using Reciplex.Server.SearchExporter;
 using Reciplex.Server.SearchExporter.Options;
@@ -69,7 +70,11 @@ public class Program
         builder.Services.AddHealthChecks().AddDbContextCheck<ApplicationDbContext>();
 
         builder.Services.AddControllersWithViews();
-        builder.Services.AddReciplexMcp();
+        McpServerInfoOptions mcpServerInfoOptions = new();
+        builder
+            .Configuration.GetSection(McpServerInfoOptions.SectionPath)
+            .Bind(mcpServerInfoOptions);
+        builder.Services.AddReciplexMcp(mcpServerInfoOptions);
 
         builder.Services.AddSingleton<IClock>(SystemClock.Instance);
         builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
@@ -474,6 +479,7 @@ public class Program
                     .AddHttpClientInstrumentation()
                     .AddMeter("Reciplex.*")
                     .AddMeter("Microsoft.EntityFrameworkCore")
+                    .AddMeter("Experimental.ModelContextProtocol")
                     .AddOtlpExporter(options =>
                     {
                         // Pointing to VictoriaMetrics OTLP ingest endpoint

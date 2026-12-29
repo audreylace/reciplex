@@ -115,15 +115,10 @@ public sealed class DiscoveryTools(
             bookIds = [];
             foreach (string bookKey in searchArgs.BookKeys)
             {
-                if (
-                    string.IsNullOrWhiteSpace(bookKey)
-                    || stringIdProvider.AsNonNegativeLong(bookKey) is not long bookId
-                )
-                {
-                    throw McpToolException.NotFound("Book was not found.");
-                }
-
-                bookIds.Add(bookId);
+                bookIds.Add(
+                    McpArgumentValidator.DecodeOptionalBookId(stringIdProvider, bookKey)
+                        ?? throw McpToolException.NotFound("Book was not found.")
+                );
             }
         }
 

@@ -175,12 +175,7 @@ public sealed class AccountsTools(
     )
     {
         McpArgumentValidator.RejectUnknownArguments(context, "version", "displayName", "account");
-        UpdateUserArgs args = new() { DisplayName = displayName };
-        ValidationResult displayNameValidation = await new UpdateUserArgsValidator().ValidateAsync(
-            args,
-            cancellationToken
-        );
-        McpArgumentValidator.ThrowFirstErrorIfInvalid(displayNameValidation);
+        UpdateUserArgs args = await ValidateDisplayNameAsync(displayName, cancellationToken);
         VersionValidator.ValidateOrThrow(version);
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
@@ -250,10 +245,7 @@ public sealed class AccountsTools(
     {
         McpArgumentValidator.RejectUnknownArguments(context, "version", "displayName", "account");
         VersionValidator.ValidateOrThrow(version);
-        UpdateUserArgs displayNameArgs = new() { DisplayName = displayName };
-        McpArgumentValidator.ThrowFirstErrorIfInvalid(
-            await new UpdateUserArgsValidator().ValidateAsync(displayNameArgs, cancellationToken)
-        );
+        await ValidateDisplayNameAsync(displayName, cancellationToken);
         McpAccountResolver.ResolvedAccount resolvedAccount = await accountResolver.ResolveAsync(
             user,
             account,
@@ -287,6 +279,26 @@ public sealed class AccountsTools(
             default:
                 throw new InvalidOperationException("Unexpected delete account result.");
         }
+    }
+
+    /// <summary>
+    /// Validates an account display name argument and returns the update arguments.
+    /// </summary>
+    /// <param name="displayName">the display name argument</param>
+    /// <param name="cancellationToken">the cancellation token</param>
+    /// <returns>the validated update arguments</returns>
+    private static async Task<UpdateUserArgs> ValidateDisplayNameAsync(
+        string displayName,
+        CancellationToken cancellationToken
+    )
+    {
+        UpdateUserArgs args = new() { DisplayName = displayName };
+        ValidationResult validation = await new UpdateUserArgsValidator().ValidateAsync(
+            args,
+            cancellationToken
+        );
+        McpArgumentValidator.ThrowFirstErrorIfInvalid(validation);
+        return args;
     }
 
     /// <summary>

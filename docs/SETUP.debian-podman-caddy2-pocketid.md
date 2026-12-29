@@ -395,7 +395,7 @@ cd reciplex.git
 
 # Compile production image target
 COMMIT_HASH=$(git rev-parse --short HEAD)
-podman build -t reciplex-server:${COMMIT_HASH} .
+podman build --build-arg SOURCE_REVISION_ID=$(git rev-parse HEAD) -t reciplex-server:${COMMIT_HASH} .
 
 # Export compilation artifacts to global storage archive
 podman save -o /tmp/reciplex-${COMMIT_HASH}.tar localhost/reciplex-server:${COMMIT_HASH}
