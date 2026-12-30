@@ -14,6 +14,7 @@ import { SearchIconButton } from "./search-icon-button.component";
 import { TopSearchResultCard } from "./top-search-result-card.component";
 import { useActiveUserKey } from "../../../auth/hooks/useActiveUser.hook";
 import { useNeedChallengeQuery } from "../../../auth/hooks/useNeedChallengeQuery.hook";
+import { useSearchEnabledQuery } from "../../hooks/useSearchEnabledQuery.hook";
 
 /**
  * Search bar on book and recipe pages
@@ -26,16 +27,19 @@ export function TopSearch() {
   const theme = useTheme();
   const isSmall = useMediaQuery(theme.breakpoints.down("sm"));
   const isAuthenticated = challengeQuery.isSuccess && !challengeQuery.data;
+  const searchEnabledQuery = useSearchEnabledQuery();
+  const searchEnabled = searchEnabledQuery.data === true;
   const {
     isLoading: searchLoading,
     data: searchData,
     isError,
   } = useRecipeAndBookSearch({
     searchString: searchValue,
-    disable: isSmall || !searchValue || !userKey || !isAuthenticated,
+    disable:
+      isSmall || !searchValue || !userKey || !isAuthenticated || !searchEnabled,
   });
 
-  if (!userKey || !isAuthenticated) {
+  if (!userKey || !isAuthenticated || !searchEnabled) {
     return null;
   }
 

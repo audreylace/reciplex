@@ -5,10 +5,12 @@ import Box from "@mui/material/Box";
 import { BrowserTitle } from "../../../core/components/browser-title/browser-title.component";
 import { FilterDialog } from "./filter-dialog";
 import { useRecipeAndBookSearch } from "../../hooks/useRecipeAndBookSearch.hook";
+import { useSearchEnabledQuery } from "../../hooks/useSearchEnabledQuery.hook";
 import { usePageSearchState } from "./usePageSearchState.hook";
 import { ResultMapper } from "./result-mapper.component";
 import Button from "@mui/material/Button";
 import { LoadingFailedAlert } from "../../../core/components/loading-failed-alert/loading-failed-alert.component";
+import { LoadingIndicator } from "../../../core/components/loading-indicator/loading-indicator.component";
 
 /**
  * Search page body used to search for recipes and books.
@@ -23,6 +25,9 @@ export function SearchPageBody() {
     updateBookFilter,
     updateOpen,
   } = usePageSearchState();
+
+  const searchEnabledQuery = useSearchEnabledQuery();
+  const searchEnabled = searchEnabledQuery.data === true;
 
   const title = state.searchString
     ? `${state.searchString} - Search`
@@ -39,7 +44,23 @@ export function SearchPageBody() {
     searchString: state.searchString,
     searchResultKind: state.searchResultKind,
     bookFilter: state.bookFilter,
+    disable: !searchEnabled,
   });
+
+  if (searchEnabledQuery.isPending) {
+    return <LoadingIndicator />;
+  }
+
+  if (!searchEnabled) {
+    return (
+      <>
+        <BrowserTitle title="Search unavailable" />
+        <Box sx={{ textAlign: "center", p: 2 }}>
+          <Typography>Search is currently unavailable.</Typography>
+        </Box>
+      </>
+    );
+  }
 
   return (
     <>

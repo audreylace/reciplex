@@ -557,4 +557,11 @@ export interface IRecipeBookStore {
     searchString: string,
     args?: ISearchAdditionalArgs,
   ): Promise<ISearchResult>;
+
+  /**
+   * Gets whether the search feature is enabled
+   * @param userId the id of the acting user
+   * @returns promise that resolves to true when search is enabled
+   */
+  isSearchEnabled(userId: string): Promise<boolean>;
 }

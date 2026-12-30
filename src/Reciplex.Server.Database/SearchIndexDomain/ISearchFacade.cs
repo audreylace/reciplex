@@ -8,6 +8,12 @@ namespace Reciplex.Server.SearchExporter;
 public interface ISearchIndexFacade
 {
     /// <summary>
+    /// If the search feature is enabled
+    /// </summary>
+    /// <returns>true if enabled</returns>
+    bool IsEnabled();
+
+    /// <summary>
     /// Runs a search against the index
     /// </summary>
     /// <param name="userId">the if of the searching user</param>

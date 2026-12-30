@@ -14,6 +14,9 @@ sealed class SearchIndexFacade(ISearchIndexRepository searchRepo, IRecipeBooksSe
     : ISearchIndexFacade
 {
     /// <inheritdoc />
+    public bool IsEnabled() => searchRepo.IsEnabled();
+
+    /// <inheritdoc />
     public async Task<
         DatabaseResultVariant<
             BookNotFoundResult,

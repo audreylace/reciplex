@@ -25,6 +25,35 @@ public class SearchController(
 ) : ControllerBase
 {
     /// <summary>
+    /// Gets whether the search feature is enabled for the acting user
+    /// </summary>
+    /// <param name="userKey">the key of the acting user</param>
+    /// <param name="ct">async cancellation token associated with the request</param>
+    /// <returns>the json result</returns>
+    [HttpGet("enabled")]
+    public async Task<Ok<SearchEnabledJsonResponse>> GetEnabled(
+        [FromQuery(Name = "user")] string userKey,
+        CancellationToken ct
+    )
+    {
+        UserAccessResult userAccess = await HttpContext.CheckUserAccessAsync(
+            stringIdProvider,
+            userKey,
+            Scopes.BooksRead,
+            ct
+        );
+
+        return TypedResults.Ok(
+            new SearchEnabledJsonResponse()
+            {
+                Enabled =
+                    userAccess.Access == RequestAccessResult.Allowed
+                    && searchIndexFacade.IsEnabled(),
+            }
+        );
+    }
+
+    /// <summary>
     /// Searches for recipes
     /// </summary>
     /// <param name="userKey">the key of the acting user</param>

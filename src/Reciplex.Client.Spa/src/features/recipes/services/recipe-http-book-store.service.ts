@@ -146,6 +146,16 @@ interface IRecipeJson {
 }
 
 /**
+ * Shape of the search availability json returned from the server
+ */
+interface ISearchEnabledJson {
+  /**
+   * True when the search feature is enabled
+   */
+  enabled: boolean;
+}
+
+/**
  * Shape of the search response json returned from the server
  */
 interface ISearchResultJson {
@@ -653,6 +663,21 @@ export class RecipeHttpBookStore implements IRecipeBookStore {
       }),
       recipes: recipeJson.recipes,
     };
+  }
+
+  /** @inheritdoc */
+  public async isSearchEnabled(userId: string): Promise<boolean> {
+    const response = await this._searchHttpClient.httpGet(
+      "enabled",
+      this.makeQueryParams(userId),
+    );
+    const json: ISearchEnabledJson | undefined | null = await response.json();
+
+    if (!json) {
+      throw new Error("unexpected json");
+    }
+
+    return json.enabled;
   }
 
   /**
