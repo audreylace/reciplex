@@ -21,8 +21,8 @@ export default defineConfig({
         // Precache build artifacts only
         globPatterns: ["**/*.{js,css,html,svg,woff2}"],
 
-        // Exclude /api/ routes from being intercepted by the SPA fallback index.html
-        navigateFallbackDenylist: [/^\/api/],
+        // Exclude /api/ and /.well-known/ routes from being intercepted by the SPA fallback index.html
+        navigateFallbackDenylist: [/^\/api/, /^\/\.well-known/],
 
         runtimeCaching: [
           {
