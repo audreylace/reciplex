@@ -251,6 +251,7 @@ public sealed class JwtBearerAuthenticationTests
         );
         string challenge = string.Join(" ", response.Headers.WwwAuthenticate);
         Assert.Contains("error=", challenge, StringComparison.Ordinal);
+        Assert.DoesNotContain("Bearer,", challenge, StringComparison.Ordinal);
         Assert.Contains(
             "resource_metadata=\"https://reciplex.example.com/.well-known/oauth-protected-resource\"",
             challenge,
@@ -330,6 +331,20 @@ public sealed class JwtBearerAuthenticationTests
                     .Select(element => element.GetString()!),
             ]
         );
+    }
+
+    [Fact]
+    public async Task MapProtectedResourceMetadata_ResourcePath_ReturnsMetadata()
+    {
+        await using TestHost host = await TestHost.StartAsync();
+
+        string metadata = await host.Client.GetStringAsync(
+            $"{ProtectedResourceMetadataEndpoint.Path}/test/resource"
+        );
+        using JsonDocument document = JsonDocument.Parse(metadata);
+        JsonElement root = document.RootElement;
+
+        Assert.Equal(Audience, root.GetProperty("resource").GetString());
     }
 
     [Fact]
@@ -702,7 +717,7 @@ public sealed class JwtBearerAuthenticationTests
             WebApplication app = builder.Build();
             app.UseAuthentication();
             app.UseAuthorization();
-            app.MapProtectedResourceMetadata();
+            app.MapProtectedResourceMetadata("/test/resource");
             app.MapGet(
                 "/test/login",
                 async (HttpContext context, string? scopes) =>

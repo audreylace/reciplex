@@ -143,7 +143,8 @@ public class Program
         UseProxySupport(app);
         app.UseAuthorization();
         app.UseRateLimiter();
-        app.MapProtectedResourceMetadata();
+        app.MapProtectedResourceMetadata(McpEndpointExtensions.Path);
+        app.MapGet("/.well-known/{**path}", () => Results.NotFound());
         app.MapGroup("/api/v1").MapControllers().RequireAuthorization(ApiScopePolicy);
         app.MapReciplexMcp();
         app.MapStaticAssets();

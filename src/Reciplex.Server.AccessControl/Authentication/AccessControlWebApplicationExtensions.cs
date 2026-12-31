@@ -312,8 +312,15 @@ public static class AccessControlWebApplicationExtensions
 
         if (!existing.Contains("resource_metadata=", StringComparison.Ordinal))
         {
+            string separator = string.Equals(
+                existing.Trim(),
+                "Bearer",
+                StringComparison.OrdinalIgnoreCase
+            )
+                ? " "
+                : ", ";
             response.Headers.WWWAuthenticate =
-                $"{existing}, resource_metadata=\"{resourceMetadataUrl}\"";
+                $"{existing}{separator}resource_metadata=\"{resourceMetadataUrl}\"";
         }
     }
 

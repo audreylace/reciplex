@@ -40,41 +40,53 @@ public static class ProtectedResourceMetadataEndpoint
     /// Maps the protected resource metadata endpoint.
     /// </summary>
     /// <param name="app">the application to map the endpoint on</param>
+    /// <param name="resourcePaths">resource paths for path-scoped metadata endpoints</param>
     /// <returns><paramref name="app"/></returns>
-    public static WebApplication MapProtectedResourceMetadata(this WebApplication app)
+    public static WebApplication MapProtectedResourceMetadata(
+        this WebApplication app,
+        params string[] resourcePaths
+    )
     {
-        app.MapGet(
-            Path,
-            (
-                IOptions<ReciplexOpenIdConnectOptions> oidcOptions,
-                IOptions<ReciplexJwtOptions> jwtOptions
-            ) =>
-            {
-                if (!jwtOptions.Value.Enable)
-                {
-                    return TypedResults.NotFound();
-                }
-
-                string resource = oidcOptions.Value.Audience;
-                string[] authorizationServers =
-                    oidcOptions.Value.Enable
-                    && !string.IsNullOrWhiteSpace(oidcOptions.Value.Authority)
-                        ? [oidcOptions.Value.Authority]
-                        : [];
-
-                return Results.Ok(
-                    new ProtectedResourceMetadataResponse
-                    {
-                        Resource = resource,
-                        AuthorizationServers =
-                            authorizationServers.Length == 0 ? null : authorizationServers,
-                        BearerMethodsSupported = ["header"],
-                        ScopesSupported = [.. Scopes.Supported],
-                    }
-                );
-            }
-        );
+        app.MapGet(Path, GetMetadata);
+        foreach (string resourcePath in resourcePaths)
+        {
+            app.MapGet($"{Path}{resourcePath}", GetMetadata);
+        }
 
         return app;
+    }
+
+    /// <summary>
+    /// Builds the protected resource metadata response.
+    /// </summary>
+    /// <param name="oidcOptions">the OpenID Connect options</param>
+    /// <param name="jwtOptions">the JWT options</param>
+    /// <returns>the metadata response, or 404 when JWT authentication is disabled</returns>
+    private static IResult GetMetadata(
+        IOptions<ReciplexOpenIdConnectOptions> oidcOptions,
+        IOptions<ReciplexJwtOptions> jwtOptions
+    )
+    {
+        if (!jwtOptions.Value.Enable)
+        {
+            return TypedResults.NotFound();
+        }
+
+        string resource = oidcOptions.Value.Audience;
+        string[] authorizationServers =
+            oidcOptions.Value.Enable && !string.IsNullOrWhiteSpace(oidcOptions.Value.Authority)
+                ? [oidcOptions.Value.Authority]
+                : [];
+
+        return Results.Ok(
+            new ProtectedResourceMetadataResponse
+            {
+                Resource = resource,
+                AuthorizationServers =
+                    authorizationServers.Length == 0 ? null : authorizationServers,
+                BearerMethodsSupported = ["header"],
+                ScopesSupported = [.. Scopes.Supported],
+            }
+        );
     }
 }

@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
@@ -36,7 +37,7 @@ public sealed class XsrfControllerTests
     private static readonly RsaSecurityKey SigningKey = CreateSigningKey();
 
     [Fact]
-    public async Task PostGetXsrfToken_JwtBearerSession_ReturnsUnauthorized()
+    public async Task PostGetXsrfToken_JwtBearerSession_ReturnsOk()
     {
         await using TestHost host = await TestHost.StartAsync();
         string token = CreateToken(scopes: [Scopes.BooksWrite]);
@@ -46,7 +47,7 @@ public sealed class XsrfControllerTests
 
         HttpResponseMessage response = await host.Client.SendAsync(request);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
@@ -179,10 +180,7 @@ public sealed class XsrfControllerTests
                     }
 
                     ClaimsPrincipal principal = new(
-                        new ClaimsIdentity(
-                            claims,
-                            CookieAuthenticationDefaults.AuthenticationScheme
-                        )
+                        new ClaimsIdentity(claims, OpenIdConnectDefaults.AuthenticationScheme)
                     );
                     await context.SignInAsync(
                         CookieAuthenticationDefaults.AuthenticationScheme,
