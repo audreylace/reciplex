@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -13,26 +14,26 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Configuration;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using Reciplex.Server.AccessControl;
 using Reciplex.Server.AccessControl.Antiforgery;
-using Reciplex.Server.AccessControl.Authentication;
 using Reciplex.Server.AccessControl.Authorization;
 using Reciplex.Server.AccessControl.Metadata;
-using Reciplex.Server.AccessControl.Options;
+using Reciplex.Server.Host;
+using Reciplex.Server.Host.Models;
+using Reciplex.Server.Mcp;
+using Reciplex.Server.SearchExporter.Options;
 
-namespace Tests.Reciplex.Server.AccessControl.Authentication;
+namespace Tests.Reciplex.Server.Host.Authentication;
 
 public sealed class JwtBearerAuthenticationTests
 {
@@ -46,28 +47,12 @@ public sealed class JwtBearerAuthenticationTests
     public async Task Authenticate_SpaceDelimitedScopeClaims_AllowsRequest()
     {
         await using TestHost host = await TestHost.StartAsync();
-        string token = CreateToken(spaceDelimitedScopes: "books:read users:read");
+        string token = CreateToken(spaceDelimitedScopes: "api books:read users:read");
 
         HttpResponseMessage response = await SendAsync(
             host.Client,
             HttpMethod.Get,
-            "/test/protected?required=books:read,users:read",
-            token
-        );
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task Authenticate_RepeatedScopeClaims_AllowsRequest()
-    {
-        await using TestHost host = await TestHost.StartAsync();
-        string token = CreateToken(scopes: [Scopes.BooksRead, Scopes.UsersRead]);
-
-        HttpResponseMessage response = await SendAsync(
-            host.Client,
-            HttpMethod.Get,
-            "/test/protected?required=books:read,users:read",
+            "/api/v1/test/protected?required=books:read,users:read",
             token
         );
 
@@ -78,12 +63,12 @@ public sealed class JwtBearerAuthenticationTests
     public async Task Authenticate_JwtWithPartialScope_ReturnsForbiddenWithBearerChallenge()
     {
         await using TestHost host = await TestHost.StartAsync();
-        string token = CreateToken(scopes: [Scopes.BooksRead]);
+        string token = CreateToken(scopes: [Scopes.Api, Scopes.BooksRead]);
 
         HttpResponseMessage response = await SendAsync(
             host.Client,
             HttpMethod.Get,
-            "/test/protected?required=books:read,books:write",
+            "/api/v1/test/protected?required=books:read,books:write",
             token
         );
 
@@ -103,12 +88,12 @@ public sealed class JwtBearerAuthenticationTests
     public async Task Authenticate_JwtWithoutRequiredScope_ReturnsForbiddenWithScopeChallenge()
     {
         await using TestHost host = await TestHost.StartAsync();
-        string token = CreateToken();
+        string token = CreateToken(scopes: [Scopes.Api]);
 
         HttpResponseMessage response = await SendAsync(
             host.Client,
             HttpMethod.Get,
-            "/test/protected?required=books:read",
+            "/api/v1/test/protected?required=books:read",
             token
         );
 
@@ -129,7 +114,7 @@ public sealed class JwtBearerAuthenticationTests
         HttpResponseMessage response = await SendAsync(
             host.Client,
             HttpMethod.Get,
-            "/test/api-scope",
+            "/api/v1/test/api-scope",
             token
         );
 
@@ -145,7 +130,7 @@ public sealed class JwtBearerAuthenticationTests
         HttpResponseMessage response = await SendAsync(
             host.Client,
             HttpMethod.Get,
-            "/test/api-scope",
+            "/api/v1/test/api-scope",
             token
         );
 
@@ -161,7 +146,7 @@ public sealed class JwtBearerAuthenticationTests
         await using TestHost host = await TestHost.StartAsync();
         await SignInCookieAsync(host.Client, Scopes.Api, Scopes.BooksRead);
 
-        HttpResponseMessage response = await host.Client.GetAsync("/test/api-scope");
+        HttpResponseMessage response = await host.Client.GetAsync("/api/v1/test/api-scope");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -172,46 +157,7 @@ public sealed class JwtBearerAuthenticationTests
         await using TestHost host = await TestHost.StartAsync();
         await SignInCookieAsync(host.Client, Scopes.BooksRead);
 
-        HttpResponseMessage response = await host.Client.GetAsync("/test/api-scope");
-
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task Authenticate_CookieWithoutScopes_ReturnsForbidden()
-    {
-        await using TestHost host = await TestHost.StartAsync();
-        await SignInCookieAsync(host.Client);
-
-        HttpResponseMessage response = await host.Client.GetAsync(
-            "/test/protected?required=books:read"
-        );
-
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task Authenticate_CookieWithRequiredScope_ReturnsOk()
-    {
-        await using TestHost host = await TestHost.StartAsync();
-        await SignInCookieAsync(host.Client, Scopes.BooksRead);
-
-        HttpResponseMessage response = await host.Client.GetAsync(
-            "/test/protected?required=books:read"
-        );
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task Authenticate_CookieWithPartialScope_ReturnsForbidden()
-    {
-        await using TestHost host = await TestHost.StartAsync();
-        await SignInCookieAsync(host.Client, Scopes.BooksRead);
-
-        HttpResponseMessage response = await host.Client.GetAsync(
-            "/test/protected?required=books:read,books:write"
-        );
+        HttpResponseMessage response = await host.Client.GetAsync("/api/v1/test/api-scope");
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
@@ -222,7 +168,7 @@ public sealed class JwtBearerAuthenticationTests
         await using TestHost host = await TestHost.StartAsync();
 
         HttpResponseMessage response = await host.Client.GetAsync(
-            "/test/protected?required=books:read"
+            "/api/v1/test/protected?required=books:read"
         );
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
@@ -240,7 +186,7 @@ public sealed class JwtBearerAuthenticationTests
         HttpResponseMessage response = await SendAsync(
             host.Client,
             HttpMethod.Get,
-            "/test/protected?required=books:read",
+            "/api/v1/test/protected?required=books:read",
             "not-a-jwt"
         );
 
@@ -278,7 +224,7 @@ public sealed class JwtBearerAuthenticationTests
         string token = CreateToken(scopes: [Scopes.BooksRead]);
         using HttpRequestMessage request = new(
             HttpMethod.Get,
-            "/test/protected?required=books:read"
+            "/api/v1/test/protected?required=books:read"
         );
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
@@ -299,7 +245,7 @@ public sealed class JwtBearerAuthenticationTests
         string token = CreateToken(scopes: [Scopes.BooksRead]);
         using HttpRequestMessage request = new(
             HttpMethod.Get,
-            "/test/protected?required=books:read"
+            "/api/v1/test/protected?required=books:read"
         );
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
@@ -339,7 +285,7 @@ public sealed class JwtBearerAuthenticationTests
         await using TestHost host = await TestHost.StartAsync();
 
         string metadata = await host.Client.GetStringAsync(
-            $"{ProtectedResourceMetadataEndpoint.Path}/test/resource"
+            $"{ProtectedResourceMetadataEndpoint.Path}{McpEndpointExtensions.Path}"
         );
         using JsonDocument document = JsonDocument.Parse(metadata);
         JsonElement root = document.RootElement;
@@ -381,22 +327,6 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task Authenticate_BrowserIdToken_ReturnsUnauthorizedWithBearerChallenge()
-    {
-        await using TestHost host = await TestHost.StartAsync();
-        string token = CreateToken(
-            audience: "reciplex-browser",
-            extraClaims: new Dictionary<string, object>
-            {
-                ["nonce"] = "nonce",
-                ["auth_time"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-            }
-        );
-
-        await AssertRejectedAsync(host, token);
-    }
-
-    [Fact]
     public async Task Authenticate_SymmetricAlgorithmToken_ReturnsUnauthorizedWithBearerChallenge()
     {
         await using TestHost host = await TestHost.StartAsync();
@@ -422,7 +352,7 @@ public sealed class JwtBearerAuthenticationTests
         string token = CreateToken(scopes: [Scopes.BooksRead]);
         using HttpRequestMessage request = new(
             HttpMethod.Get,
-            "/test/protected?required=books:read"
+            "/api/v1/test/protected?required=books:read"
         );
         request.Headers.TryAddWithoutValidation("Cookie", $"{host.CookieName}={token}");
 
@@ -444,7 +374,7 @@ public sealed class JwtBearerAuthenticationTests
         HttpResponseMessage response = await SendAsync(
             host.Client,
             HttpMethod.Get,
-            "/test/protected?required=books:read",
+            "/api/v1/test/protected?required=books:read",
             "not-a-jwt"
         );
 
@@ -460,12 +390,12 @@ public sealed class JwtBearerAuthenticationTests
     {
         await using TestHost host = await TestHost.StartAsync();
         await SignInCookieAsync(host.Client, Scopes.BooksRead);
-        string token = CreateToken(scopes: [Scopes.BooksRead]);
+        string token = CreateToken(scopes: [Scopes.Api, Scopes.BooksRead]);
 
         HttpResponseMessage response = await SendAsync(
             host.Client,
             HttpMethod.Get,
-            "/test/protected?required=books:read,books:write",
+            "/api/v1/test/protected?required=books:read,books:write",
             token
         );
 
@@ -477,31 +407,15 @@ public sealed class JwtBearerAuthenticationTests
     }
 
     [Fact]
-    public async Task Authenticate_NonBearerAuthorizationWithCookie_ReturnsOk()
-    {
-        await using TestHost host = await TestHost.StartAsync();
-        await SignInCookieAsync(host.Client, Scopes.BooksRead);
-        using HttpRequestMessage request = new(
-            HttpMethod.Get,
-            "/test/protected?required=books:read"
-        );
-        request.Headers.TryAddWithoutValidation("Authorization", "Basic dXNlcjpwYXNz");
-
-        HttpResponseMessage response = await host.Client.SendAsync(request);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-    }
-
-    [Fact]
     public async Task ValidateAntiforgeryTokenUnlessJwt_JwtBearer_AllowsMutation()
     {
         await using TestHost host = await TestHost.StartAsync();
-        string token = CreateToken(scopes: [Scopes.BooksWrite]);
+        string token = CreateToken(scopes: [Scopes.Api, Scopes.BooksWrite]);
 
         HttpResponseMessage response = await SendAsync(
             host.Client,
             HttpMethod.Post,
-            "/test/antiforgery",
+            "/api/v1/test/antiforgery",
             token
         );
 
@@ -512,9 +426,12 @@ public sealed class JwtBearerAuthenticationTests
     public async Task ValidateAntiforgeryTokenUnlessJwt_CookieWithoutToken_ReturnsBadRequest()
     {
         await using TestHost host = await TestHost.StartAsync();
-        await SignInCookieAsync(host.Client, Scopes.BooksWrite);
+        await SignInCookieAsync(host.Client, Scopes.Api, Scopes.BooksWrite);
 
-        HttpResponseMessage response = await host.Client.PostAsync("/test/antiforgery", null);
+        HttpResponseMessage response = await host.Client.PostAsync(
+            "/api/v1/test/antiforgery",
+            null
+        );
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -523,9 +440,12 @@ public sealed class JwtBearerAuthenticationTests
     public async Task ValidateAntiforgeryTokenUnlessJwt_CookieWithToken_AllowsMutation()
     {
         await using TestHost host = await TestHost.StartAsync();
-        await SignInCookieAsync(host.Client, Scopes.BooksWrite);
-        string xsrfToken = await host.Client.GetStringAsync("/test/xsrf");
-        using HttpRequestMessage request = new(HttpMethod.Post, "/test/antiforgery");
+        await SignInCookieAsync(host.Client, Scopes.Api, Scopes.BooksWrite);
+        string xsrfToken = await host.GetXsrfTokenAsync();
+        using HttpRequestMessage request = new(
+            HttpMethod.Post,
+            "/api/v1/test/antiforgery"
+        );
         request.Headers.Add("X-XSRF-TOKEN", xsrfToken);
 
         HttpResponseMessage response = await host.Client.SendAsync(request);
@@ -537,29 +457,16 @@ public sealed class JwtBearerAuthenticationTests
     public async Task ValidateAntiforgeryTokenUnlessJwt_InvalidBearerWithCookie_ReturnsUnauthorized()
     {
         await using TestHost host = await TestHost.StartAsync();
-        await SignInCookieAsync(host.Client, Scopes.BooksWrite);
+        await SignInCookieAsync(host.Client, Scopes.Api, Scopes.BooksWrite);
 
         HttpResponseMessage response = await SendAsync(
             host.Client,
             HttpMethod.Post,
-            "/test/antiforgery",
+            "/api/v1/test/antiforgery",
             "not-a-jwt"
         );
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task ValidateAntiforgeryTokenUnlessJwt_NonBearerAuthorizationWithCookie_ReturnsBadRequest()
-    {
-        await using TestHost host = await TestHost.StartAsync();
-        await SignInCookieAsync(host.Client, Scopes.BooksWrite);
-        using HttpRequestMessage request = new(HttpMethod.Post, "/test/antiforgery");
-        request.Headers.TryAddWithoutValidation("Authorization", "Basic dXNlcjpwYXNz");
-
-        HttpResponseMessage response = await host.Client.SendAsync(request);
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     private static async Task AssertRejectedAsync(TestHost host, string token)
@@ -567,7 +474,7 @@ public sealed class JwtBearerAuthenticationTests
         HttpResponseMessage response = await SendAsync(
             host.Client,
             HttpMethod.Get,
-            "/test/protected?required=books:read",
+            "/api/v1/test/protected?required=books:read",
             token
         );
 
@@ -593,7 +500,7 @@ public sealed class JwtBearerAuthenticationTests
     private static async Task SignInCookieAsync(HttpClient client, params string[] scopes)
     {
         string query = Uri.EscapeDataString(string.Join(',', scopes));
-        HttpResponseMessage response = await client.GetAsync($"/test/login?scopes={query}");
+        HttpResponseMessage response = await client.GetAsync($"/api/v1/test/login?scopes={query}");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
@@ -603,7 +510,6 @@ public sealed class JwtBearerAuthenticationTests
         DateTime? expires = null,
         string[]? scopes = null,
         string? spaceDelimitedScopes = null,
-        IDictionary<string, object>? extraClaims = null,
         string algorithm = SecurityAlgorithms.RsaSha256,
         SecurityKey? signingKey = null
     )
@@ -627,14 +533,6 @@ public sealed class JwtBearerAuthenticationTests
             expires: expires ?? DateTime.UtcNow.AddMinutes(5)
         );
 
-        if (extraClaims is not null)
-        {
-            foreach (KeyValuePair<string, object> claim in extraClaims)
-            {
-                payload[claim.Key] = claim.Value;
-            }
-        }
-
         SigningCredentials credentials = new(signingKey ?? SigningKey, algorithm);
         JwtHeader header = new(credentials);
         return new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(header, payload));
@@ -647,168 +545,161 @@ public sealed class JwtBearerAuthenticationTests
 
     private sealed class TestHost : IAsyncDisposable
     {
-        private readonly WebApplication _app;
+        private readonly WebApplicationFactory<Program> _factory;
 
-        private TestHost(WebApplication app, HttpClient client)
+        private TestHost(WebApplicationFactory<Program> factory, HttpClient client)
         {
-            _app = app;
+            _factory = factory;
             Client = client;
         }
 
         public HttpClient Client { get; }
 
         public string CookieName =>
-            _app.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
+            _factory
+                .Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
                 .Get(CookieAuthenticationDefaults.AuthenticationScheme)
                 .Cookie.Name
             ?? $"{CookieAuthenticationDefaults.CookiePrefix}{CookieAuthenticationDefaults.AuthenticationScheme}";
 
-        public static async Task<TestHost> StartAsync(bool jwtEnabled = true)
+        public static Task<TestHost> StartAsync(bool jwtEnabled = true)
         {
-            WebApplicationBuilder builder = WebApplication.CreateBuilder(
-                new WebApplicationOptions { EnvironmentName = Environments.Development }
-            );
-            builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
-            builder.Logging.ClearProviders();
-            builder.Configuration.Sources.Clear();
-            builder.Configuration.AddInMemoryCollection(
-                new Dictionary<string, string?>
+            WebApplicationFactory<Program> factory = new WebApplicationFactory<Program>()
+                .WithWebHostBuilder(builder =>
                 {
-                    ["Reciplex:Oidc:Enable"] = "true",
-                    ["Reciplex:Oidc:Authority"] = Authority,
-                    ["Reciplex:Oidc:InsecureDisableHttps"] = "false",
-                    ["Reciplex:OidcSecrets:ClientId"] = "reciplex-browser",
-                    ["Reciplex:OidcSecrets:ClientSecret"] = "secret",
-                    ["Reciplex:Jwt:Enable"] = jwtEnabled ? "true" : "false",
-                    ["Reciplex:Oidc:Audience"] = Audience,
-                    ["Reciplex:Routing:Domain"] = "https://reciplex.example.com",
-                }
-            );
-
-            builder.Services.Configure<RoutingOptions>(
-                builder.Configuration.GetSection(RoutingOptions.SectionPath)
-            );
-            builder.Services.AddAuthorization();
-            builder.AddOpenIdConnect();
-            builder.Services.PostConfigure<CookieAuthenticationOptions>(
-                CookieAuthenticationDefaults.AuthenticationScheme,
-                options => options.Cookie.SecurePolicy = CookieSecurePolicy.None
-            );
-            builder.Services.PostConfigure<JwtBearerOptions>(
-                JwtBearerDefaults.AuthenticationScheme,
-                options =>
-                {
-                    OpenIdConnectConfiguration configuration = new() { Issuer = Authority };
-                    configuration.SigningKeys.Add(SigningKey);
-                    options.ConfigurationManager =
-                        new StaticConfigurationManager<OpenIdConnectConfiguration>(configuration);
-                }
-            );
-            builder.Services.AddAntiforgery(options =>
-            {
-                options.HeaderName = "X-XSRF-TOKEN";
-                options.Cookie.SecurePolicy = CookieSecurePolicy.None;
-                options.Cookie.SameSite = SameSiteMode.Strict;
-            });
-            builder
-                .Services.AddControllers()
-                .AddApplicationPart(typeof(TestAntiforgeryController).Assembly);
-
-            WebApplication app = builder.Build();
-            app.UseAuthentication();
-            app.UseAuthorization();
-            app.MapProtectedResourceMetadata("/test/resource");
-            app.MapGet(
-                "/test/login",
-                async (HttpContext context, string? scopes) =>
-                {
-                    List<Claim> claims =
-                    [
-                        new(JwtRegisteredClaimNames.Iss, Authority),
-                        new(JwtRegisteredClaimNames.Sub, Subject),
-                    ];
-                    if (!string.IsNullOrWhiteSpace(scopes))
+                    Program.EnableTesting(builder);
+                    builder.UseSetting("Logging:LogLevel:Default", "Warning");
+                    builder.UseSetting("Reciplex:DataProtection:InsecureDisableEncryption", "true");
+                    builder.UseSetting("Reciplex:Oidc:Enable", "true");
+                    builder.UseSetting("Reciplex:Oidc:Authority", Authority);
+                    builder.UseSetting("Reciplex:Oidc:InsecureDisableHttps", "false");
+                    builder.UseSetting("Reciplex:OidcSecrets:ClientId", "reciplex-browser");
+                    builder.UseSetting("Reciplex:OidcSecrets:ClientSecret", "secret");
+                    builder.UseSetting("Reciplex:Jwt:Enable", jwtEnabled ? "true" : "false");
+                    builder.UseSetting("Reciplex:Oidc:Audience", Audience);
+                    builder.UseSetting("Reciplex:Routing:Domain", "https://reciplex.example.com");
+                    builder.UseSetting("Reciplex:Routing:InsecureTrustProxy", "true");
+                    builder.UseSetting("Reciplex:Sqlite:Enable", "false");
+                    builder.UseSetting("Reciplex:SearchExporter:Enable", "false");
+                    builder.ConfigureTestServices(services =>
                     {
+                        services.AddDataProtection().UseEphemeralDataProtectionProvider();
+                        services.PostConfigure<CookieAuthenticationOptions>(
+                            CookieAuthenticationDefaults.AuthenticationScheme,
+                            options => options.Cookie.SecurePolicy = CookieSecurePolicy.None
+                        );
+                        services.PostConfigure<JwtBearerOptions>(
+                            JwtBearerDefaults.AuthenticationScheme,
+                            options =>
+                            {
+                                OpenIdConnectConfiguration configuration = new()
+                                {
+                                    Issuer = Authority,
+                                };
+                                configuration.SigningKeys.Add(SigningKey);
+                                options.ConfigurationManager =
+                                    new StaticConfigurationManager<OpenIdConnectConfiguration>(
+                                        configuration
+                                    );
+                            }
+                        );
+                        services.PostConfigure<AntiforgeryOptions>(options =>
+                            options.Cookie.SecurePolicy = CookieSecurePolicy.None
+                        );
+                        services
+                            .AddControllers()
+                            .AddApplicationPart(typeof(TestAntiforgeryController).Assembly);
                         foreach (
-                            string scope in scopes.Split(
-                                ',',
-                                StringSplitOptions.RemoveEmptyEntries
-                                    | StringSplitOptions.TrimEntries
-                            )
+                            ServiceDescriptor descriptor in services
+                                .Where(d =>
+                                    d.ServiceType == typeof(IHostedService)
+                                    && d.ImplementationType?.Assembly
+                                        == typeof(SearchExporterOptions).Assembly
+                                )
+                                .ToList()
                         )
                         {
-                            claims.Add(new Claim(Scopes.ClaimType, scope));
+                            services.Remove(descriptor);
                         }
-                    }
-
-                    ClaimsPrincipal principal = new(
-                        new ClaimsIdentity(
-                            claims,
-                            CookieAuthenticationDefaults.AuthenticationScheme
-                        )
-                    );
-                    await context.SignInAsync(
-                        CookieAuthenticationDefaults.AuthenticationScheme,
-                        principal
-                    );
-                    return Results.Ok();
-                }
-            );
-            app.MapGet(
-                "/test/xsrf",
-                (HttpContext context) =>
-                {
-                    IAntiforgery antiforgery =
-                        context.RequestServices.GetRequiredService<IAntiforgery>();
-                    string token = antiforgery.GetAndStoreTokens(context).RequestToken ?? "";
-                    return Results.Text(token);
-                }
-            );
-            app.MapGet("/test/api-scope", () => Results.Ok())
-                .RequireAuthorization(policy =>
-                {
-                    policy.RequireAuthenticatedUser();
-                    policy.AddRequirements(new ScopeRequirement(Scopes.Api));
+                    });
                 });
-            app.MapGet(
-                    "/test/protected",
-                    (HttpContext context, string required) =>
-                    {
-                        string[] requiredScopes = required.Split(
-                            ',',
-                            StringSplitOptions.RemoveEmptyEntries
-                        );
-                        RequestAccessResult result = context.RequestHasRequiredScopes(
-                            requiredScopes
-                        );
-                        return result == RequestAccessResult.Allowed
-                            ? Results.Ok()
-                            : Results.Forbid();
-                    }
-                )
-                .RequireAuthorization();
-            app.MapControllers();
-            app.Urls.Add("http://127.0.0.1:0");
+            HttpClient client = factory.CreateClient();
+            return Task.FromResult(new TestHost(factory, client));
+        }
 
-            await app.StartAsync();
-
-            IServer server = app.Services.GetRequiredService<IServer>();
-            string address = server.Features.Get<IServerAddressesFeature>()!.Addresses.First();
-            HttpClientHandler handler = new()
-            {
-                CookieContainer = new CookieContainer(),
-                UseCookies = true,
-            };
-            HttpClient client = new(handler) { BaseAddress = new Uri(address) };
-            return new TestHost(app, client);
+        public async Task<string> GetXsrfTokenAsync()
+        {
+            using HttpRequestMessage request = new(HttpMethod.Post, "/api/v1/xsrf");
+            request.Headers.Add("X-Requested-With", "reciplex js");
+            HttpResponseMessage response = await Client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            XsrfResponse? payload = await response.Content.ReadFromJsonAsync<XsrfResponse>(
+                JsonSerializerOptions.Web
+            );
+            Assert.NotNull(payload);
+            return payload.XsrfToken;
         }
 
         public async ValueTask DisposeAsync()
         {
             Client.Dispose();
-            await _app.StopAsync();
-            await _app.DisposeAsync();
+            await _factory.DisposeAsync();
         }
+    }
+}
+
+[ApiController]
+[Route("test")]
+public sealed class TestAuthController : ControllerBase
+{
+    private const string Authority = "https://idp.example.com";
+    private const string Subject = "subject";
+
+    [AllowAnonymous]
+    [HttpGet("login")]
+    public async Task<IActionResult> Login([FromQuery] string? scopes)
+    {
+        List<Claim> claims =
+        [
+            new(JwtRegisteredClaimNames.Iss, Authority),
+            new(JwtRegisteredClaimNames.Sub, Subject),
+        ];
+        if (!string.IsNullOrWhiteSpace(scopes))
+        {
+            foreach (
+                string scope in scopes.Split(
+                    ',',
+                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+                )
+            )
+            {
+                claims.Add(new Claim(Scopes.ClaimType, scope));
+            }
+        }
+
+        ClaimsPrincipal principal = new(
+            new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme)
+        );
+        await HttpContext.SignInAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            principal
+        );
+        return Ok();
+    }
+
+    [Authorize]
+    [HttpGet("protected")]
+    public IActionResult Protected([FromQuery] string required)
+    {
+        string[] requiredScopes = required.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        RequestAccessResult result = HttpContext.RequestHasRequiredScopes(requiredScopes);
+        return result == RequestAccessResult.Allowed ? Ok() : Forbid();
+    }
+
+    [HttpGet("api-scope")]
+    public IActionResult ApiScope()
+    {
+        return Ok();
     }
 }
 

@@ -1,9 +1,11 @@
 using System.Security.Cryptography.X509Certificates;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration.Json;
 using Microsoft.Extensions.Options;
 using NodaTime;
 using OpenTelemetry.Metrics;
@@ -35,6 +37,21 @@ public class Program
     private const string ApiScopePolicy = "ReciplexApiScope";
 
     /// <summary>
+    /// Test environment string
+    /// </summary>
+    internal const string TestingEnvironment = "Testing";
+
+    /// <summary>
+    /// Enables the testing environment and bypasses custom command line argument parsing
+    /// </summary>
+    /// <param name="builder">the web host builder</param>
+    internal static void EnableTesting(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment(TestingEnvironment);
+        builder.UseSetting("noArgs", "");
+    }
+
+    /// <summary>
     /// Main entry point for application
     /// </summary>
     /// <param name="args"></param>
@@ -42,6 +59,18 @@ public class Program
     private static async Task Main(string[] args)
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+
+        if (builder.Environment.IsEnvironment(TestingEnvironment))
+        {
+            foreach (
+                JsonConfigurationSource source in builder
+                    .Configuration.Sources.OfType<JsonConfigurationSource>()
+                    .ToList()
+            )
+            {
+                builder.Configuration.Sources.Remove(source);
+            }
+        }
 
         ParseAndApplyArgs(
             builder,
@@ -607,7 +636,11 @@ public class Program
         resetSearchIndex = false;
         migrate = false;
 
-        if (!args.Any(arg => arg == "--noArgs"))
+        if (
+            !args.Any(arg =>
+                arg == "--noArgs" || arg.StartsWith("--noArgs=", StringComparison.Ordinal)
+            )
+        )
         {
             // Add custom config paths from command line
             for (int i = 0; i < args.Length; i++)
