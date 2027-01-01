@@ -303,13 +303,16 @@ public sealed class RecipeBookTrashServiceTests : IAsyncLifetime
             ownerId,
             trashedTime: Now - 500,
             purgeAfter: Now - 1,
-            nextDeletePoll: Now + 1000
+            nextDeletePoll: Now + 1000,
+            nextDeletePollCounter: 5
         );
 
         int updated = await _booksService.ClearBookDeletionBackoffAsync(CancellationToken.None);
 
         Assert.Equal(1, updated);
-        Assert.Equal(0, (await LoadBookAsync(bookId)).NextDeletePoll);
+        RecipeBookDbObject book = await LoadBookAsync(bookId);
+        Assert.Equal(0, book.NextDeletePoll);
+        Assert.Equal(0, book.NextDeletePollCounter);
     }
 
     [Fact]

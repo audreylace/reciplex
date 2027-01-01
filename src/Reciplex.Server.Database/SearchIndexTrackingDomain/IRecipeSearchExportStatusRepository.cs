@@ -187,6 +187,14 @@ public interface IRecipeSearchExportStatusRepository
     public Task<bool> SetBookAndRecipesAsPendingDeleteAsync(long bookId, CancellationToken ct);
 
     /// <summary>
+    /// Removes unleased pending-delete tracker rows for entities whose retention deadline has
+    /// passed. Used when search is disabled and deletion attempts cannot run.
+    /// </summary>
+    /// <param name="ct">async cancellation token</param>
+    /// <returns>number of rows removed</returns>
+    Task<int> AbandonExpiredPendingDeletesAsync(CancellationToken ct);
+
+    /// <summary>
     /// Removes tracker rows that no longer need to be retained. Confirmed deletions, and
     /// unconfirmed deletions whose retry count is exhausted, are removed when their entity
     /// reaches its permanent-deletion deadline. Tracker rows are never removed during retention.

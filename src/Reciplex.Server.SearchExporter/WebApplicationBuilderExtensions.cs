@@ -33,6 +33,7 @@ public static class WebApplicationBuilderExtensions
         builder.Configuration.GetSection(SearchExporterOptions.SectionPath).Bind(configOptions);
 
         builder.Services.AddSingleton<SearchExporterMetrics>();
+        builder.Services.AddHostedService<PurgeMarkedForDeletionHostedService>();
         builder.Services.AddHostedService<RecipeSearchHostedBackgroundService>();
         builder.Services.AddSingleton<IMeilisearchClient, MeilisearchClient>();
         IHttpClientBuilder httpClientBuilder = builder.Services.AddHttpClient<

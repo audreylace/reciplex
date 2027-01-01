@@ -827,11 +827,10 @@ internal sealed class RecipesService(
     /// <inheritdoc />
     public async Task<int> PurgeAllDueTrashedRecipesAsync(CancellationToken ct)
     {
-        return await PurgeAllDueTrashedRecipesAsync(clock.NowUtcUnixSeconds(), ct);
+        return await PurgeAllDueTrashedRecipesAtAsync(clock.NowUtcUnixSeconds(), ct);
     }
 
-    /// <inheritdoc />
-    public async Task<int> PurgeAllDueTrashedRecipesAsync(long now, CancellationToken ct)
+    private async Task<int> PurgeAllDueTrashedRecipesAtAsync(long now, CancellationToken ct)
     {
         await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
         List<long> candidateIds = await dbContext

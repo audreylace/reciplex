@@ -1475,8 +1475,13 @@ internal sealed class RecipeBooksService(
         using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
         return await dbContext
             .RecipeBooks.Trashed()
-            .Where(book => book.NextDeletePoll != 0)
-            .ExecuteUpdateAsync(s => s.SetProperty(book => book.NextDeletePoll, 0L), ct);
+            .Where(book => book.NextDeletePoll != 0 || book.NextDeletePollCounter != 0)
+            .ExecuteUpdateAsync(
+                s =>
+                    s.SetProperty(book => book.NextDeletePoll, 0L)
+                        .SetProperty(book => book.NextDeletePollCounter, 0L),
+                ct
+            );
     }
 
     /// <inheritdoc />

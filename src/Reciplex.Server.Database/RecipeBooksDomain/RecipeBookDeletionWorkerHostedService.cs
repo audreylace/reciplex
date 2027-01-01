@@ -65,6 +65,7 @@ sealed class RecipeBookDeletionWorkerHostedService(
             if (cleanup.ConfirmedCount + cleanup.AbandonedCount > 0)
             {
                 await booksService.ClearBookDeletionBackoffAsync(ct);
+                booksService.SignalDeletion();
             }
 
             // get next book off the delete queue

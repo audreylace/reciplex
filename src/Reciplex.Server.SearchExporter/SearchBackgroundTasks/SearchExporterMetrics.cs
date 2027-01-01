@@ -23,6 +23,11 @@ sealed class SearchExporterMetrics
     public const string TaskChangedRecipeExport = "changed_recipe_export";
 
     /// <summary>
+    /// Task label for the pending-delete cleanup hosted service.
+    /// </summary>
+    public const string TaskPurgeMarkedForDeletion = "purge_marked_for_deletion";
+
+    /// <summary>
     /// Task label for the rows deletion background task.
     /// </summary>
     public const string TaskRowsDeletion = "rows_deletion";

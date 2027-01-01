@@ -108,6 +108,64 @@ public sealed class RecipeSearchExportStatusRepositoryTrashLifecycleTests : IAsy
     }
 
     [Fact]
+    public async Task RecordRowDeletionFailedAsync_RestoredWhileLeased_ReleasesLeaseAndPreservesStatus()
+    {
+        long bookId = await AddBookAsync();
+        long recipeId = await AddRecipeAsync(bookId);
+        long trackerId = await AddTrackerAsync(
+            bookId,
+            recipeId,
+            SearchExportRowKind.Recipe,
+            SearchExtractionStatus.PendingExtraction,
+            leaseToken: LeaseToken,
+            leaseExpireTime: Timestamp
+        );
+
+        int updated = await _repository.RecordRowDeletionFailedAsync(
+            trackerId,
+            20,
+            LeaseToken,
+            CancellationToken.None
+        );
+
+        Assert.Equal(0, updated);
+        SearchExtractionStatusDbObject tracker = await LoadTrackerAsync(trackerId);
+        Assert.Equal(SearchExtractionStatus.PendingExtraction, tracker.ExtractionStatus);
+        Assert.Null(tracker.LeaseToken);
+        Assert.Null(tracker.LeaseExpireTime);
+    }
+
+    [Fact]
+    public async Task RecordRowDeletionFailedAsync_BelowCap_ReleasesLeaseAndUsesExponentialBackoff()
+    {
+        long bookId = await AddBookAsync();
+        long recipeId = await AddRecipeAsync(bookId);
+        long trackerId = await AddTrackerAsync(
+            bookId,
+            recipeId,
+            SearchExportRowKind.Recipe,
+            SearchExtractionStatus.PendingDelete,
+            leaseToken: LeaseToken,
+            leaseExpireTime: Timestamp,
+            retryCount: 10
+        );
+
+        int updated = await _repository.RecordRowDeletionFailedAsync(
+            trackerId,
+            20,
+            LeaseToken,
+            CancellationToken.None
+        );
+
+        Assert.Equal(1, updated);
+        SearchExtractionStatusDbObject tracker = await LoadTrackerAsync(trackerId);
+        Assert.Equal(SearchExtractionStatus.PendingDelete, tracker.ExtractionStatus);
+        Assert.Null(tracker.LeaseToken);
+        Assert.Equal(11, tracker.RetryCount);
+        Assert.Equal(Now + 1024, tracker.NextRetryTime);
+    }
+
+    [Fact]
     public async Task GetRowsToDeleteAsync_RetryAtCap_IsExcluded()
     {
         long bookId = await AddBookAsync();
@@ -195,6 +253,31 @@ public sealed class RecipeSearchExportStatusRepositoryTrashLifecycleTests : IAsy
             SearchExtractionStatus.Deleted,
             (await LoadTrackerAsync(deletedTrackerId)).ExtractionStatus
         );
+    }
+
+    [Fact]
+    public async Task AbandonExpiredPendingDeletesAsync_OnlyDropsExpiredEntities()
+    {
+        long expiredBookId = await AddBookAsync(trashedTime: Timestamp, purgeAfter: Timestamp);
+        long futureBookId = await AddBookAsync(trashedTime: Timestamp, purgeAfter: Timestamp + 100);
+        long expiredTrackerId = await AddTrackerAsync(
+            expiredBookId,
+            null,
+            SearchExportRowKind.Book,
+            SearchExtractionStatus.PendingDelete
+        );
+        long futureTrackerId = await AddTrackerAsync(
+            futureBookId,
+            null,
+            SearchExportRowKind.Book,
+            SearchExtractionStatus.PendingDelete
+        );
+
+        int removed = await _repository.AbandonExpiredPendingDeletesAsync(CancellationToken.None);
+
+        Assert.Equal(1, removed);
+        Assert.False(await TrackerExistsAsync(expiredTrackerId));
+        Assert.True(await TrackerExistsAsync(futureTrackerId));
     }
 
     [Fact]

@@ -190,15 +190,6 @@ public interface IRecipesService
     Task<int> PurgeAllDueTrashedRecipesAsync(CancellationToken ct);
 
     /// <summary>
-    /// Permanently removes trashed recipes that are due for purging and have no search tracker
-    /// rows.
-    /// </summary>
-    /// <param name="now">current unix timestamp in seconds</param>
-    /// <param name="ct">async cancellation token</param>
-    /// <returns>number of rows dropped</returns>
-    Task<int> PurgeAllDueTrashedRecipesAsync(long now, CancellationToken ct);
-
-    /// <summary>
     /// Permanently removes trashed recipes in a due trashed book that have no search tracker
     /// rows.
     /// </summary>

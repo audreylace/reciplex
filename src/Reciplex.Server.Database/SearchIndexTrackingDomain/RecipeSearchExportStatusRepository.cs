@@ -393,11 +393,29 @@ sealed class RecipeSearchExportStatusRepository(
 
         if (row is null)
         {
+            int released = await db
+                .SearchExtractionTrackers.Where(e =>
+                    e.Id == rowId
+                    && e.LeaseToken == leaseToken
+                    && e.LeaseExpireTime != null
+                    && e.ExtractionStatus != searchExtractionStatus
+                )
+                .ExecuteUpdateAsync(
+                    s =>
+                        s.SetProperty(e => e.LeaseExpireTime, (long?)null)
+                            .SetProperty(e => e.LeaseToken, (string?)null),
+                    ct
+                );
+            if (released > 0)
+            {
+                SignalExtractionWork();
+            }
+
             return 0;
         }
 
         int newRetry = (int)Math.Min(maxRetries, row.RetryCount + 1);
-        long backoffSeconds = 1L << Math.Min(row.RetryCount, 20);
+        long backoffSeconds = 1L << row.RetryCount;
         long nextRetryTime = now + backoffSeconds;
 
         return await db
@@ -433,6 +451,23 @@ sealed class RecipeSearchExportStatusRepository(
         }
 
         return rowCount > 0;
+    }
+
+    /// <inheritdoc />
+    public async Task<int> AbandonExpiredPendingDeletesAsync(CancellationToken ct)
+    {
+        await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
+        long now = clock.NowUtcUnixSeconds();
+        return await WhereEntityDeadlinePassed(
+                dbContext.SearchExtractionTrackers.Where(row =>
+                    row.ExtractionStatus == SearchExtractionStatus.PendingDelete
+                    && row.LeaseExpireTime == null
+                    && row.LeaseToken == null
+                ),
+                dbContext,
+                now
+            )
+            .ExecuteDeleteAsync(ct);
     }
 
     /// <inheritdoc />

@@ -47,6 +47,7 @@ sealed class RecipeDeletionHostedService(
                 if (cleanup.ConfirmedCount + cleanup.AbandonedCount > 0)
                 {
                     await booksService.ClearBookDeletionBackoffAsync(stoppingToken);
+                    booksService.SignalDeletion();
                 }
 
                 await recipesService.PurgeAllDueTrashedRecipesAsync(stoppingToken);
