@@ -13,7 +13,7 @@ namespace Reciplex.Server.Host.Controllers;
 [ApiController]
 [Route("sign-out")]
 [ValidateAntiForgeryToken]
-[Authorize(AuthenticationSchemes = CookieAuthenticationDefaults.AuthenticationScheme)]
+[AllowAnonymous]
 public class SignOutController(IAntiforgery antiforgery) : ControllerBase
 {
     /// <summary>

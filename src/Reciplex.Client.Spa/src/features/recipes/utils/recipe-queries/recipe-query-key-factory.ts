@@ -147,6 +147,14 @@ export function recipeBookAccessQueryKey(userKey: string, bookKey: string) {
 export const recipeSearchCacheKeyBranch = "search-recipes";
 
 /**
+ * Computes the cache key for the search availability
+ * @param userKey the user requesting the search availability
+ */
+export function searchEnabledQueryKey(userKey: string) {
+  return [recipeQueryKeyRoot(userKey), "search-enabled"];
+}
+
+/**
  * Computes the cache key for a recipe search
  * @param userKey the user requesting the book
  * @param bookKey the key of the book

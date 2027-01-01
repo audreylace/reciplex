@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Antiforgery;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
@@ -14,7 +13,7 @@ namespace Reciplex.Server.Host.Controllers;
 /// <param name="antiforgery">anti forgery service invoked to reset the token at the start of the OIDC flow</param>
 [ApiController]
 [Route("xsrf")]
-[Authorize(AuthenticationSchemes = CookieAuthenticationDefaults.AuthenticationScheme)]
+[AllowAnonymous]
 public class XsrfController(IAntiforgery antiforgery) : ControllerBase
 {
     /// <summary>

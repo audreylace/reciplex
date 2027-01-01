@@ -1,7 +1,7 @@
+import { useId, useState } from "react";
 import { NavLink, useNavigate } from "react-router";
 import styles from "./app-navigation.module.css";
 import type { PropsWithChildren } from "react";
-import { useSignInNavigate } from "../../../auth/hooks/useSignInNavigate.hook";
 import Slide from "@mui/material/Slide";
 import AppBar from "@mui/material/AppBar";
 import Typography from "@mui/material/Typography";
@@ -10,6 +10,11 @@ import Button from "@mui/material/Button";
 import Box from "@mui/material/Box";
 import IconButton from "@mui/material/IconButton";
 import AccountCircle from "@mui/icons-material/AccountCircle";
+import SwitchAccountIcon from "@mui/icons-material/SwitchAccount";
+import LogoutIcon from "@mui/icons-material/Logout";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
+import ListItemIcon from "@mui/material/ListItemIcon";
 import { makeBookListPath } from "../../../recipes/route-utils";
 import useScrollTrigger from "@mui/material/useScrollTrigger";
 import { MaybeRenderInvisible } from "../maybe-render-invisible/maybe-render-invisible.component";
@@ -24,8 +29,10 @@ export function AppNavigation({
   showSearch = true,
 }: IAppNavigationProps) {
   const navigate = useNavigate();
-
-  const signInNavigate = useSignInNavigate()[1];
+  const [accountMenuAnchor, setAccountMenuAnchor] =
+    useState<null | HTMLElement>(null);
+  const accountMenuId = useId();
+  const accountMenuOpen = Boolean(accountMenuAnchor);
 
   const trigger = useScrollTrigger({
     target: window,
@@ -60,14 +67,48 @@ export function AppNavigation({
             {showSearch && <TopSearch />}
             <IconButton
               size="large"
-              aria-label="account of current user"
-              onClick={() => {
-                signInNavigate();
+              aria-label="account menu"
+              aria-controls={accountMenuOpen ? accountMenuId : undefined}
+              aria-expanded={accountMenuOpen ? "true" : undefined}
+              aria-haspopup="true"
+              onClick={(event) => {
+                setAccountMenuAnchor(event.currentTarget);
               }}
               color="inherit"
             >
               <AccountCircle />
             </IconButton>
+            <Menu
+              id={accountMenuId}
+              anchorEl={accountMenuAnchor}
+              open={accountMenuOpen}
+              onClose={() => {
+                setAccountMenuAnchor(null);
+              }}
+            >
+              <MenuItem
+                onClick={() => {
+                  setAccountMenuAnchor(null);
+                  navigate("/accounts/-/select");
+                }}
+              >
+                <ListItemIcon>
+                  <SwitchAccountIcon fontSize="small" />
+                </ListItemIcon>
+                Select Account
+              </MenuItem>
+              <MenuItem
+                onClick={() => {
+                  setAccountMenuAnchor(null);
+                  navigate("/accounts/-/sign-out");
+                }}
+              >
+                <ListItemIcon>
+                  <LogoutIcon fontSize="small" />
+                </ListItemIcon>
+                Sign Out
+              </MenuItem>
+            </Menu>
           </Toolbar>
         </AppBar>
       </Slide>
