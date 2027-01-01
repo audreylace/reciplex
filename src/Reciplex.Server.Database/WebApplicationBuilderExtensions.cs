@@ -27,9 +27,14 @@ public static partial class WebApplicationBuilderExtensions
     )
     {
         builder.Services.AddSingleton<DeletionMetrics>();
-        builder.Services.Configure<TrashOptions>(
-            builder.Configuration.GetSection(TrashOptions.SectionPath)
-        );
+        builder
+            .Services.AddOptions<TrashOptions>()
+            .Bind(builder.Configuration.GetSection(TrashOptions.SectionPath))
+            .Validate(
+                options => options.Retention >= TimeSpan.Zero,
+                "Trash retention must not be negative."
+            )
+            .ValidateOnStart();
 
         // user services
         builder.Services.AddSingleton<IUsersService, UsersService>();

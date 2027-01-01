@@ -5,7 +5,7 @@ namespace Reciplex.Server.Database.SearchIndexTrackingDomain;
 /// <see cref="IRecipeSearchExportStatusRepository.ResetAllTrackingStatusesAsync"/> call.
 /// </summary>
 /// <param name="PendingExtractionCount">Number of rows reset to pending extraction.</param>
-/// <param name="PendingDeleteCount">Number of rows kept queued for deletion.</param>
+/// <param name="PendingDeleteCount">Number of rows kept in a deletion state.</param>
 public sealed record class SearchExportResetResult(
     int PendingExtractionCount,
     int PendingDeleteCount

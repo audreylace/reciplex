@@ -11,7 +11,7 @@ public class TrashOptions
     public const string SectionPath = "Reciplex:Trash";
 
     /// <summary>
-    /// How long trashed recipes and books are kept before being permanently purged
+    /// How long trashed recipes and books may be restored before permanent deletion starts
     /// </summary>
     public TimeSpan Retention { get; set; } = TimeSpan.FromDays(30);
 }

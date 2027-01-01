@@ -154,7 +154,7 @@ public sealed class RecipeBookTrashServiceTests : IAsyncLifetime
     public async Task RestoreRecipeBookAsync_TrashedBook_RestoresBookAndActiveRecipesOnly()
     {
         long ownerId = await AddUserAsync("Owner");
-        long bookId = await AddBookAsync(ownerId, trashedTime: Now - 500);
+        long bookId = await AddBookAsync(ownerId, trashedTime: Now - 500, purgeAfter: Now + 500);
         long activeRecipeId = await AddRecipeAsync(
             bookId,
             bookTrashedTime: Now - 500,
@@ -244,11 +244,104 @@ public sealed class RecipeBookTrashServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task RestoreRecipeBookAsync_MissingTrackers_CreatesActiveExtractionTrackersOnly()
+    {
+        long ownerId = await AddUserAsync("Owner");
+        long bookId = await AddBookAsync(ownerId, trashedTime: Now - 500, purgeAfter: Now + 500);
+        long activeRecipeId = await AddRecipeAsync(
+            bookId,
+            bookTrashedTime: Now - 500,
+            isTrashed: true
+        );
+        long individuallyTrashedRecipeId = await AddRecipeAsync(
+            bookId,
+            bookTrashedTime: Now - 500,
+            userTrashedTime: Now - 100,
+            userPurgeAfter: Now + 500,
+            isTrashed: true
+        );
+        long individuallyTrashedTrackerId = await AddTrackerAsync(
+            bookId,
+            individuallyTrashedRecipeId,
+            SearchExportRowKind.Recipe,
+            SearchExtractionStatus.Deleted
+        );
+
+        var result = await _booksService.RestoreRecipeBookAsync(
+            bookId,
+            ownerId,
+            BookTag,
+            CancellationToken.None
+        );
+
+        Assert.IsType<EmptySuccessResult>(result.Result);
+        await using ApplicationDbContext dbContext = await _dbFactory.CreateDbContextAsync();
+        Assert.True(
+            await dbContext.SearchExtractionTrackers.AnyAsync(row =>
+                row.RecipeBookFk == bookId
+                && row.RowKind == SearchExportRowKind.Book
+                && row.ExtractionStatus == SearchExtractionStatus.PendingExtraction
+            )
+        );
+        Assert.True(
+            await dbContext.SearchExtractionTrackers.AnyAsync(row =>
+                row.RecipeFk == activeRecipeId
+                && row.ExtractionStatus == SearchExtractionStatus.PendingExtraction
+            )
+        );
+        Assert.Equal(
+            SearchExtractionStatus.Deleted,
+            (await LoadTrackerAsync(individuallyTrashedTrackerId)).ExtractionStatus
+        );
+    }
+
+    [Fact]
+    public async Task ClearBookDeletionBackoffAsync_TrashedBooks_ClearsPollDelay()
+    {
+        long ownerId = await AddUserAsync("Owner");
+        long bookId = await AddBookAsync(
+            ownerId,
+            trashedTime: Now - 500,
+            purgeAfter: Now - 1,
+            nextDeletePoll: Now + 1000
+        );
+
+        int updated = await _booksService.ClearBookDeletionBackoffAsync(CancellationToken.None);
+
+        Assert.Equal(1, updated);
+        Assert.Equal(0, (await LoadBookAsync(bookId)).NextDeletePoll);
+    }
+
+    [Fact]
+    public async Task RestoreRecipeBookAsync_AfterRetentionExpired_ReturnsNotFound()
+    {
+        long ownerId = await AddUserAsync("Owner");
+        long bookId = await AddBookAsync(ownerId, trashedTime: Now - 500, purgeAfter: Now - 1);
+        await AddTrackerAsync(
+            bookId,
+            null,
+            SearchExportRowKind.Book,
+            SearchExtractionStatus.PendingDelete
+        );
+
+        var result = await _booksService.RestoreRecipeBookAsync(
+            bookId,
+            ownerId,
+            BookTag,
+            CancellationToken.None
+        );
+
+        Assert.IsType<NotFoundResult>(result.Result);
+        RecipeBookDbObject book = await LoadBookAsync(bookId);
+        Assert.NotNull(book.TrashedTime);
+    }
+
+    [Fact]
     public async Task RestoreRecipeBookAsync_SharedEditor_ReturnsNotFound()
     {
         long ownerId = await AddUserAsync("Owner");
         long editorId = await AddUserAsync("Editor");
-        long bookId = await AddBookAsync(ownerId, trashedTime: Now - 500);
+        long bookId = await AddBookAsync(ownerId, trashedTime: Now - 500, purgeAfter: Now + 500);
         await AddAccessEntryAsync(bookId, editorId, mayView: true, mayEdit: true, reviewed: true);
 
         var result = await _booksService.RestoreRecipeBookAsync(
@@ -281,7 +374,7 @@ public sealed class RecipeBookTrashServiceTests : IAsyncLifetime
     public async Task RestoreRecipeBookAsync_StaleConcurrencyTag_ReturnsConflictWithCurrentTag()
     {
         long ownerId = await AddUserAsync("Owner");
-        long bookId = await AddBookAsync(ownerId, trashedTime: Now - 500);
+        long bookId = await AddBookAsync(ownerId, trashedTime: Now - 500, purgeAfter: Now + 500);
 
         var result = await _booksService.RestoreRecipeBookAsync(
             bookId,
@@ -532,11 +625,11 @@ public sealed class RecipeBookTrashServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task PurgeRecipeBookAsync_ReadyTrashedBook_RemovesBookAccessAndTrackers()
+    public async Task PurgeRecipeBookAsync_ReadyTrashedBook_RemovesBookAndAccess()
     {
         long ownerId = await AddUserAsync("Owner");
         long otherUserId = await AddUserAsync("Other");
-        long bookId = await AddBookAsync(ownerId, trashedTime: Now - 500);
+        long bookId = await AddBookAsync(ownerId, trashedTime: Now - 500, purgeAfter: Now - 1);
         await AddAccessEntryAsync(
             bookId,
             otherUserId,
@@ -544,13 +637,6 @@ public sealed class RecipeBookTrashServiceTests : IAsyncLifetime
             mayEdit: false,
             reviewed: true
         );
-        long trackerId = await AddTrackerAsync(
-            bookId,
-            null,
-            SearchExportRowKind.Book,
-            SearchExtractionStatus.Deleted
-        );
-
         var result = await _booksService.PurgeRecipeBookAsync(
             bookId,
             BookTag,
@@ -560,7 +646,6 @@ public sealed class RecipeBookTrashServiceTests : IAsyncLifetime
         Assert.IsType<EmptySuccessResult>(result.Result);
         Assert.Null(await FindBookAsync(bookId));
         Assert.False(await AnyAccessEntriesAsync(bookId));
-        Assert.Null(await FindTrackerAsync(trackerId));
     }
 
     [Fact]
@@ -581,7 +666,7 @@ public sealed class RecipeBookTrashServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task PurgeRecipeBookAsync_BookTrackerNotDeleted_ReturnsConflict()
+    public async Task PurgeRecipeBookAsync_AnyTrackerPresent_ReturnsConflict()
     {
         long ownerId = await AddUserAsync("Owner");
         long bookId = await AddBookAsync(ownerId, trashedTime: Now - 500);
@@ -589,7 +674,7 @@ public sealed class RecipeBookTrashServiceTests : IAsyncLifetime
             bookId,
             null,
             SearchExportRowKind.Book,
-            SearchExtractionStatus.PendingDelete
+            SearchExtractionStatus.Deleted
         );
 
         var result = await _booksService.PurgeRecipeBookAsync(

@@ -136,7 +136,7 @@ internal sealed class RecipeBooksService(
         long now = clock.NowUtcUnixSeconds();
         MarkBookDirty(book, now);
         book.TrashedTime = now;
-        book.PurgeAfter = now + (long)options.Value.Retention.TotalSeconds;
+        book.PurgeAfter = now + (long)Math.Ceiling(options.Value.Retention.TotalSeconds);
         book.NextDeletePoll = 0;
         book.NextDeletePollCounter = 0;
 
@@ -157,7 +157,7 @@ internal sealed class RecipeBooksService(
                 );
             await dbContext
                 .SearchExtractionTrackers.Where(row => row.RecipeBookFk == bookId)
-                .QueuePendingDeleteAsync(includeDeleted: false, ct);
+                .QueuePendingDeleteAsync(ct);
             await dbContext.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
@@ -193,6 +193,12 @@ internal sealed class RecipeBooksService(
         }
 
         long now = clock.NowUtcUnixSeconds();
+        long? deadline = book.PurgeAfter ?? book.TrashedTime;
+        if (deadline is null || deadline <= now)
+        {
+            return new NotFoundResult();
+        }
+
         book.TrashedTime = null;
         book.PurgeAfter = null;
         book.NextDeletePoll = 0;
@@ -217,20 +223,44 @@ internal sealed class RecipeBooksService(
                             .SetProperty(recipe => recipe.ConcurrencyTag, recipeTag),
                     ct
                 );
+            List<long> activeRecipeIds = await dbContext
+                .Recipes.Where(recipe =>
+                    recipe.RecipeBookFk == bookId && recipe.UserTrashedTime == null
+                )
+                .Select(recipe => recipe.Id)
+                .ToListAsync(ct);
+            await EnsureBookExtractionTrackerAsync(dbContext, bookId, ct);
             await dbContext
                 .SearchExtractionTrackers.Where(row =>
                     row.RecipeBookFk == bookId
-                    && (
-                        row.RowKind == SearchExportRowKind.Book
-                        || (
-                            row.RowKind == SearchExportRowKind.Recipe
-                            && dbContext.Recipes.Any(recipe =>
-                                recipe.Id == row.RecipeFk && recipe.UserTrashedTime == null
-                            )
-                        )
+                    && row.RowKind == SearchExportRowKind.Recipe
+                    && dbContext.Recipes.Any(recipe =>
+                        recipe.Id == row.RecipeFk && recipe.UserTrashedTime == null
                     )
                 )
-                .RestorePendingExtractionAsync(onlyDeletionStatuses: false, ct);
+                .RestorePendingExtractionAsync(ct);
+            HashSet<long> trackedRecipeIds = (
+                await dbContext
+                    .SearchExtractionTrackers.Where(row =>
+                        row.RecipeBookFk == bookId
+                        && row.RowKind == SearchExportRowKind.Recipe
+                        && row.RecipeFk != null
+                    )
+                    .Select(row => row.RecipeFk!.Value)
+                    .ToListAsync(ct)
+            ).ToHashSet();
+            foreach (long recipeId in activeRecipeIds.Where(id => !trackedRecipeIds.Contains(id)))
+            {
+                dbContext.SearchExtractionTrackers.Add(
+                    new SearchExtractionStatusDbObject
+                    {
+                        RecipeBookFk = bookId,
+                        RecipeFk = recipeId,
+                        RowKind = SearchExportRowKind.Recipe,
+                        ExtractionStatus = SearchExtractionStatus.PendingExtraction,
+                    }
+                );
+            }
             await dbContext.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
@@ -293,12 +323,10 @@ internal sealed class RecipeBooksService(
     /// </summary>
     /// <param name="bookId">id of the book whose status should be reset</param>
     /// <param name="dbContext">the database connection</param>
-    /// <param name="status">the new search status</param>
     /// <param name="ct">async cancellation tokens</param>
     private static async Task ResetSearchExtractionStatusAsync(
         long bookId,
         ApplicationDbContext dbContext,
-        SearchExtractionStatus status,
         CancellationToken ct
     )
     {
@@ -308,19 +336,14 @@ internal sealed class RecipeBooksService(
             )
             .ExecuteUpdateAsync(
                 s =>
-                {
                     s.SetProperty(e => e.RetryCount, 0)
                         .SetProperty(e => e.NextRetryTime, (long?)null)
-                        .SetProperty(e => e.ExtractionStatus, e => status);
-
-                    // an in-flight extraction must be allowed to finish before the row can be
-                    // claimed for deletion; otherwise its late upsert can recreate the document
-                    if (status != SearchExtractionStatus.PendingDelete)
-                    {
-                        s.SetProperty(e => e.LeaseExpireTime, (long?)null)
-                            .SetProperty(e => e.LeaseToken, (string?)null);
-                    }
-                },
+                        .SetProperty(
+                            e => e.ExtractionStatus,
+                            SearchExtractionStatus.PendingExtraction
+                        )
+                        .SetProperty(e => e.LeaseExpireTime, (long?)null)
+                        .SetProperty(e => e.LeaseToken, (string?)null),
                 ct
             );
     }
@@ -540,12 +563,7 @@ internal sealed class RecipeBooksService(
             using IDbContextTransaction transaction =
                 await dbContext.Database.BeginTransactionAsync(ct);
 
-            await ResetSearchExtractionStatusAsync(
-                bookId,
-                dbContext,
-                SearchExtractionStatus.PendingExtraction,
-                ct
-            );
+            await ResetSearchExtractionStatusAsync(bookId, dbContext, ct);
             await dbContext.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
@@ -1238,6 +1256,36 @@ internal sealed class RecipeBooksService(
         return new ValidationFailureResult(new Dictionary<string, string[]> { { key, [value] } });
     }
 
+    /// <summary>
+    /// Restores the extraction intent for a book, creating the tracker row when it is absent.
+    /// </summary>
+    /// <param name="dbContext">the db connection</param>
+    /// <param name="bookId">the book id</param>
+    /// <param name="ct">async cancellation token</param>
+    private static async Task EnsureBookExtractionTrackerAsync(
+        ApplicationDbContext dbContext,
+        long bookId,
+        CancellationToken ct
+    )
+    {
+        int updated = await dbContext
+            .SearchExtractionTrackers.Where(row =>
+                row.RecipeBookFk == bookId && row.RowKind == SearchExportRowKind.Book
+            )
+            .RestorePendingExtractionAsync(ct);
+        if (updated == 0)
+        {
+            dbContext.SearchExtractionTrackers.Add(
+                new SearchExtractionStatusDbObject
+                {
+                    RecipeBookFk = bookId,
+                    RowKind = SearchExportRowKind.Book,
+                    ExtractionStatus = SearchExtractionStatus.PendingExtraction,
+                }
+            );
+        }
+    }
+
     private static RecipeBookDao ToRecipeBookDao(
         RecipeBookDbObject bookDbObject,
         BookPermissionFlags permissions
@@ -1310,7 +1358,7 @@ internal sealed class RecipeBooksService(
                     book.Id == tracker.RecipeBookFk && book.OwnerFk == userId
                 )
             )
-            .QueuePendingDeleteAsync(includeDeleted: false, ct);
+            .QueuePendingDeleteAsync(ct);
 
         await transaction.CommitAsync(ct);
 
@@ -1355,7 +1403,7 @@ internal sealed class RecipeBooksService(
         var book = await dbContext
             .RecipeBooks.Trashed()
             .Where(book =>
-                book.PurgeAfter != null && book.PurgeAfter <= now && book.NextDeletePoll <= now
+                (book.PurgeAfter ?? book.TrashedTime) <= now && book.NextDeletePoll <= now
             )
             .OrderBy(r => r.PurgeAfter)
             .ThenBy(r => r.Id)
@@ -1422,6 +1470,16 @@ internal sealed class RecipeBooksService(
     }
 
     /// <inheritdoc />
+    public async Task<int> ClearBookDeletionBackoffAsync(CancellationToken ct)
+    {
+        using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
+        return await dbContext
+            .RecipeBooks.Trashed()
+            .Where(book => book.NextDeletePoll != 0)
+            .ExecuteUpdateAsync(s => s.SetProperty(book => book.NextDeletePoll, 0L), ct);
+    }
+
+    /// <inheritdoc />
     public async Task<
         DatabaseResultVariant<EmptySuccessResult, ConflictResult>
     > PurgeRecipeBookAsync(long bookId, string concurrencyToken, CancellationToken ct)
@@ -1433,12 +1491,13 @@ internal sealed class RecipeBooksService(
         );
         try
         {
+            long now = clock.NowUtcUnixSeconds();
             if (
                 !await dbContext
                     .RecipeBooks.WithBookId(bookId)
                     .Trashed()
                     .WithConcurrencyTag(concurrencyToken)
-                    .AnyAsync(ct)
+                    .AnyAsync(book => (book.PurgeAfter ?? book.TrashedTime) <= now, ct)
             )
             {
                 return new ConflictResult();
@@ -1451,9 +1510,7 @@ internal sealed class RecipeBooksService(
 
             if (
                 await dbContext.SearchExtractionTrackers.AnyAsync(
-                    tracker =>
-                        tracker.RecipeBookFk == bookId
-                        && tracker.ExtractionStatus != SearchExtractionStatus.Deleted,
+                    tracker => tracker.RecipeBookFk == bookId,
                     ct
                 )
             )
@@ -1463,9 +1520,6 @@ internal sealed class RecipeBooksService(
 
             await dbContext
                 .RecipeBookAccessEntries.Where(access => access.RecipeBookFk == bookId)
-                .ExecuteDeleteAsync(ct);
-            await dbContext
-                .SearchExtractionTrackers.Where(tracker => tracker.RecipeBookFk == bookId)
                 .ExecuteDeleteAsync(ct);
             int deletedBooks = await dbContext
                 .RecipeBooks.WithBookId(bookId)

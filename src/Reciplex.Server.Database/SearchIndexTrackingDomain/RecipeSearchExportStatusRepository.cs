@@ -303,29 +303,6 @@ sealed class RecipeSearchExportStatusRepository(
     }
 
     /// <inheritdoc />
-    public async Task<int> MarkRowsWithMaxDeleteAttemptsDeletedAsync(
-        int maxRetries,
-        CancellationToken ct
-    )
-    {
-        await using ApplicationDbContext db = await dbFactory.CreateDbContextAsync(ct);
-        return await db
-            .SearchExtractionTrackers.Where(e =>
-                e.ExtractionStatus == SearchExtractionStatus.PendingDelete
-                && e.LeaseExpireTime == null
-                && e.LeaseToken == null
-                && e.RetryCount >= maxRetries
-            )
-            .ExecuteUpdateAsync(
-                s =>
-                    s.SetProperty(e => e.ExtractionStatus, SearchExtractionStatus.Deleted)
-                        .SetProperty(e => e.RetryCount, 0)
-                        .SetProperty(e => e.NextRetryTime, (long?)null),
-                ct
-            );
-    }
-
-    /// <inheritdoc />
     public async Task<int> FinishRowsDeletionAsync(
         List<long> rowIds,
         string leaseToken,
@@ -420,8 +397,8 @@ sealed class RecipeSearchExportStatusRepository(
         }
 
         int newRetry = (int)Math.Min(maxRetries, row.RetryCount + 1);
-        long backoffSeconds = Math.Min(300L, 1L << Math.Min(row.RetryCount, 20));
-        long nextRetryTime = now + backoffSeconds; // start at 0 for 1 second, capped at 5 minutes
+        long backoffSeconds = 1L << Math.Min(row.RetryCount, 20);
+        long nextRetryTime = now + backoffSeconds;
 
         return await db
             .SearchExtractionTrackers.Where(searchExtractState =>
@@ -442,32 +419,13 @@ sealed class RecipeSearchExportStatusRepository(
     }
 
     /// <inheritdoc />
-    public async Task<int> MarkUnleasedPendingDeleteRowsDeletedAsync(CancellationToken ct)
-    {
-        await using var dbContext = await dbFactory.CreateDbContextAsync(ct);
-        return await dbContext
-            .SearchExtractionTrackers.Where(e =>
-                e.ExtractionStatus == SearchExtractionStatus.PendingDelete
-                && e.LeaseExpireTime == null
-                && e.LeaseToken == null
-            )
-            .ExecuteUpdateAsync(
-                s =>
-                    s.SetProperty(e => e.ExtractionStatus, SearchExtractionStatus.Deleted)
-                        .SetProperty(e => e.RetryCount, 0)
-                        .SetProperty(e => e.NextRetryTime, (long?)null),
-                ct
-            );
-    }
-
-    /// <inheritdoc />
     public async Task<bool> SetBookAndRecipesAsPendingDeleteAsync(long bookId, CancellationToken ct)
     {
         await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
 
         int rowCount = await dbContext
             .SearchExtractionTrackers.Where(r => r.RecipeBookFk == bookId)
-            .QueuePendingDeleteAsync(includeDeleted: false, ct);
+            .QueuePendingDeleteAsync(ct);
 
         if (rowCount > 0)
         {
@@ -478,45 +436,83 @@ sealed class RecipeSearchExportStatusRepository(
     }
 
     /// <inheritdoc />
-    public async Task<int> CrossSyncRecipesDeletionStatusAsync(CancellationToken ct)
+    public async Task<SearchTrackerCleanupResult> CleanupTrackersAsync(
+        int maxDeleteAttempts,
+        CancellationToken ct
+    )
     {
         await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
         using IDbContextTransaction transaction = await dbContext.Database.BeginTransactionAsync(
             ct
         );
+        long now = clock.NowUtcUnixSeconds();
 
-        int pendingDeletes = await dbContext
-            .SearchExtractionTrackers.WhereEffectivelyTrashed(dbContext)
-            .QueuePendingDeleteAsync(includeDeleted: true, ct);
+        int confirmedCount = await WhereEntityDeadlinePassed(
+                dbContext.SearchExtractionTrackers.Where(row =>
+                    row.ExtractionStatus == SearchExtractionStatus.Deleted
+                ),
+                dbContext,
+                now
+            )
+            .ExecuteDeleteAsync(ct);
 
-        int pendingExtractions = await dbContext
-            .SearchExtractionTrackers.WhereEffectivelyActive(dbContext)
-            .RestorePendingExtractionAsync(onlyDeletionStatuses: true, ct);
+        int abandonedCount = await WhereEntityDeadlinePassed(
+                dbContext.SearchExtractionTrackers.Where(row =>
+                    row.ExtractionStatus == SearchExtractionStatus.PendingDelete
+                    && row.RetryCount >= maxDeleteAttempts
+                    && row.LeaseExpireTime == null
+                    && row.LeaseToken == null
+                ),
+                dbContext,
+                now
+            )
+            .ExecuteDeleteAsync(ct);
 
         await transaction.CommitAsync(ct);
-
-        if (pendingDeletes > 0)
-        {
-            SignalDeletionWork();
-        }
-
-        if (pendingExtractions > 0)
-        {
-            SignalExtractionWork();
-        }
-
-        return pendingDeletes + pendingExtractions;
+        return new SearchTrackerCleanupResult(confirmedCount, abandonedCount);
     }
 
-    /// <inheritdoc />
-    public async Task<bool> AreBookAndRecipesDeletedAsync(long bookId, CancellationToken ct)
+    /// <summary>
+    /// Filters tracker rows whose owning recipe or book has reached its permanent-deletion
+    /// deadline at or before <paramref name="cutoff"/>.
+    /// </summary>
+    /// <param name="query">tracker rows to filter</param>
+    /// <param name="dbContext">database context used for correlated checks</param>
+    /// <param name="cutoff">latest deadline that has passed</param>
+    /// <returns>filtered tracker rows</returns>
+    private static IQueryable<SearchExtractionStatusDbObject> WhereEntityDeadlinePassed(
+        IQueryable<SearchExtractionStatusDbObject> query,
+        ApplicationDbContext dbContext,
+        long cutoff
+    )
     {
-        await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
-        return !await dbContext.SearchExtractionTrackers.AnyAsync(
-            row =>
-                row.RecipeBookFk == bookId
-                && row.ExtractionStatus != SearchExtractionStatus.Deleted,
-            ct
+        return query.Where(row =>
+            (
+                row.RowKind == SearchExportRowKind.Book
+                && dbContext.RecipeBooks.Any(book =>
+                    book.Id == row.RecipeBookFk
+                    && book.TrashedTime != null
+                    && (book.PurgeAfter ?? book.TrashedTime) <= cutoff
+                )
+            )
+            || (
+                row.RowKind == SearchExportRowKind.Recipe
+                && dbContext.Recipes.Any(recipe =>
+                    recipe.Id == row.RecipeFk
+                    && recipe.IsTrashed
+                    && (
+                        (recipe.UserPurgeAfter != null && recipe.UserPurgeAfter <= cutoff)
+                        || (
+                            recipe.BookTrashedTime != null
+                            && dbContext.RecipeBooks.Any(book =>
+                                book.Id == recipe.RecipeBookFk
+                                && book.TrashedTime != null
+                                && (book.PurgeAfter ?? book.TrashedTime) <= cutoff
+                            )
+                        )
+                    )
+                )
+            )
         );
     }
 
@@ -528,14 +524,14 @@ sealed class RecipeSearchExportStatusRepository(
             ct
         );
 
-        // Rows for trashed entities remain queued for deletion so trashed documents are not
-        // added back to the index. All other rows must be re-extracted.
         int pendingDeletes = await dbContext
-            .SearchExtractionTrackers.WhereEffectivelyTrashed(dbContext)
+            .SearchExtractionTrackers.Where(row =>
+                row.ExtractionStatus == SearchExtractionStatus.PendingDelete
+                || row.ExtractionStatus == SearchExtractionStatus.Deleted
+            )
             .ExecuteUpdateAsync(
                 s =>
-                    s.SetProperty(e => e.ExtractionStatus, SearchExtractionStatus.PendingDelete)
-                        .SetProperty(e => e.RetryCount, 0)
+                    s.SetProperty(e => e.RetryCount, 0)
                         .SetProperty(e => e.NextRetryTime, (long?)null)
                         .SetProperty(e => e.LeaseExpireTime, (long?)null)
                         .SetProperty(e => e.LeaseToken, (string?)null),
@@ -543,7 +539,10 @@ sealed class RecipeSearchExportStatusRepository(
             );
 
         int pendingExtractions = await dbContext
-            .SearchExtractionTrackers.WhereEffectivelyActive(dbContext)
+            .SearchExtractionTrackers.Where(row =>
+                row.ExtractionStatus != SearchExtractionStatus.PendingDelete
+                && row.ExtractionStatus != SearchExtractionStatus.Deleted
+            )
             .ExecuteUpdateAsync(
                 s =>
                     s.SetProperty(e => e.ExtractionStatus, SearchExtractionStatus.PendingExtraction)

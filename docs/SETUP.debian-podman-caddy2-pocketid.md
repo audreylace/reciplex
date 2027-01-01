@@ -316,10 +316,10 @@ An HTTPS `Authority` with an HTTP `BackChannelHostOverride` requires `InsecureDi
 
 **Trash Configuration (`Reciplex:Trash`)**
 
-`Reciplex:Trash:Retention` is optional and controls how long trashed recipes and books are kept
-before they are permanently purged. It accepts a .NET `TimeSpan` value and defaults to 30 days
-(`30.00:00:00`). Retention is captured when an item is trashed, so changing this setting does not
-move existing purge deadlines.
+`Reciplex:Trash:Retention` is optional and controls how long trashed recipes and books may be
+restored before permanent deletion starts. It accepts a .NET `TimeSpan` value and defaults to 30
+days (`30.00:00:00`). Retention is captured when an item is trashed, so changing this setting does
+not move existing restore deadlines.
 
 **Search Index Configuration (`Reciplex:SearchExporter`)**
 
@@ -327,7 +327,7 @@ Reciplex uses Meilisearch for recipe and recipe-book search. SQLite remains the 
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `Enable` | `false` | Enables search export and lookup. If `false`, no Meilisearch container or token is needed, and pending search-deletion tracker rows are purged instead of synced. |
+| `Enable` | `false` | Enables search export and lookup. If `false`, no Meilisearch container or token is needed. Deletion tracker rows remain pending until search is enabled, retention expires, or their deletion attempts are exhausted. |
 | `Host` | empty | Base URL of the Meilisearch service as reachable from the Reciplex container. On the shared `reciplex.network`, use `http://meilisearch:7700`. |
 | `AuthenticationToken` | empty | Bearer token for Meilisearch. This is stored in `search-secrets.settings.json` rather than `appsettings.json`. Use the Meilisearch master key, or a scoped API key with permission to read/write/delete indexes, documents, and index settings. |
 | `IndexPrefix` | empty | Optional prefix prepended verbatim to every index UID (`recipeBooks` by default). Include your own separator, for example `prod-`, when multiple Reciplex instances share one Meilisearch server. |
@@ -366,8 +366,8 @@ Reciplex can export metrics using OpenTelemetry over OTLP/HTTP protobuf. Metrics
 
 When enabled, instrumentation covers ASP.NET Core, .NET runtime, process, HTTP clients, and Entity Framework Core. Application-specific meters are also exported:
 
-- `Reciplex.SearchExporter`: `reciplex.search_exporter.leases.broken`, `reciplex.search_exporter.batches.poisoned`, `reciplex.search_exporter.rows.failed`, `reciplex.search_exporter.rows.purged`, `reciplex.search_exporter.task.errors`, and `reciplex.search_exporter.operation.duration`.
-- `Reciplex.Database.Deletion`: `reciplex.database.cross_sync.repaired` and `reciplex.database.task.errors`.
+- `Reciplex.SearchExporter`: `reciplex.search_exporter.leases.broken`, `reciplex.search_exporter.batches.poisoned`, `reciplex.search_exporter.rows.failed`, `reciplex.search_exporter.task.errors`, and `reciplex.search_exporter.operation.duration`.
+- `Reciplex.Database.Deletion`: `reciplex.database.search_deletions.abandoned` and `reciplex.database.task.errors`.
 
 To enable export, add the optional VictoriaMetrics container below (or point `ExportUri` at another OTLP/HTTP metrics endpoint such as VictoriaMetrics, and set `Enable` to `true`).
 

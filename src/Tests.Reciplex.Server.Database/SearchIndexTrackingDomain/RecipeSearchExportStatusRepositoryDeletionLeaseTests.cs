@@ -161,24 +161,6 @@ public sealed class RecipeSearchExportStatusRepositoryDeletionLeaseTests : IAsyn
     }
 
     [Fact]
-    public async Task CrossSyncRecipesDeletionStatusAsync_InFlightRecipeExport_QueuesTrackerForPendingDelete()
-    {
-        long bookId = await AddBookAsync();
-        long recipeId = await AddRecipeAsync(bookId, isDeleted: true);
-        long trackerId = await AddTrackerAsync(
-            bookId,
-            recipeId,
-            SearchExportRowKind.Recipe,
-            SearchExtractionStatus.Extracted
-        );
-
-        int updated = await _repository.CrossSyncRecipesDeletionStatusAsync(CancellationToken.None);
-
-        Assert.Equal(1, updated);
-        await AssertDeletionWaitsForLeaseReleaseAsync(trackerId);
-    }
-
-    [Fact]
     public async Task ReleaseLeasesForPendingDeleteAsync_MixedTrackerStates_ReleasesOnlyMatchingPendingDeleteLease()
     {
         long bookId = await AddBookAsync();

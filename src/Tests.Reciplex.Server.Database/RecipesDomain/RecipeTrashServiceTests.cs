@@ -172,6 +172,84 @@ public sealed class RecipeTrashServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task RestoreRecipeAsync_AfterRetentionExpired_ReturnsNotFound()
+    {
+        long ownerId = await AddUserAsync("Owner");
+        long bookId = await AddBookAsync(ownerId);
+        long recipeId = await AddRecipeAsync(
+            bookId,
+            userTrashedTime: Now - 100,
+            userPurgeAfter: Now - 1,
+            isTrashed: true
+        );
+        await AddTrackerAsync(bookId, recipeId, SearchExtractionStatus.PendingDelete);
+
+        var result = await _recipesService.RestoreRecipeAsync(
+            recipeId,
+            ownerId,
+            RecipeTag,
+            CancellationToken.None
+        );
+
+        Assert.IsType<NotFoundResult>(result.Result);
+        RecipeDbObject recipe = await LoadRecipeAsync(recipeId);
+        Assert.True(recipe.IsTrashed);
+        Assert.Equal(Now - 100, recipe.UserTrashedTime);
+    }
+
+    [Fact]
+    public async Task RestoreRecipeAsync_TrashedBookPastDeadline_ReturnsNotFound()
+    {
+        long ownerId = await AddUserAsync("Owner");
+        long bookId = await AddBookAsync(ownerId, trashedTime: Now - 100, purgeAfter: Now - 1);
+        long recipeId = await AddRecipeAsync(
+            bookId,
+            bookTrashedTime: Now - 100,
+            userTrashedTime: Now - 50,
+            userPurgeAfter: Now + 500,
+            isTrashed: true
+        );
+
+        var result = await _recipesService.RestoreRecipeAsync(
+            recipeId,
+            ownerId,
+            RecipeTag,
+            CancellationToken.None
+        );
+
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task RestoreRecipeAsync_MissingTracker_CreatesExtractionTracker()
+    {
+        long ownerId = await AddUserAsync("Owner");
+        long bookId = await AddBookAsync(ownerId);
+        long recipeId = await AddRecipeAsync(
+            bookId,
+            userTrashedTime: Now - 100,
+            userPurgeAfter: Now + 1000,
+            isTrashed: true
+        );
+
+        var result = await _recipesService.RestoreRecipeAsync(
+            recipeId,
+            ownerId,
+            RecipeTag,
+            CancellationToken.None
+        );
+
+        Assert.IsType<EmptySuccessResult>(result.Result);
+        SearchExtractionStatusDbObject tracker = await (
+            await _dbFactory.CreateDbContextAsync()
+        ).SearchExtractionTrackers.SingleAsync(row =>
+            row.RecipeFk == recipeId && row.RowKind == SearchExportRowKind.Recipe
+        );
+        Assert.Equal(SearchExtractionStatus.PendingExtraction, tracker.ExtractionStatus);
+        Assert.Equal(bookId, tracker.RecipeBookFk);
+    }
+
+    [Fact]
     public async Task RestoreRecipeAsync_SharedViewer_ReturnsForbidden()
     {
         long ownerId = await AddUserAsync("Owner");
@@ -520,7 +598,7 @@ public sealed class RecipeTrashServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task PurgeAllDueTrashedRecipesAsync_MixedRecipes_PurgesOnlyDueRecipesWithDeletedOrMissingTrackers()
+    public async Task PurgeAllDueTrashedRecipesAsync_MixedRecipes_PurgesOnlyDueRecipesWithMissingTrackers()
     {
         long ownerId = await AddUserAsync("Owner");
         long activeBookId = await AddBookAsync(ownerId);
@@ -567,9 +645,9 @@ public sealed class RecipeTrashServiceTests : IAsyncLifetime
 
         int purged = await _recipesService.PurgeAllDueTrashedRecipesAsync(CancellationToken.None);
 
-        Assert.Equal(2, purged);
-        Assert.Null(await FindRecipeAsync(dueDeletedTrackerId));
-        Assert.Null(await FindTrackerAsync(dueTrackerId));
+        Assert.Equal(1, purged);
+        Assert.NotNull(await FindRecipeAsync(dueDeletedTrackerId));
+        Assert.NotNull(await FindTrackerAsync(dueTrackerId));
         Assert.NotNull(await FindRecipeAsync(duePendingDeleteId));
         Assert.NotNull(await FindTrackerAsync(pendingDeleteTrackerId));
         Assert.Null(await FindRecipeAsync(dueMissingTrackerId));
@@ -578,10 +656,10 @@ public sealed class RecipeTrashServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task PurgeAllPurgeableTrashedRecipesInBookAsync_MixedTrackers_PurgesOnlyUnblockedRecipes()
+    public async Task PurgeAllPurgeableTrashedRecipesInBookAsync_MixedTrackers_PurgesOnlyTrackerlessRecipes()
     {
         long ownerId = await AddUserAsync("Owner");
-        long bookId = await AddBookAsync(ownerId, trashedTime: Now - 100);
+        long bookId = await AddBookAsync(ownerId, trashedTime: Now - 100, purgeAfter: Now - 1);
         long deletedTrackerRecipeId = await AddRecipeAsync(
             bookId,
             bookTrashedTime: Now - 100,
@@ -605,8 +683,8 @@ public sealed class RecipeTrashServiceTests : IAsyncLifetime
             CancellationToken.None
         );
 
-        Assert.Equal(2, purged);
-        Assert.Null(await FindRecipeAsync(deletedTrackerRecipeId));
+        Assert.Equal(1, purged);
+        Assert.NotNull(await FindRecipeAsync(deletedTrackerRecipeId));
         Assert.NotNull(await FindRecipeAsync(pendingDeleteRecipeId));
         Assert.Null(await FindRecipeAsync(missingTrackerRecipeId));
     }
@@ -841,7 +919,7 @@ public sealed class RecipeTrashServiceTests : IAsyncLifetime
 
         TrashedRecipeDao individuallyTrashed = success.Value[1];
         Assert.True(individuallyTrashed.IndividuallyTrashed);
-        Assert.Equal(Instant.FromUnixTimeSeconds(Now + 500), individuallyTrashed.PurgeAfter);
+        Assert.Equal(Instant.FromUnixTimeSeconds(Now + 100), individuallyTrashed.PurgeAfter);
         Assert.Equal("user-trashed", individuallyTrashed.Recipe.ConcurrencyTag);
     }
 
@@ -1028,7 +1106,7 @@ public sealed class RecipeTrashServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task GetTrashedRecipeAsync_IndividuallyTrashedInTrashedBook_PrefersOwnDeadline()
+    public async Task GetTrashedRecipeAsync_IndividuallyTrashedInTrashedBook_UsesEarliestDeadline()
     {
         long ownerId = await AddUserAsync("Owner");
         long bookId = await AddBookAsync(ownerId, trashedTime: Now, purgeAfter: Now + 100);
@@ -1052,7 +1130,7 @@ public sealed class RecipeTrashServiceTests : IAsyncLifetime
         Assert.True(recipe.BookTrashed);
         Assert.True(recipe.IndividuallyTrashed);
         Assert.Equal(Instant.FromUnixTimeSeconds(Now + 10), recipe.TrashedTime);
-        Assert.Equal(Instant.FromUnixTimeSeconds(Now + 500), recipe.PurgeAfter);
+        Assert.Equal(Instant.FromUnixTimeSeconds(Now + 100), recipe.PurgeAfter);
     }
 
     [Fact]

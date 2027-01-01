@@ -11,7 +11,7 @@ namespace Reciplex.Server.SearchExporter.SearchBackgroundTasks;
 
 /// <summary>
 /// Removes documents pending deletion from the search index periodically and marks their
-/// tracker rows as deleted. Tracker rows are retained until the entity is permanently purged.
+/// tracker rows as deleted. Tracker rows stay deleted until deadline cleanup removes them.
 /// </summary>
 /// <param name="exportStatusRepo">tracks status of data exportation to the search index</param>
 /// <param name="searchIndexRepo">repository of search data</param>
@@ -33,7 +33,7 @@ sealed class RowsDeletionSearchBackgroundTask(
 ) : ISearchBackgroundTask
 {
     /// <summary>
-    /// Maximum number of failed delete attempts before a poisoned tracker row is marked deleted.
+    /// Upper bound stored for the retry counter used to calculate deletion backoff.
     /// </summary>
     private const int MaxDeleteRetries = 20;
 

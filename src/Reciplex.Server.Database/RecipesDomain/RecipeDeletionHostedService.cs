@@ -1,7 +1,7 @@
-using System.Diagnostics;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Reciplex.Server.Abstractions;
+using Reciplex.Server.Database.RecipeBooksDomain;
 using Reciplex.Server.Database.SearchIndexTrackingDomain;
 
 namespace Reciplex.Server.Database.RecipesDomain;
@@ -16,6 +16,7 @@ namespace Reciplex.Server.Database.RecipesDomain;
 /// <param name="timeProvider">time provider for scheduling</param>
 sealed class RecipeDeletionHostedService(
     IRecipesService recipesService,
+    IRecipeBooksService booksService,
     IRecipeSearchExportStatusRepository recipeSearchExportStatusRepository,
     ILogger<RecipeDeletionHostedService> logger,
     DeletionMetrics metrics,
@@ -31,26 +32,21 @@ sealed class RecipeDeletionHostedService(
             TimeSpan.FromSeconds(10),
             timeProvider
         );
-        Stopwatch stopwatch = new();
-        stopwatch.Start();
-        bool isFirst = true; // flag to ensure cross sync runs at startup
-
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
                 await interval.WaitAsync(stoppingToken);
 
-                if (stopwatch.Elapsed > TimeSpan.FromMinutes(10) || isFirst)
+                SearchTrackerCleanupResult cleanup =
+                    await recipeSearchExportStatusRepository.CleanupTrackersAsync(
+                        20,
+                        stoppingToken
+                    );
+                metrics.SearchDeletionsAbandoned(cleanup.AbandonedCount);
+                if (cleanup.ConfirmedCount + cleanup.AbandonedCount > 0)
                 {
-                    stopwatch.Restart();
-                    int rowsRepaired =
-                        await recipeSearchExportStatusRepository.CrossSyncRecipesDeletionStatusAsync(
-                            stoppingToken
-                        );
-
-                    metrics.CrossSyncRepaired(rowsRepaired);
-                    isFirst = false;
+                    await booksService.ClearBookDeletionBackoffAsync(stoppingToken);
                 }
 
                 await recipesService.PurgeAllDueTrashedRecipesAsync(stoppingToken);

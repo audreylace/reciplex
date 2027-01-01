@@ -374,6 +374,14 @@ public interface IRecipeBooksService
     );
 
     /// <summary>
+    /// Clears the deletion polling backoff for trashed books so released blockers are noticed
+    /// promptly
+    /// </summary>
+    /// <param name="ct">cancels the operation</param>
+    /// <returns>number of books updated</returns>
+    Task<int> ClearBookDeletionBackoffAsync(CancellationToken ct);
+
+    /// <summary>
     /// Signals to background processes that there is work related to books being deleted
     /// </summary>
     void SignalDeletion();

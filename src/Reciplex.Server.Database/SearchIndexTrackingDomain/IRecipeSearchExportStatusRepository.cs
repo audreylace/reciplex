@@ -137,24 +137,10 @@ public interface IRecipeSearchExportStatusRepository
     /// Gets rows to delete
     /// </summary>
     /// <param name="limit">max number of rows</param>
-    /// <param name="maxRetries">Rows whose retry are at or beyond this are skipped</param>
+    /// <param name="maxRetries">Rows whose retry count is at or beyond this are skipped</param>
     /// <param name="ct">async cancellation token</param>
     /// <returns>set of row ids that could be deleted</returns>
     public Task<List<long>> GetRowsToDeleteAsync(int limit, int maxRetries, CancellationToken ct);
-
-    /// <summary>
-    /// Marks unleased <see cref="DbObjects.SearchExtractionStatus.PendingDelete"/> rows at or
-    /// beyond <paramref name="maxRetries"/> as <see cref="DbObjects.SearchExtractionStatus.Deleted"/>
-    /// so a poisoned row cannot block permanent purges indefinitely. The tracker row is retained
-    /// so a restore can re-queue extraction.
-    /// </summary>
-    /// <param name="maxRetries">Rows whose retry count is at or beyond this are exhausted</param>
-    /// <param name="ct">async cancellation token</param>
-    /// <returns>number of rows transitioned to deleted</returns>
-    public Task<int> MarkRowsWithMaxDeleteAttemptsDeletedAsync(
-        int maxRetries,
-        CancellationToken ct
-    );
 
     /// <summary>
     /// Marks a set of rows with pending delete status associated with
@@ -188,19 +174,12 @@ public interface IRecipeSearchExportStatusRepository
     );
 
     /// <summary>
-    /// Marks all unleased rows marked for deletion as deleted
-    /// </summary>
-    /// <param name="ct">async cancellation token</param>
-    /// <returns>number of rows transitioned to deleted</returns>
-    public Task<int> MarkUnleasedPendingDeleteRowsDeletedAsync(CancellationToken ct);
-
-    /// <summary>
     /// Queues all entries associated with <paramref name="bookId"/> with the delete status
     /// </summary>
     /// <remarks>
     /// In-flight extraction leases are preserved so an export that is still upserting cannot
-    /// recreate a document after the deletion worker has removed its tracker row.
-    /// Rows already known to be deleted are left alone.
+    /// recreate a document after the search deletion worker removes it. Rows already queued
+    /// for deletion or confirmed deleted are left alone.
     /// </remarks>
     /// <param name="bookId">the id of the book</param>
     /// <param name="ct">async cancellation token</param>
@@ -208,29 +187,21 @@ public interface IRecipeSearchExportStatusRepository
     public Task<bool> SetBookAndRecipesAsPendingDeleteAsync(long bookId, CancellationToken ct);
 
     /// <summary>
-    /// Cross syncs recipe and book deletion status against the effective trash state in both
-    /// directions. This is used as a backup to guard against persistent data corruption.
+    /// Removes tracker rows that no longer need to be retained. Confirmed deletions, and
+    /// unconfirmed deletions whose retry count is exhausted, are removed when their entity
+    /// reaches its permanent-deletion deadline. Tracker rows are never removed during retention.
     /// </summary>
-    /// <remarks>
-    /// In-flight leases are preserved so in-flight operations release them on completion.
-    /// Trashed entities are queued for deletion and active entities are queued for extraction.
-    /// </remarks>
-    /// <param name="ct">cancels the operation</param>
-    /// <returns>number of entries updated</returns>
-    Task<int> CrossSyncRecipesDeletionStatusAsync(CancellationToken ct);
-
-    /// <summary>
-    /// Checks whether a book and all of its recipes have no tracker rows that are not already
-    /// <see cref="DbObjects.SearchExtractionStatus.Deleted"/>.
-    /// </summary>
-    /// <param name="bookId">the id of the book</param>
+    /// <param name="maxDeleteAttempts">retry count at which an unconfirmed deletion is exhausted</param>
     /// <param name="ct">async cancellation token</param>
-    /// <returns>true when all tracker rows for the book and its recipes are deleted or absent</returns>
-    Task<bool> AreBookAndRecipesDeletedAsync(long bookId, CancellationToken ct);
+    /// <returns>counts of confirmed and abandoned rows removed</returns>
+    Task<SearchTrackerCleanupResult> CleanupTrackersAsync(
+        int maxDeleteAttempts,
+        CancellationToken ct
+    );
 
     /// <summary>
     /// Resets tracking bookkeeping for every search export row so the search index can be
-    /// rebuilt from scratch. Rows whose recipe or book is trashed remain queued for deletion
+    /// rebuilt from scratch. Rows queued for deletion or confirmed deleted remain in that state
     /// so trashed documents are not re-added to the index.
     /// </summary>
     /// <param name="ct">async cancellation token</param>

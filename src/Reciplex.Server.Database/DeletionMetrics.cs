@@ -23,10 +23,9 @@ sealed class DeletionMetrics
     public const string TaskUserDeletion = "user_deletion";
 
     /// <summary>
-    /// Counter of search tracking rows the periodic cross-sync had to repair to match the
-    /// effective trash state.
+    /// Counter of unconfirmed search deletions that were abandoned after their attempts were exhausted.
     /// </summary>
-    private readonly Counter<long> _crossSyncRepaired;
+    private readonly Counter<long> _searchDeletionsAbandoned;
 
     /// <summary>
     /// Counter of unhandled errors caught by a deletion worker.
@@ -40,10 +39,10 @@ sealed class DeletionMetrics
     public DeletionMetrics(IMeterFactory meterFactory)
     {
         Meter meter = meterFactory.Create("Reciplex.Database.Deletion");
-        _crossSyncRepaired = meter.CreateCounter<long>(
-            "reciplex.database.cross_sync.repaired",
+        _searchDeletionsAbandoned = meter.CreateCounter<long>(
+            "reciplex.database.search_deletions.abandoned",
             "{row}",
-            "Search tracking rows the periodic cross-sync had to repair"
+            "Unconfirmed search deletions abandoned after their attempts were exhausted"
         );
         _taskErrors = meter.CreateCounter<long>(
             "reciplex.database.task.errors",
@@ -53,15 +52,14 @@ sealed class DeletionMetrics
     }
 
     /// <summary>
-    /// Records search tracking rows the periodic cross-sync had to repair
-    /// because the reactive path missed them.
+    /// Records unconfirmed search deletions abandoned after their attempts were exhausted.
     /// </summary>
-    /// <param name="count">number of rows repaired</param>
-    public void CrossSyncRepaired(int count)
+    /// <param name="count">number of rows abandoned</param>
+    public void SearchDeletionsAbandoned(int count)
     {
         if (count > 0)
         {
-            _crossSyncRepaired.Add(count);
+            _searchDeletionsAbandoned.Add(count);
         }
     }
 

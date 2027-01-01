@@ -129,7 +129,7 @@ internal sealed class RecipesService(
         long now = clock.NowUtcUnixSeconds();
         recipe.LastModified = now;
         recipe.UserTrashedTime = now;
-        recipe.UserPurgeAfter = now + (long)options.Value.Retention.TotalSeconds;
+        recipe.UserPurgeAfter = now + (long)Math.Ceiling(options.Value.Retention.TotalSeconds);
         recipe.IsTrashed = true;
         recipe.ConcurrencyTag = concurrencyTagProvider.NextTag();
 
@@ -143,7 +143,7 @@ internal sealed class RecipesService(
                     && row.RowKind == SearchExportRowKind.Recipe
                     && row.RecipeFk == recipe.Id
                 )
-                .QueuePendingDeleteAsync(includeDeleted: false, ct);
+                .QueuePendingDeleteAsync(ct);
 
             await dbContext.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
@@ -209,6 +209,14 @@ internal sealed class RecipesService(
         }
 
         long now = clock.NowUtcUnixSeconds();
+        bool userDeletionStarted = recipe.UserPurgeAfter is null || recipe.UserPurgeAfter <= now;
+        bool bookDeletionStarted =
+            bookTrashed && (book.PurgeAfter ?? book.TrashedTime ?? now) <= now;
+        if (userDeletionStarted || bookDeletionStarted)
+        {
+            return new NotFoundResult();
+        }
+
         recipe.UserTrashedTime = null;
         recipe.UserPurgeAfter = null;
         recipe.IsTrashed = recipe.BookTrashedTime != null;
@@ -221,13 +229,12 @@ internal sealed class RecipesService(
                 await dbContext.Database.BeginTransactionAsync(ct);
             if (!bookTrashed)
             {
-                await dbContext
-                    .SearchExtractionTrackers.Where(row =>
-                        row.RecipeBookFk == recipe.RecipeBookFk
-                        && row.RowKind == SearchExportRowKind.Recipe
-                        && row.RecipeFk == recipe.Id
-                    )
-                    .RestorePendingExtractionAsync(onlyDeletionStatuses: true, ct);
+                await EnsureRecipeExtractionTrackerAsync(
+                    dbContext,
+                    recipe.Id,
+                    recipe.RecipeBookFk,
+                    ct
+                );
             }
 
             await dbContext.SaveChangesAsync(ct);
@@ -318,7 +325,7 @@ internal sealed class RecipesService(
                     && row.RowKind == SearchExportRowKind.Recipe
                     && row.RecipeFk == recipe.Id
                 )
-                .QueuePendingDeleteAsync(includeDeleted: false, ct);
+                .QueuePendingDeleteAsync(ct);
 
             await dbContext.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
@@ -617,7 +624,9 @@ internal sealed class RecipesService(
                 TrashedTime = Instant.FromUnixTimeSeconds(
                     row.UserTrashedTime ?? book.TrashedTime!.Value
                 ),
-                PurgeAfter = Instant.FromUnixTimeSeconds(row.UserPurgeAfter ?? bookPurgeAfter),
+                PurgeAfter = Instant.FromUnixTimeSeconds(
+                    EffectivePurgeAfter(row.UserPurgeAfter, bookPurgeAfter)!.Value
+                ),
             }),
         ]);
     }
@@ -691,7 +700,8 @@ internal sealed class RecipesService(
 
         long trashedTime =
             row.UserTrashedTime ?? row.RecipeBookTrashedTime ?? row.BookTrashedTime ?? row.Created;
-        long purgeAfter = row.UserPurgeAfter ?? row.BookPurgeAfter ?? trashedTime;
+        long? bookDeadline = bookTrashed ? row.BookPurgeAfter ?? row.BookTrashedTime : null;
+        long purgeAfter = EffectivePurgeAfter(row.UserPurgeAfter, bookDeadline) ?? trashedTime;
 
         return new SuccessResult<TrashedRecipeDetailDao>(
             new TrashedRecipeDetailDao
@@ -795,6 +805,26 @@ internal sealed class RecipesService(
     }
 
     /// <inheritdoc />
+    public async Task<int> QueueAllRecipesInBookForDeletionAsync(long bookId, CancellationToken ct)
+    {
+        long now = clock.NowUtcUnixSeconds();
+        string token = concurrencyTagProvider.NextTag();
+        await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
+        return await dbContext
+            .Recipes.Where(recipe =>
+                recipe.RecipeBookFk == bookId && recipe.BookTrashedTime == null
+            )
+            .ExecuteUpdateAsync(
+                s =>
+                    s.SetProperty(recipe => recipe.BookTrashedTime, now)
+                        .SetProperty(recipe => recipe.IsTrashed, true)
+                        .SetProperty(recipe => recipe.LastModified, now)
+                        .SetProperty(recipe => recipe.ConcurrencyTag, token),
+                ct
+            );
+    }
+
+    /// <inheritdoc />
     public async Task<int> PurgeAllDueTrashedRecipesAsync(CancellationToken ct)
     {
         return await PurgeAllDueTrashedRecipesAsync(clock.NowUtcUnixSeconds(), ct);
@@ -808,12 +838,19 @@ internal sealed class RecipesService(
             .Recipes.AsNoTracking()
             .Where(r =>
                 r.IsTrashed
-                && r.UserPurgeAfter != null
-                && r.UserPurgeAfter <= now
+                && (
+                    (r.UserPurgeAfter != null && r.UserPurgeAfter <= now)
+                    || (
+                        r.BookTrashedTime != null
+                        && dbContext.RecipeBooks.Any(book =>
+                            book.Id == r.RecipeBookFk
+                            && book.TrashedTime != null
+                            && (book.PurgeAfter ?? book.TrashedTime) <= now
+                        )
+                    )
+                )
                 && !dbContext.SearchExtractionTrackers.Any(tracker =>
-                    tracker.RecipeFk == r.Id
-                    && tracker.RowKind == SearchExportRowKind.Recipe
-                    && tracker.ExtractionStatus != SearchExtractionStatus.Deleted
+                    tracker.RecipeFk == r.Id && tracker.RowKind == SearchExportRowKind.Recipe
                 )
             )
             .OrderBy(r => r.Id)
@@ -833,8 +870,7 @@ internal sealed class RecipesService(
             if (
                 recipe is null
                 || !recipe.IsTrashed
-                || recipe.UserPurgeAfter is null
-                || recipe.UserPurgeAfter > now
+                || !await IsRecipeDueForPermanentDeletionAsync(dbContext, recipe, now, ct)
             )
             {
                 continue;
@@ -842,9 +878,7 @@ internal sealed class RecipesService(
 
             bool trackerBlocksPurge = await dbContext.SearchExtractionTrackers.AnyAsync(
                 tracker =>
-                    tracker.RecipeFk == recipeId
-                    && tracker.RowKind == SearchExportRowKind.Recipe
-                    && tracker.ExtractionStatus != SearchExtractionStatus.Deleted,
+                    tracker.RecipeFk == recipeId && tracker.RowKind == SearchExportRowKind.Recipe,
                 ct
             );
             if (trackerBlocksPurge)
@@ -852,11 +886,6 @@ internal sealed class RecipesService(
                 continue;
             }
 
-            await dbContext
-                .SearchExtractionTrackers.Where(tracker =>
-                    tracker.RecipeFk == recipeId && tracker.RowKind == SearchExportRowKind.Recipe
-                )
-                .ExecuteDeleteAsync(ct);
             await dbContext.Recipes.WithRecipeId(recipeId).ExecuteDeleteAsync(ct);
             await transaction.CommitAsync(ct);
             purged++;
@@ -871,16 +900,26 @@ internal sealed class RecipesService(
         CancellationToken ct
     )
     {
+        long now = clock.NowUtcUnixSeconds();
         await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
         List<long> candidateIds = await dbContext
             .Recipes.AsNoTracking()
             .Where(r =>
                 r.RecipeBookFk == bookId
                 && r.IsTrashed
+                && (
+                    (r.UserPurgeAfter != null && r.UserPurgeAfter <= now)
+                    || (
+                        r.BookTrashedTime != null
+                        && dbContext.RecipeBooks.Any(book =>
+                            book.Id == r.RecipeBookFk
+                            && book.TrashedTime != null
+                            && (book.PurgeAfter ?? book.TrashedTime) <= now
+                        )
+                    )
+                )
                 && !dbContext.SearchExtractionTrackers.Any(tracker =>
-                    tracker.RecipeFk == r.Id
-                    && tracker.RowKind == SearchExportRowKind.Recipe
-                    && tracker.ExtractionStatus != SearchExtractionStatus.Deleted
+                    tracker.RecipeFk == r.Id && tracker.RowKind == SearchExportRowKind.Recipe
                 )
             )
             .OrderBy(r => r.Id)
@@ -901,16 +940,19 @@ internal sealed class RecipesService(
                 .Recipes.AsNoTracking()
                 .WithRecipeId(recipeId)
                 .FirstOrDefaultAsync(ct);
-            if (!bookStillTrashed || recipe is null || !recipe.IsTrashed)
+            if (
+                !bookStillTrashed
+                || recipe is null
+                || !recipe.IsTrashed
+                || !await IsRecipeDueForPermanentDeletionAsync(dbContext, recipe, now, ct)
+            )
             {
                 continue;
             }
 
             bool trackerBlocksPurge = await dbContext.SearchExtractionTrackers.AnyAsync(
                 tracker =>
-                    tracker.RecipeFk == recipeId
-                    && tracker.RowKind == SearchExportRowKind.Recipe
-                    && tracker.ExtractionStatus != SearchExtractionStatus.Deleted,
+                    tracker.RecipeFk == recipeId && tracker.RowKind == SearchExportRowKind.Recipe,
                 ct
             );
             if (trackerBlocksPurge)
@@ -918,11 +960,6 @@ internal sealed class RecipesService(
                 continue;
             }
 
-            await dbContext
-                .SearchExtractionTrackers.Where(tracker =>
-                    tracker.RecipeFk == recipeId && tracker.RowKind == SearchExportRowKind.Recipe
-                )
-                .ExecuteDeleteAsync(ct);
             await dbContext.Recipes.WithRecipeId(recipeId).ExecuteDeleteAsync(ct);
             await transaction.CommitAsync(ct);
             purged++;
@@ -931,11 +968,98 @@ internal sealed class RecipesService(
         return purged;
     }
 
+    /// <summary>
+    /// Gets the earliest applicable permanent-deletion deadline for a recipe.
+    /// </summary>
+    /// <param name="userPurgeAfter">the recipe's own deadline, if individually trashed</param>
+    /// <param name="bookPurgeAfter">the owning book's deadline, if the book is trashed</param>
+    /// <returns>the effective deadline or null when neither deadline applies</returns>
+    private static long? EffectivePurgeAfter(long? userPurgeAfter, long? bookPurgeAfter)
+    {
+        if (userPurgeAfter is null)
+        {
+            return bookPurgeAfter;
+        }
+
+        return bookPurgeAfter is null
+            ? userPurgeAfter
+            : Math.Min(userPurgeAfter.Value, bookPurgeAfter.Value);
+    }
+
+    /// <summary>
+    /// Checks whether a trashed recipe has reached its permanent-deletion deadline.
+    /// </summary>
+    /// <param name="dbContext">database context</param>
+    /// <param name="recipe">the recipe to check</param>
+    /// <param name="now">current unix timestamp in seconds</param>
+    /// <param name="ct">async cancellation token</param>
+    /// <returns>true when permanent deletion may begin</returns>
+    private static async Task<bool> IsRecipeDueForPermanentDeletionAsync(
+        ApplicationDbContext dbContext,
+        RecipeDbObject recipe,
+        long now,
+        CancellationToken ct
+    )
+    {
+        if (recipe.UserPurgeAfter != null && recipe.UserPurgeAfter <= now)
+        {
+            return true;
+        }
+
+        if (recipe.BookTrashedTime == null)
+        {
+            return false;
+        }
+
+        return await dbContext.RecipeBooks.AnyAsync(
+            book =>
+                book.Id == recipe.RecipeBookFk
+                && book.TrashedTime != null
+                && (book.PurgeAfter ?? book.TrashedTime) <= now,
+            ct
+        );
+    }
+
     /// <inheritdoc />
     public async Task<bool> AnyRecipesInBookAsync(long bookId, CancellationToken ct)
     {
         using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
         return await dbContext.Recipes.Where(r => r.RecipeBookFk == bookId).AnyAsync(ct);
+    }
+
+    /// <summary>
+    /// Restores the extraction intent for a recipe, creating the tracker row when it is absent.
+    /// </summary>
+    /// <param name="dbContext">the db connection</param>
+    /// <param name="recipeId">the recipe id</param>
+    /// <param name="bookId">the recipe book id</param>
+    /// <param name="ct">async cancellation token</param>
+    private static async Task EnsureRecipeExtractionTrackerAsync(
+        ApplicationDbContext dbContext,
+        long recipeId,
+        long bookId,
+        CancellationToken ct
+    )
+    {
+        int updated = await dbContext
+            .SearchExtractionTrackers.Where(row =>
+                row.RecipeBookFk == bookId
+                && row.RowKind == SearchExportRowKind.Recipe
+                && row.RecipeFk == recipeId
+            )
+            .RestorePendingExtractionAsync(ct);
+        if (updated == 0)
+        {
+            dbContext.SearchExtractionTrackers.Add(
+                new SearchExtractionStatusDbObject
+                {
+                    RecipeBookFk = bookId,
+                    RecipeFk = recipeId,
+                    RowKind = SearchExportRowKind.Recipe,
+                    ExtractionStatus = SearchExtractionStatus.PendingExtraction,
+                }
+            );
+        }
     }
 
     /// <summary>

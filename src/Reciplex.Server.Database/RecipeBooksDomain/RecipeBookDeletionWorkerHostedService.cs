@@ -13,7 +13,7 @@ namespace Reciplex.Server.Database.RecipeBooksDomain;
 /// <param name="logger">logger for this instance</param>
 /// <param name="booksService">service for manipulating database objects</param>
 /// <param name="recipesService">service for getting recipe data</param>
-/// <param name="searchExportStatusRepository">service with search export status</para>
+/// <param name="searchExportStatusRepository">service with search export status</param>
 /// <param name="metrics">metrics for the deletion workers</param>
 /// <param name="timeProvider">time provider for scheduling</param>
 sealed class RecipeBookDeletionWorkerHostedService(
@@ -59,6 +59,14 @@ sealed class RecipeBookDeletionWorkerHostedService(
     {
         try
         {
+            SearchTrackerCleanupResult cleanup =
+                await searchExportStatusRepository.CleanupTrackersAsync(20, ct);
+            metrics.SearchDeletionsAbandoned(cleanup.AbandonedCount);
+            if (cleanup.ConfirmedCount + cleanup.AbandonedCount > 0)
+            {
+                await booksService.ClearBookDeletionBackoffAsync(ct);
+            }
+
             // get next book off the delete queue
             DatabaseResultVariant<
                 EmptySuccessResult,
@@ -99,17 +107,11 @@ sealed class RecipeBookDeletionWorkerHostedService(
     {
         try
         {
-            if (
-                !await searchExportStatusRepository.AreBookAndRecipesDeletedAsync(queueEntry.Id, ct)
-            )
-            {
-                await booksService.RequeueRecipesBooksForDeletionAsync(
-                    queueEntry.Id,
-                    queueEntry.ConcurrencyTag,
-                    ct
-                );
-                return;
-            }
+            await recipesService.QueueAllRecipesInBookForDeletionAsync(queueEntry.Id, ct);
+            await searchExportStatusRepository.SetBookAndRecipesAsPendingDeleteAsync(
+                queueEntry.Id,
+                ct
+            );
 
             await recipesService.PurgeAllPurgeableTrashedRecipesInBookAsync(queueEntry.Id, ct);
 

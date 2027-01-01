@@ -173,16 +173,25 @@ public interface IRecipesService
     > GetTrashedRecipeAsync(long userId, long recipeId, CancellationToken ct);
 
     /// <summary>
-    /// Permanently removes trashed recipes that are due for purging and whose search tracker
-    /// rows are absent or marked deleted.
+    /// Marks every recipe in a trashed book as trashed without changing its individual trash
+    /// state
+    /// </summary>
+    /// <param name="bookId">the id of the book</param>
+    /// <param name="ct">async cancellation token</param>
+    /// <returns>number of recipes updated</returns>
+    Task<int> QueueAllRecipesInBookForDeletionAsync(long bookId, CancellationToken ct);
+
+    /// <summary>
+    /// Permanently removes trashed recipes that are due for purging and have no search tracker
+    /// rows.
     /// </summary>
     /// <param name="ct">async cancellation token</param>
     /// <returns>number of rows dropped</returns>
     Task<int> PurgeAllDueTrashedRecipesAsync(CancellationToken ct);
 
     /// <summary>
-    /// Permanently removes trashed recipes that are due for purging and whose search tracker
-    /// rows are absent or marked deleted.
+    /// Permanently removes trashed recipes that are due for purging and have no search tracker
+    /// rows.
     /// </summary>
     /// <param name="now">current unix timestamp in seconds</param>
     /// <param name="ct">async cancellation token</param>
@@ -190,8 +199,8 @@ public interface IRecipesService
     Task<int> PurgeAllDueTrashedRecipesAsync(long now, CancellationToken ct);
 
     /// <summary>
-    /// Permanently removes trashed recipes in a due trashed book whose search tracker rows are
-    /// absent or marked deleted.
+    /// Permanently removes trashed recipes in a due trashed book that have no search tracker
+    /// rows.
     /// </summary>
     /// <param name="bookId">the book to scope to</param>
     /// <param name="ct">async cancellation token</param>

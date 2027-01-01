@@ -69,38 +69,21 @@ public sealed class RecipeSearchExportStatusRepositoryResetTests : IAsyncLifetim
     }
 
     [Fact]
-    public async Task ResetAllTrackingStatusesAsync_DeletedRecipeRow_KeepsRowPendingDelete()
+    public async Task ResetAllTrackingStatusesAsync_DeletionRows_PreserveDeletionIntentAndClearBookkeeping()
     {
         long bookId = await AddBookAsync();
-        long recipeId = await AddRecipeAsync(bookId, isDeleted: true);
-        long trackerId = await AddTrackerAsync(
+        long recipeId = await AddRecipeAsync(bookId);
+        long pendingDeleteId = await AddTrackerAsync(
             bookId,
             recipeId,
             SearchExportRowKind.Recipe,
-            SearchExtractionStatus.Extracted
+            SearchExtractionStatus.PendingDelete
         );
-
-        SearchExportResetResult result = await _repository.ResetAllTrackingStatusesAsync(
-            CancellationToken.None
-        );
-
-        Assert.Equal(0, result.PendingExtractionCount);
-        Assert.Equal(1, result.PendingDeleteCount);
-
-        SearchExtractionStatusDbObject tracker = await LoadTrackerAsync(trackerId);
-        Assert.Equal(SearchExtractionStatus.PendingDelete, tracker.ExtractionStatus);
-        AssertBookkeepingCleared(tracker);
-    }
-
-    [Fact]
-    public async Task ResetAllTrackingStatusesAsync_DeletedBookRow_KeepsRowPendingDelete()
-    {
-        long bookId = await AddBookAsync(isDeleted: true);
-        long trackerId = await AddTrackerAsync(
+        long deletedId = await AddTrackerAsync(
             bookId,
-            null,
-            SearchExportRowKind.Book,
-            SearchExtractionStatus.Extracted
+            recipeId,
+            SearchExportRowKind.Recipe,
+            SearchExtractionStatus.Deleted
         );
 
         SearchExportResetResult result = await _repository.ResetAllTrackingStatusesAsync(
@@ -108,78 +91,12 @@ public sealed class RecipeSearchExportStatusRepositoryResetTests : IAsyncLifetim
         );
 
         Assert.Equal(0, result.PendingExtractionCount);
-        Assert.Equal(1, result.PendingDeleteCount);
-
-        SearchExtractionStatusDbObject tracker = await LoadTrackerAsync(trackerId);
-        Assert.Equal(SearchExtractionStatus.PendingDelete, tracker.ExtractionStatus);
-        AssertBookkeepingCleared(tracker);
-    }
-
-    [Fact]
-    public async Task ResetAllTrackingStatusesAsync_EffectiveTrashPredicate_ResetsRowsAndClearsLeases()
-    {
-        long activeBookId = await AddBookAsync();
-        long trashedRecipeId = await AddRecipeAsync(activeBookId, isDeleted: true);
-        long activeRecipeId = await AddRecipeAsync(activeBookId);
-        long trashedRecipeTrackerId = await AddTrackerAsync(
-            activeBookId,
-            trashedRecipeId,
-            SearchExportRowKind.Recipe,
-            SearchExtractionStatus.Deleted
-        );
-        long activePendingDeleteTrackerId = await AddTrackerAsync(
-            activeBookId,
-            activeRecipeId,
-            SearchExportRowKind.Recipe,
-            SearchExtractionStatus.PendingDelete
-        );
-        long activeDeletedTrackerId = await AddTrackerAsync(
-            activeBookId,
-            activeRecipeId,
-            SearchExportRowKind.Recipe,
-            SearchExtractionStatus.Deleted
-        );
-        long trashedBookId = await AddBookAsync(isDeleted: true);
-        long trashedBookTrackerId = await AddTrackerAsync(
-            trashedBookId,
-            null,
-            SearchExportRowKind.Book,
-            SearchExtractionStatus.Extracted
-        );
-        long activeBookTrackerId = await AddTrackerAsync(
-            activeBookId,
-            null,
-            SearchExportRowKind.Book,
-            SearchExtractionStatus.Extracted
-        );
-
-        SearchExportResetResult result = await _repository.ResetAllTrackingStatusesAsync(
-            CancellationToken.None
-        );
-
-        Assert.Equal(3, result.PendingExtractionCount);
         Assert.Equal(2, result.PendingDeleteCount);
-
         AssertTrackerStatus(
-            await LoadTrackerAsync(trashedRecipeTrackerId),
+            await LoadTrackerAsync(pendingDeleteId),
             SearchExtractionStatus.PendingDelete
         );
-        AssertTrackerStatus(
-            await LoadTrackerAsync(trashedBookTrackerId),
-            SearchExtractionStatus.PendingDelete
-        );
-        AssertTrackerStatus(
-            await LoadTrackerAsync(activePendingDeleteTrackerId),
-            SearchExtractionStatus.PendingExtraction
-        );
-        AssertTrackerStatus(
-            await LoadTrackerAsync(activeDeletedTrackerId),
-            SearchExtractionStatus.PendingExtraction
-        );
-        AssertTrackerStatus(
-            await LoadTrackerAsync(activeBookTrackerId),
-            SearchExtractionStatus.PendingExtraction
-        );
+        AssertTrackerStatus(await LoadTrackerAsync(deletedId), SearchExtractionStatus.Deleted);
     }
 
     private static void AssertTrackerStatus(

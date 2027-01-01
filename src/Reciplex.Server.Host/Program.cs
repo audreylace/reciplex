@@ -260,7 +260,7 @@ public class Program
         );
 
         Console.WriteLine($"Reset {result.PendingExtractionCount} row(s) to pending extraction.");
-        Console.WriteLine($"Kept {result.PendingDeleteCount} row(s) queued for deletion.");
+        Console.WriteLine($"Kept {result.PendingDeleteCount} row(s) in deletion state.");
     }
 
     /// <summary>
