@@ -10,12 +10,12 @@ namespace Reciplex.Server.Database.DbObjects;
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
-/// <item>Index on <see cref="RecipeBookFk"/></item>
-/// <item>Index on <see cref="IsDeleted"/></item>
+/// <item>Index on ( <see cref="RecipeBookFk"/>, <see cref="IsTrashed"/> )</item>
+/// <item>Partial index on ( <see cref="UserTrashedTime"/>, <see cref="Id"/> ) for trashed recipes</item>
+/// <item>Partial index on <see cref="UserPurgeAfter"/> for trashed recipes</item>
+/// <item>Check constraint ensuring <see cref="IsTrashed"/> matches the trash timestamps</item>
 /// </list>
 /// </remarks>
-[Index(nameof(RecipeBookFk))]
-[Index(nameof(IsDeleted))]
 public class RecipeDbObject
 {
     /// <summary>
@@ -88,12 +88,23 @@ public class RecipeDbObject
     public long RecipeBookFk { get; init; }
 
     /// <summary>
-    /// True if the recipe is deleted
+    /// Timestamp when the recipe was explicitly trashed by a user
     /// </summary>
-    public bool IsDeleted { get; set; }
+    public long? UserTrashedTime { get; set; }
 
     /// <summary>
-    /// Timestamp of deletion
+    /// Timestamp after which the recipe may be permanently purged
     /// </summary>
-    public long? DeletedTime { get; set; }
+    public long? UserPurgeAfter { get; set; }
+
+    /// <summary>
+    /// Timestamp when the owning book was trashed
+    /// </summary>
+    public long? BookTrashedTime { get; set; }
+
+    /// <summary>
+    /// Materialized effective trash state. True when <see cref="UserTrashedTime"/>
+    /// or <see cref="BookTrashedTime"/> is set.
+    /// </summary>
+    public bool IsTrashed { get; set; }
 }

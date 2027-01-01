@@ -144,6 +144,9 @@ Before starting Reciplex, configure PocketID with the Reciplex API resource and 
    | `books:read` | Read books |
    | `books:write` | Write books |
    | `book-access:manage` | Manage book access entries |
+   | `trash:read` | Read trash |
+   | `trash:restore` | Restore trash |
+   | `trash:purge` | Permanently delete trash |
    | `share-requests:read` | Read share requests |
    | `share-requests:write` | Write share requests |
    | `users:read` | Read users |
@@ -156,10 +159,10 @@ Before starting Reciplex, configure PocketID with the Reciplex API resource and 
    - Launch URL: `https://reciplex-application-domain.example.com`.
    - Access token lifetime: 15 minutes (the browser session lifetime is managed by Reciplex).
    - Under API access, add `Reciplex` with **User delegated access** enabled and grant `api` and all
-     seven domain permissions. Do not grant `mcp`.
+     ten domain permissions. Do not grant `mcp`.
      Leave client access (machine-to-machine) disabled.
 
-   Reciplex requests `openid profile email` plus `api` and all seven domain scopes and sends the API
+   Reciplex requests `openid profile email` plus `api` and all ten domain scopes and sends the API
    resource identifier during login. Put this client's ID and secret into `oidc-secrets.settings.json` below.
 
 3. Create the confidential MCP client named `Reciplex MCP` for delegated MCP access:
@@ -310,6 +313,13 @@ with a 30 second clock skew.
 `BackChannelHostOverride` is an origin only (`http://pocketid:1411`); the request path is preserved, so userinfo, query, fragment, and paths in the override are rejected at startup. Rewrites apply only to requests whose scheme, host, and port match `Authority`, and the original authority is preserved in the `Host` header.
 
 An HTTPS `Authority` with an HTTP `BackChannelHostOverride` requires `InsecureDisableHttps: true`, as in the example. That flag and `InsecureAcceptAnyServerCertificate` are only for a trusted local/container network, not public providers. Discovery, token, userinfo, and JWKS endpoints must be on the `Authority` origin and must not redirect: automatic redirects are disabled, and cross-origin requests through the override client are rejected.
+
+**Trash Configuration (`Reciplex:Trash`)**
+
+`Reciplex:Trash:Retention` is optional and controls how long trashed recipes and books are kept
+before they are permanently purged. It accepts a .NET `TimeSpan` value and defaults to 30 days
+(`30.00:00:00`). Retention is captured when an item is trashed, so changing this setting does not
+move existing purge deadlines.
 
 **Search Index Configuration (`Reciplex:SearchExporter`)**
 

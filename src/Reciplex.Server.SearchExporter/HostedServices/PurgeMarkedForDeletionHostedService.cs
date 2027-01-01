@@ -10,8 +10,8 @@ using Reciplex.Server.SearchExporter.SearchBackgroundTasks;
 namespace Reciplex.Server.SearchExporter.HostedServices;
 
 /// <summary>
-/// Deletes recipe search status entries that are pending delete when
-/// the search feature is off.
+/// Marks unleased search status entries that are pending delete as deleted when
+/// the search feature is off. Tracker rows are retained until the entity is permanently purged.
 /// </summary>
 /// <param name="options">application options for search</param>
 /// <param name="recipeSearchExportStatusRepository">search status repository</param>
@@ -56,12 +56,12 @@ sealed class PurgeMarkedForDeletionHostedService(
         {
             try
             {
-                int purged =
-                    await recipeSearchExportStatusRepository.PurgeAllRowsMarkedForDeletionAsync(
+                int markedDeleted =
+                    await recipeSearchExportStatusRepository.MarkUnleasedPendingDeleteRowsDeletedAsync(
                         stoppingToken
                     );
 
-                metrics.RowsPurged(SearchExporterMetrics.PurgeReasonSearchDisabled, purged);
+                metrics.RowsPurged(SearchExporterMetrics.PurgeReasonSearchDisabled, markedDeleted);
                 await recipeSearchExportStatusRepository.WaitForDeletionWorkAsync(
                     interval.GetDelay(),
                     stoppingToken

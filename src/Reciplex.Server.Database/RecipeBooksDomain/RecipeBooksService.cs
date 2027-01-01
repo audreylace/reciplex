@@ -4,6 +4,7 @@ using System.Threading.Channels;
 using FluentValidation.Results;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Options;
 using NodaTime;
 using Reciplex.Server.Abstractions;
 using Reciplex.Server.Abstractions.ConcurrencyTagProvider;
@@ -21,12 +22,15 @@ namespace Reciplex.Server.Database.RecipeBooksDomain;
 /// <param name="concurrencyTagProvider">service for generating concurrency tags</param>
 /// <param name="dbFactory">db connection factory</param>
 /// <param name="recipeSearchExportStatusRepository">repository for getting search status entries</param>
+/// <param name="usersService">service for querying users</param>
+/// <param name="options">trash options</param>
 internal sealed class RecipeBooksService(
     IClock clock,
     IConcurrencyTagProvider concurrencyTagProvider,
     IDbContextFactory<ApplicationDbContext> dbFactory,
     IRecipeSearchExportStatusRepository recipeSearchExportStatusRepository,
-    IUsersService usersService
+    IUsersService usersService,
+    IOptions<TrashOptions> options
 ) : IRecipeBooksService
 {
     /// <summary>
@@ -108,7 +112,7 @@ internal sealed class RecipeBooksService(
     /// <inheritdoc />
     public async Task<
         DatabaseResultVariant<EmptySuccessResult, NotFoundResult, ForbiddenResult, ConflictResult>
-    > QueueRecipeBookDeleteAsync(long bookId, long userId, string ocTag, CancellationToken ct)
+    > QueueRecipeBookIntoTrashAsync(long bookId, long userId, string ocTag, CancellationToken ct)
     {
         await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
         BookWithMaterializedPermissions? bookQuery =
@@ -131,19 +135,29 @@ internal sealed class RecipeBooksService(
 
         long now = clock.NowUtcUnixSeconds();
         MarkBookDirty(book, now);
-        book.IsDeleted = true;
-        book.DeletedTime = now;
+        book.TrashedTime = now;
+        book.PurgeAfter = now + (long)options.Value.Retention.TotalSeconds;
+        book.NextDeletePoll = 0;
+        book.NextDeletePollCounter = 0;
 
+        string recipeTag = concurrencyTagProvider.NextTag();
         try
         {
             using IDbContextTransaction transaction =
                 await dbContext.Database.BeginTransactionAsync(ct);
-            await ResetSearchExtractionStatusAsync(
-                bookId,
-                dbContext,
-                SearchExtractionStatus.PendingDelete,
-                ct
-            );
+            await dbContext
+                .Recipes.Where(recipe => recipe.RecipeBookFk == bookId)
+                .ExecuteUpdateAsync(
+                    s =>
+                        s.SetProperty(recipe => recipe.BookTrashedTime, now)
+                            .SetProperty(recipe => recipe.IsTrashed, true)
+                            .SetProperty(recipe => recipe.LastModified, now)
+                            .SetProperty(recipe => recipe.ConcurrencyTag, recipeTag),
+                    ct
+                );
+            await dbContext
+                .SearchExtractionTrackers.Where(row => row.RecipeBookFk == bookId)
+                .QueuePendingDeleteAsync(includeDeleted: false, ct);
             await dbContext.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
         }
@@ -153,7 +167,124 @@ internal sealed class RecipeBooksService(
         }
 
         SignalDeletion();
+        recipeSearchExportStatusRepository.SignalDeletionWork();
 
+        return new EmptySuccessResult();
+    }
+
+    /// <inheritdoc />
+    public async Task<
+        DatabaseResultVariant<EmptySuccessResult, NotFoundResult, ForbiddenResult, ConflictResult>
+    > RestoreRecipeBookAsync(long bookId, long userId, string ocTag, CancellationToken ct)
+    {
+        await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
+        RecipeBookDbObject? book = await dbContext
+            .RecipeBooks.WithBookId(bookId)
+            .Trashed()
+            .FirstOrDefaultAsync(ct);
+        if (book is null || book.OwnerFk != userId)
+        {
+            return new NotFoundResult();
+        }
+
+        if (book.ConcurrencyTag != ocTag)
+        {
+            return new ConflictResult(book.ConcurrencyTag);
+        }
+
+        long now = clock.NowUtcUnixSeconds();
+        book.TrashedTime = null;
+        book.PurgeAfter = null;
+        book.NextDeletePoll = 0;
+        book.NextDeletePollCounter = 0;
+        MarkBookDirty(book, now);
+        string recipeTag = concurrencyTagProvider.NextTag();
+
+        try
+        {
+            using IDbContextTransaction transaction =
+                await dbContext.Database.BeginTransactionAsync(ct);
+            await dbContext
+                .Recipes.Where(recipe => recipe.RecipeBookFk == bookId)
+                .ExecuteUpdateAsync(
+                    s =>
+                        s.SetProperty(recipe => recipe.BookTrashedTime, (long?)null)
+                            .SetProperty(
+                                recipe => recipe.IsTrashed,
+                                recipe => recipe.UserTrashedTime != null
+                            )
+                            .SetProperty(recipe => recipe.LastModified, now)
+                            .SetProperty(recipe => recipe.ConcurrencyTag, recipeTag),
+                    ct
+                );
+            await dbContext
+                .SearchExtractionTrackers.Where(row =>
+                    row.RecipeBookFk == bookId
+                    && (
+                        row.RowKind == SearchExportRowKind.Book
+                        || (
+                            row.RowKind == SearchExportRowKind.Recipe
+                            && dbContext.Recipes.Any(recipe =>
+                                recipe.Id == row.RecipeFk && recipe.UserTrashedTime == null
+                            )
+                        )
+                    )
+                )
+                .RestorePendingExtractionAsync(onlyDeletionStatuses: false, ct);
+            await dbContext.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return new ConflictResult();
+        }
+
+        recipeSearchExportStatusRepository.SignalExtractionWork();
+        return new EmptySuccessResult();
+    }
+
+    /// <inheritdoc />
+    public async Task<
+        DatabaseResultVariant<EmptySuccessResult, NotFoundResult, ForbiddenResult, ConflictResult>
+    > QueuePermanentlyDeleteRecipeBookAsync(
+        long bookId,
+        long userId,
+        string ocTag,
+        CancellationToken ct
+    )
+    {
+        await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
+        RecipeBookDbObject? book = await dbContext
+            .RecipeBooks.WithBookId(bookId)
+            .Trashed()
+            .FirstOrDefaultAsync(ct);
+        if (book is null || book.OwnerFk != userId)
+        {
+            return new NotFoundResult();
+        }
+
+        if (book.ConcurrencyTag != ocTag)
+        {
+            return new ConflictResult(book.ConcurrencyTag);
+        }
+
+        long now = clock.NowUtcUnixSeconds();
+        MarkBookDirty(book, now);
+        book.PurgeAfter = now;
+        book.NextDeletePoll = 0;
+        book.NextDeletePollCounter = 0;
+
+        try
+        {
+            await dbContext.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return new ConflictResult();
+        }
+
+        SignalDeletion();
+        recipeSearchExportStatusRepository.SignalDeletionWork();
         return new EmptySuccessResult();
     }
 
@@ -226,7 +357,8 @@ internal sealed class RecipeBooksService(
             (
                 b.OwnerFk == userId
                 || b.AdditionalUsers.Any(u => u.MayViewBook && u.Reviewed && u.UserFk == userId)
-            ) && !b.IsDeleted
+            )
+            && b.TrashedTime == null
         );
 
         var query =
@@ -284,6 +416,76 @@ internal sealed class RecipeBooksService(
                 )
                 .ToListAsync(ct)
         );
+    }
+
+    /// <inheritdoc />
+    public async Task<
+        DatabaseResultVariant<SuccessResult<List<TrashedRecipeBookDao>>, ValidationFailureResult>
+    > ListTrashedRecipeBooksAsync(long userId, ListRecipeBooksArgs listArgs, CancellationToken ct)
+    {
+        await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
+        IQueryable<RecipeBookDbObject> query = dbContext
+            .RecipeBooks.AsNoTracking()
+            .Where(book => book.OwnerFk == userId && book.TrashedTime != null);
+
+        if (listArgs.AfterBookKey is long afterBookId)
+        {
+            if (afterBookId < 0)
+            {
+                return MakeValidationError(
+                    "AfterBookKey",
+                    $"Value '{listArgs.AfterBookKey}' is not a valid recipe book id"
+                );
+            }
+            query = query.Where(book => book.Id > afterBookId);
+        }
+
+        if (listArgs.BeforeBookKey is long beforeBookId)
+        {
+            if (beforeBookId < 0)
+            {
+                return MakeValidationError(
+                    "BeforeBookKey",
+                    $"Value '{listArgs.BeforeBookKey}' is not a valid recipe book id"
+                );
+            }
+            query = query.Where(book => book.Id < beforeBookId);
+        }
+
+        query =
+            listArgs.ResultOrder == RecordOrdering.ByIdDecreasing
+                ? query.OrderByDescending(book => book.Id)
+                : query.OrderBy(book => book.Id);
+
+        var rows = await query
+            .Take(listArgs.ResultCount)
+            .Select(book => new
+            {
+                book.Id,
+                book.Name,
+                book.ShortDescription,
+                book.TrashedTime,
+                book.PurgeAfter,
+                RecipeCount = book.Recipes.Count,
+                book.ConcurrencyTag,
+            })
+            .ToListAsync(ct);
+
+        return new SuccessResult<List<TrashedRecipeBookDao>>([
+            .. rows.Select(row => new TrashedRecipeBookDao
+            {
+                Book = new RecipeBookConciseDao
+                {
+                    Id = row.Id,
+                    Name = row.Name,
+                    ShortDescription = row.ShortDescription,
+                },
+                TrashedTime = Instant.FromUnixTimeSeconds(row.TrashedTime!.Value),
+                PurgeAfter = Instant.FromUnixTimeSeconds(row.PurgeAfter!.Value),
+                RecipeCount = row.RecipeCount,
+                ConcurrencyTag = row.ConcurrencyTag,
+            }),
+        ]);
     }
 
     /// <inheritdoc />
@@ -1065,22 +1267,60 @@ internal sealed class RecipeBooksService(
     )
     {
         long now = clock.NowUtcUnixSeconds();
-        string token = concurrencyTagProvider.NextTag();
-        using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
-        int count = await dbContext
-            .RecipeBooks.Where(b => b.OwnerFk == userId && !b.IsDeleted)
+        string bookToken = concurrencyTagProvider.NextTag();
+        string recipeToken = concurrencyTagProvider.NextTag();
+        await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
+
+        using IDbContextTransaction transaction = await dbContext.Database.BeginTransactionAsync(
+            ct
+        );
+        await dbContext
+            .Recipes.Where(recipe =>
+                dbContext.RecipeBooks.Any(book =>
+                    book.Id == recipe.RecipeBookFk
+                    && book.OwnerFk == userId
+                    && book.TrashedTime == null
+                )
+            )
             .ExecuteUpdateAsync(
-                p =>
-                    p.SetProperty(p => p.IsDeleted, true)
-                        .SetProperty(p => p.DeletedTime, now)
-                        .SetProperty(p => p.LastModified, now)
-                        .SetProperty(p => p.ConcurrencyTag, token),
+                s =>
+                    s.SetProperty(recipe => recipe.BookTrashedTime, now)
+                        .SetProperty(recipe => recipe.IsTrashed, true)
+                        .SetProperty(recipe => recipe.LastModified, now)
+                        .SetProperty(recipe => recipe.ConcurrencyTag, recipeToken),
                 ct
             );
+
+        int count = await dbContext
+            .RecipeBooks.Where(b => b.OwnerFk == userId)
+            .ExecuteUpdateAsync(
+                p =>
+                    p.SetProperty(p => p.TrashedTime, p => p.TrashedTime ?? now)
+                        .SetProperty(p => p.PurgeAfter, (long?)now)
+                        .SetProperty(p => p.LastModified, now)
+                        .SetProperty(p => p.ConcurrencyTag, bookToken)
+                        .SetProperty(p => p.NextDeletePoll, 0L)
+                        .SetProperty(p => p.NextDeletePollCounter, 0L),
+                ct
+            );
+
+        int trackerUpdates = await dbContext
+            .SearchExtractionTrackers.Where(tracker =>
+                dbContext.RecipeBooks.Any(book =>
+                    book.Id == tracker.RecipeBookFk && book.OwnerFk == userId
+                )
+            )
+            .QueuePendingDeleteAsync(includeDeleted: false, ct);
+
+        await transaction.CommitAsync(ct);
 
         if (count > 0)
         {
             SignalDeletion();
+        }
+        if (trackerUpdates > 0)
+        {
+            recipeSearchExportStatusRepository.SignalDeletionWork();
         }
         return count;
     }
@@ -1112,11 +1352,12 @@ internal sealed class RecipeBooksService(
         using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
 
         var now = clock.NowUtcUnixSeconds();
-        // get next book off the delete queue
         var book = await dbContext
-            .RecipeBooks.IsDeleted()
-            .Where(book => book.NextDeletePoll < now)
-            .OrderBy(r => r.NextDeletePoll)
+            .RecipeBooks.Trashed()
+            .Where(book =>
+                book.PurgeAfter != null && book.PurgeAfter <= now && book.NextDeletePoll <= now
+            )
+            .OrderBy(r => r.PurgeAfter)
             .ThenBy(r => r.Id)
             .Select(b => new { b.Id, b.ConcurrencyTag })
             .FirstOrDefaultAsync(ct);
@@ -1147,7 +1388,7 @@ internal sealed class RecipeBooksService(
         using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
         var queryData = await dbContext
             .RecipeBooks.WithBookId(bookId)
-            .IsDeleted()
+            .Trashed()
             .WithConcurrencyTag(concurrencyToken)
             .Select(b => new { b.NextDeletePoll, b.NextDeletePollCounter })
             .FirstOrDefaultAsync(ct);
@@ -1159,17 +1400,19 @@ internal sealed class RecipeBooksService(
 
         long now = clock.NowUtcUnixSeconds();
         var nextDeletePollCounter = Math.Min(16, queryData.NextDeletePollCounter + 1);
-        var nextDeletePoll = now + (1 << (int)queryData.NextDeletePollCounter);
+        int shift = (int)Math.Min(16, queryData.NextDeletePollCounter);
+        var nextDeletePoll = now + (1L << shift);
         var nextConcurrencyTag = concurrencyTagProvider.NextTag();
 
         return
             await dbContext
                 .RecipeBooks.WithBookId(bookId)
-                .IsDeleted()
+                .Trashed()
                 .WithConcurrencyTag(concurrencyToken)
                 .ExecuteUpdateAsync(
                     p =>
                         p.SetProperty(b => b.NextDeletePoll, nextDeletePoll)
+                            .SetProperty(b => b.NextDeletePollCounter, nextDeletePollCounter)
                             .SetProperty(b => b.ConcurrencyTag, nextConcurrencyTag)
                             .SetProperty(b => b.LastModified, now),
                     ct
@@ -1183,32 +1426,62 @@ internal sealed class RecipeBooksService(
         DatabaseResultVariant<EmptySuccessResult, ConflictResult>
     > PurgeRecipeBookAsync(long bookId, string concurrencyToken, CancellationToken ct)
     {
-        using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
+        await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
 
-        // check if the books exists, has matching concurrency token,
-        // and is deleted
-        if (
-            !await dbContext
-                .RecipeBooks.WithBookId(bookId)
-                .IsDeleted()
-                .WithConcurrencyTag(concurrencyToken)
-                .AnyAsync(ct)
-        )
-        {
-            return new ConflictResult();
-        }
-
-        using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
+        using IDbContextTransaction transaction = await dbContext.Database.BeginTransactionAsync(
+            ct
+        );
         try
         {
+            if (
+                !await dbContext
+                    .RecipeBooks.WithBookId(bookId)
+                    .Trashed()
+                    .WithConcurrencyTag(concurrencyToken)
+                    .AnyAsync(ct)
+            )
+            {
+                return new ConflictResult();
+            }
+
+            if (await dbContext.Recipes.AnyAsync(recipe => recipe.RecipeBookFk == bookId, ct))
+            {
+                return new ConflictResult();
+            }
+
+            if (
+                await dbContext.SearchExtractionTrackers.AnyAsync(
+                    tracker =>
+                        tracker.RecipeBookFk == bookId
+                        && tracker.ExtractionStatus != SearchExtractionStatus.Deleted,
+                    ct
+                )
+            )
+            {
+                return new ConflictResult();
+            }
+
             await dbContext
                 .RecipeBookAccessEntries.Where(access => access.RecipeBookFk == bookId)
                 .ExecuteDeleteAsync(ct);
-            await dbContext.RecipeBooks.WithBookId(bookId).ExecuteDeleteAsync(ct);
+            await dbContext
+                .SearchExtractionTrackers.Where(tracker => tracker.RecipeBookFk == bookId)
+                .ExecuteDeleteAsync(ct);
+            int deletedBooks = await dbContext
+                .RecipeBooks.WithBookId(bookId)
+                .Trashed()
+                .WithConcurrencyTag(concurrencyToken)
+                .ExecuteDeleteAsync(ct);
+            if (deletedBooks < 1)
+            {
+                await transaction.RollbackAsync(ct);
+                return new ConflictResult();
+            }
             await transaction.CommitAsync(ct);
         }
         catch (DbUpdateException)
         {
+            await transaction.RollbackAsync(ct);
             return new ConflictResult();
         }
 
@@ -1220,7 +1493,11 @@ internal sealed class RecipeBooksService(
     {
         await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
 
-        return await dbContext.RecipeBooks.WithBookId(bookId).UserHasAccess(userId).AnyAsync(ct);
+        return await dbContext
+            .RecipeBooks.WithBookId(bookId)
+            .NotTrashed()
+            .UserHasAccess(userId)
+            .AnyAsync(ct);
     }
 
     /// <inheritdoc />
@@ -1229,7 +1506,7 @@ internal sealed class RecipeBooksService(
         await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
         return await dbContext
             .RecipeBooks.AsNoTracking()
-            .NotDeleted()
+            .NotTrashed()
             .UserHasAccess(userId)
             .OrderBy(book => book.Id)
             .Select(book => book.Id)
@@ -1245,6 +1522,7 @@ internal sealed class RecipeBooksService(
         await using ApplicationDbContext dbContext = await dbFactory.CreateDbContextAsync(ct);
         RecipeBookConciseDao? result = await dbContext
             .RecipeBooks.WithBookId(bookId)
+            .NotTrashed()
             .UserHasAccess(userId)
             .Select(b => new RecipeBookConciseDao()
             {

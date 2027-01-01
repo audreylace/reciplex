@@ -172,7 +172,7 @@ public class RecipeBooksController(
     }
 
     /// <summary>
-    /// Deletes a recipe book <br />
+    /// Moves a recipe book to the trash <br />
     /// <pre><code>
     /// DELETE /recipe-books/{bookKey}?user={userKey}
     /// If-Match: {ifMatch}
@@ -220,7 +220,7 @@ public class RecipeBooksController(
             Database.Results.NotFoundResult,
             ForbiddenResult,
             Database.Results.ConflictResult
-        > deleteResult = await recipeBookService.QueueRecipeBookDeleteAsync(
+        > deleteResult = await recipeBookService.QueueRecipeBookIntoTrashAsync(
             bookId,
             userId,
             ifMatch.Value,

@@ -99,20 +99,21 @@ sealed class RecipeBookDeletionWorkerHostedService(
     {
         try
         {
-            bool waitOnRecipeDeleteQueue =
-                await recipesService.QueueAllRecipesInBookForDeletion(queueEntry.Id, ct) > 0;
-
-            bool waitOnSearchExtractionStatus =
-                await searchExportStatusRepository.SetBookAndRecipesAsPendingDeleteAsync(
+            if (
+                !await searchExportStatusRepository.AreBookAndRecipesDeletedAsync(queueEntry.Id, ct)
+            )
+            {
+                await booksService.RequeueRecipesBooksForDeletionAsync(
                     queueEntry.Id,
+                    queueEntry.ConcurrencyTag,
                     ct
                 );
+                return;
+            }
 
-            await recipesService.PurgeAllDeletedUnreferencedRecipesInBookAsync(queueEntry.Id, ct);
+            await recipesService.PurgeAllPurgeableTrashedRecipesInBookAsync(queueEntry.Id, ct);
 
-            bool hasPendingRecipes = await recipesService.AnyRecipesInBookAsync(queueEntry.Id, ct);
-
-            if (waitOnRecipeDeleteQueue || waitOnSearchExtractionStatus || hasPendingRecipes)
+            if (await recipesService.AnyRecipesInBookAsync(queueEntry.Id, ct))
             {
                 await booksService.RequeueRecipesBooksForDeletionAsync(
                     queueEntry.Id,

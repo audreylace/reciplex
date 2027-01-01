@@ -21,6 +21,11 @@ public static class McpToolCategories
     public const string Recipes = "recipes";
 
     /// <summary>
+    /// The known category name for trash tools.
+    /// </summary>
+    public const string Trash = "trash";
+
+    /// <summary>
     /// The known category name for discovery tools.
     /// </summary>
     public const string Discovery = "discovery";
@@ -34,7 +39,7 @@ public static class McpToolCategories
     /// All known category names in canonical discovery order.
     /// </summary>
     public static IReadOnlyList<string> All { get; } =
-        Array.AsReadOnly(new[] { Accounts, Books, Recipes, Discovery, Sharing });
+        Array.AsReadOnly(new[] { Accounts, Books, Recipes, Trash, Discovery, Sharing });
 
     /// <summary>
     /// Determines whether a category name is known.
@@ -42,7 +47,7 @@ public static class McpToolCategories
     /// <param name="category">the category name</param>
     /// <returns><c>true</c> when known; otherwise <c>false</c></returns>
     public static bool IsKnown(string category) =>
-        category is Accounts or Books or Recipes or Discovery or Sharing;
+        category is Accounts or Books or Recipes or Trash or Discovery or Sharing;
 
     /// <summary>
     /// Returns the discovery summary for a known category.
@@ -55,6 +60,7 @@ public static class McpToolCategories
             Accounts => "Inspect and manage your local accounts.",
             Books => "Browse and manage recipe books and share links.",
             Recipes => "Browse and manage recipes.",
+            Trash => "Browse, restore, and permanently delete trashed books and recipes.",
             Discovery => "Search accessible books and recipes.",
             Sharing => "Request and manage book access.",
             _ => throw new ArgumentOutOfRangeException(

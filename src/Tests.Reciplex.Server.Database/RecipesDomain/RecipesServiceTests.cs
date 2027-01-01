@@ -2,6 +2,7 @@ using FakeItEasy;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using NodaTime;
 using Reciplex.Server.Abstractions.ConcurrencyTagProvider;
 using Reciplex.Server.Database;
@@ -41,7 +42,8 @@ public sealed class RecipesServiceTests : IAsyncLifetime
             _dbFactory,
             A.Fake<IClock>(),
             A.Fake<IConcurrencyTagProvider>(),
-            A.Fake<IRecipeSearchExportStatusRepository>()
+            A.Fake<IRecipeSearchExportStatusRepository>(),
+            Options.Create(new TrashOptions())
         );
     }
 

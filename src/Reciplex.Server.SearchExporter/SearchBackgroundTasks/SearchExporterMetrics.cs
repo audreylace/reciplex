@@ -33,7 +33,7 @@ sealed class SearchExporterMetrics
     public const string TaskLeaseBreaker = "lease_breaker";
 
     /// <summary>
-    /// Task label for the background task purging recipes that exhausted their delete attempts.
+    /// Task label for the background task marking rows that exhausted their delete attempts.
     /// </summary>
     public const string TaskMaxRetryPurge = "max_retry_purge";
 
@@ -53,12 +53,12 @@ sealed class SearchExporterMetrics
     public const string TaskPurgeMarkedForDeletion = "purge_marked_for_deletion";
 
     /// <summary>
-    /// Reason label for rows purged after exhausting their delete attempts.
+    /// Reason label for tracker rows marked deleted because deletion retries were exhausted.
     /// </summary>
     public const string PurgeReasonMaxDeleteAttempts = "max_delete_attempts";
 
     /// <summary>
-    /// Reason label for rows purged because search is disabled.
+    /// Reason label for tracker rows marked deleted because search is disabled.
     /// </summary>
     public const string PurgeReasonSearchDisabled = "search_disabled";
 
@@ -78,7 +78,7 @@ sealed class SearchExporterMetrics
     private readonly Counter<long> _rowsFailed;
 
     /// <summary>
-    /// Counter of search export rows dropped after exhausting their delete attempts.
+    /// Counter of search export tracker rows marked deleted while retaining the tracker row.
     /// </summary>
     private readonly Counter<long> _rowsPurged;
 
@@ -117,7 +117,7 @@ sealed class SearchExporterMetrics
         _rowsPurged = meter.CreateCounter<long>(
             "reciplex.search_exporter.rows.purged",
             "{row}",
-            "Search export rows dropped after exhausting their delete attempts"
+            "Search export tracker rows marked deleted while the tracker row is retained"
         );
         _taskErrors = meter.CreateCounter<long>(
             "reciplex.search_exporter.task.errors",
@@ -170,9 +170,9 @@ sealed class SearchExporterMetrics
     }
 
     /// <summary>
-    /// Records rows dropped from search tracking for the given <paramref name="reason"/>.
+    /// Records tracker rows marked deleted for the given <paramref name="reason"/>.
     /// </summary>
-    /// <param name="reason">why the rows were dropped</param>
+    /// <param name="reason">why the rows were marked deleted</param>
     /// <param name="count">number of rows</param>
     public void RowsPurged(string reason, int count)
     {

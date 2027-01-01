@@ -14,7 +14,7 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261212233354_DeletionReworkAndSearchTracker";
+    public override string LastMigrationId => "20270101173407_TrashCanStateModel";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -77,12 +77,6 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("Created")
                     .HasColumnType("INTEGER");
 
-                b.Property<long?>("DeletedTime")
-                    .HasColumnType("INTEGER");
-
-                b.Property<bool>("IsDeleted")
-                    .HasColumnType("INTEGER");
-
                 b.Property<long>("LastModified")
                     .HasColumnType("INTEGER");
 
@@ -100,6 +94,9 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("OwnerFk")
                     .HasColumnType("INTEGER");
 
+                b.Property<long?>("PurgeAfter")
+                    .HasColumnType("INTEGER");
+
                 b.Property<string>("ShareKey")
                     .IsRequired()
                     .HasColumnType("TEXT");
@@ -109,11 +106,18 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(256)
                     .HasColumnType("TEXT");
 
+                b.Property<long?>("TrashedTime")
+                    .HasColumnType("INTEGER");
+
                 b.HasKey("Id");
 
-                b.HasIndex("OwnerFk");
+                b.HasIndex("PurgeAfter")
+                    .HasFilter("\"TrashedTime\" IS NOT NULL");
 
-                b.HasIndex("IsDeleted", "NextDeletePoll");
+                b.HasIndex(new[] { "OwnerFk" }, "IX_RecipeBooks_OwnerFk");
+
+                b.HasIndex(new[] { "OwnerFk" }, "IX_RecipeBooks_OwnerFk_Trashed")
+                    .HasFilter("\"TrashedTime\" IS NOT NULL");
 
                 b.ToTable("RecipeBooks");
             });
@@ -124,6 +128,9 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("INTEGER");
 
+                b.Property<long?>("BookTrashedTime")
+                    .HasColumnType("INTEGER");
+
                 b.Property<string>("ConcurrencyTag")
                     .IsConcurrencyToken()
                     .IsRequired()
@@ -132,15 +139,12 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("Created")
                     .HasColumnType("INTEGER");
 
-                b.Property<long?>("DeletedTime")
-                    .HasColumnType("INTEGER");
-
                 b.Property<string>("Details")
                     .IsRequired()
                     .HasMaxLength(1048576)
                     .HasColumnType("TEXT");
 
-                b.Property<bool>("IsDeleted")
+                b.Property<bool>("IsTrashed")
                     .HasColumnType("INTEGER");
 
                 b.Property<long>("LastModified")
@@ -159,13 +163,26 @@ partial class ApplicationDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(256)
                     .HasColumnType("TEXT");
 
+                b.Property<long?>("UserPurgeAfter")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long?>("UserTrashedTime")
+                    .HasColumnType("INTEGER");
+
                 b.HasKey("Id");
 
-                b.HasIndex("IsDeleted");
+                b.HasIndex("UserPurgeAfter")
+                    .HasFilter("\"IsTrashed\" = 1 AND \"UserPurgeAfter\" IS NOT NULL");
 
-                b.HasIndex("RecipeBookFk");
+                b.HasIndex("RecipeBookFk", "IsTrashed");
 
-                b.ToTable("Recipes");
+                b.HasIndex("UserTrashedTime", "Id")
+                    .HasFilter("\"IsTrashed\" = 1 AND \"UserTrashedTime\" IS NOT NULL");
+
+                b.ToTable("Recipes", t =>
+                    {
+                        t.HasCheckConstraint("CK_Recipes_IsTrashed", "\"IsTrashed\" = (\"UserTrashedTime\" IS NOT NULL OR \"BookTrashedTime\" IS NOT NULL)");
+                    });
             });
 
         modelBuilder.Entity("Reciplex.Server.Database.DbObjects.SearchExtractionStatusDbObject", b =>

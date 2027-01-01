@@ -20,11 +20,19 @@ internal static class RecipeQueryExtensions
     }
 
     /// <summary>
-    /// Narrows query to only those recipes that still exist
+    /// Narrows query to only recipes that are not trashed
     /// </summary>
-    public static IQueryable<RecipeDbObject> NotDeleted(this IQueryable<RecipeDbObject> query)
+    public static IQueryable<RecipeDbObject> NotTrashed(this IQueryable<RecipeDbObject> query)
     {
-        return query.Where(recipe => !recipe.IsDeleted);
+        return query.Where(recipe => !recipe.IsTrashed);
+    }
+
+    /// <summary>
+    /// Narrows query to only recipes that are trashed
+    /// </summary>
+    public static IQueryable<RecipeDbObject> Trashed(this IQueryable<RecipeDbObject> query)
+    {
+        return query.Where(recipe => recipe.IsTrashed);
     }
 
     /// <summary>

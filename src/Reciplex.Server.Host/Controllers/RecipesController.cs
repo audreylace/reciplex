@@ -75,7 +75,7 @@ public class RecipesController(IRecipesService recipeService, IStringIdProvider 
     }
 
     /// <summary>
-    /// Deletes a recipe by id
+    /// Moves a recipe to the trash
     /// <br />
     /// <pre><code>
     /// DELETE /recipes/{recipeKeys}?user={userKey}

@@ -23,7 +23,8 @@ sealed class DeletionMetrics
     public const string TaskUserDeletion = "user_deletion";
 
     /// <summary>
-    /// Counter of search tracking rows the periodic cross-sync had to flag for deletion.
+    /// Counter of search tracking rows the periodic cross-sync had to repair to match the
+    /// effective trash state.
     /// </summary>
     private readonly Counter<long> _crossSyncRepaired;
 
@@ -42,7 +43,7 @@ sealed class DeletionMetrics
         _crossSyncRepaired = meter.CreateCounter<long>(
             "reciplex.database.cross_sync.repaired",
             "{row}",
-            "Search tracking rows the periodic cross-sync had to flag for deletion"
+            "Search tracking rows the periodic cross-sync had to repair"
         );
         _taskErrors = meter.CreateCounter<long>(
             "reciplex.database.task.errors",
@@ -52,7 +53,7 @@ sealed class DeletionMetrics
     }
 
     /// <summary>
-    /// Records search tracking rows the periodic cross-sync had to flag for deletion
+    /// Records search tracking rows the periodic cross-sync had to repair
     /// because the reactive path missed them.
     /// </summary>
     /// <param name="count">number of rows repaired</param>

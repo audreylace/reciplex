@@ -19,4 +19,9 @@ public enum SearchExtractionStatus
     /// Data requires deletion
     /// </summary>
     PendingDelete = 3,
+
+    /// <summary>
+    /// Data is known to be absent from the index and the tracker row is retained
+    /// </summary>
+    Deleted = 4,
 }

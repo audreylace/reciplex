@@ -2,6 +2,7 @@ using FakeItEasy;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using NodaTime;
 using Reciplex.Server.Abstractions.ConcurrencyTagProvider;
 using Reciplex.Server.Database;
@@ -74,7 +75,13 @@ public sealed class RecipeSearchExportStatusRepositoryDeletionLeaseTests : IAsyn
             SearchExtractionStatus.PendingExtraction
         );
 
-        RecipesService recipesService = new(_dbFactory, _clock, _tagProvider, _repository);
+        RecipesService recipesService = new(
+            _dbFactory,
+            _clock,
+            _tagProvider,
+            _repository,
+            Options.Create(new TrashOptions())
+        );
 
         var result = await recipesService.QueueRecipeDeleteAsync(
             recipeId,
@@ -104,10 +111,11 @@ public sealed class RecipeSearchExportStatusRepositoryDeletionLeaseTests : IAsyn
             _tagProvider,
             _dbFactory,
             _repository,
-            A.Fake<IUsersService>()
+            A.Fake<IUsersService>(),
+            Options.Create(new TrashOptions())
         );
 
-        var result = await booksService.QueueRecipeBookDeleteAsync(
+        var result = await booksService.QueueRecipeBookIntoTrashAsync(
             bookId,
             ownerId,
             BookConcurrencyTag,
@@ -263,7 +271,8 @@ public sealed class RecipeSearchExportStatusRepositoryDeletionLeaseTests : IAsyn
             Created = Timestamp,
             ConcurrencyTag = BookConcurrencyTag,
             Owner = owner,
-            IsDeleted = isDeleted,
+            TrashedTime = isDeleted ? Timestamp : null,
+            PurgeAfter = isDeleted ? Timestamp : null,
         };
 
         dbContext.Add(owner);
@@ -284,7 +293,9 @@ public sealed class RecipeSearchExportStatusRepositoryDeletionLeaseTests : IAsyn
             Created = Timestamp,
             ConcurrencyTag = RecipeConcurrencyTag,
             RecipeBookFk = bookId,
-            IsDeleted = isDeleted,
+            UserTrashedTime = isDeleted ? Timestamp : null,
+            UserPurgeAfter = isDeleted ? Timestamp : null,
+            IsTrashed = isDeleted,
         };
 
         dbContext.Add(recipe);

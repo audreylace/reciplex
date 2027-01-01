@@ -475,7 +475,7 @@ public sealed class RecipesTools(
     }
 
     /// <summary>
-    /// Deletes a recipe under its observed version.
+    /// Moves a recipe to trash under its observed version.
     /// </summary>
     /// <param name="context">the current request context</param>
     /// <param name="user">the authenticated caller</param>
@@ -493,7 +493,9 @@ public sealed class RecipesTools(
     )]
     [RequireMcpScope(Scopes.BooksRead, Scopes.BooksWrite)]
     [McpToolCategory(Category = McpToolCategories.Recipes)]
-    [Description("Delete a recipe under its observed version.")]
+    [Description(
+        "Move a recipe to trash under its observed version; use restore_recipe to undo, or permanently_delete_recipe with trash:purge to delete it forever."
+    )]
     public async Task DeleteRecipeAsync(
         RequestContext<CallToolRequestParams> context,
         ClaimsPrincipal user,

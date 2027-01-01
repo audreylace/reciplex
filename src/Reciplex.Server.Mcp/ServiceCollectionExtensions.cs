@@ -86,6 +86,7 @@ public static class ServiceCollectionExtensions
             .WithTools<AccountsTools>(mcpToolSerializerOptions)
             .WithTools<BooksTools>(mcpToolSerializerOptions)
             .WithTools<RecipesTools>(mcpToolSerializerOptions)
+            .WithTools<TrashTools>(mcpToolSerializerOptions)
             .WithTools<DiscoveryTools>(mcpToolSerializerOptions)
             .WithTools<SharingTools>(mcpToolSerializerOptions)
             .AddAuthorizationFilters()

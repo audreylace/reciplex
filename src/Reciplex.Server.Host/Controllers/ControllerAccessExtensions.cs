@@ -25,11 +25,28 @@ internal static class ControllerAccessExtensions
     /// <param name="requiredScope">the scope required by the operation</param>
     /// <param name="ct">the cancellation token</param>
     /// <returns>the decoded user id and access check result</returns>
-    public static async Task<UserAccessResult> CheckUserAccessAsync(
+    public static Task<UserAccessResult> CheckUserAccessAsync(
         this HttpContext context,
         IStringIdProvider stringIdProvider,
         string userKey,
         string requiredScope,
+        CancellationToken ct
+    ) => context.CheckUserAccessAsync(stringIdProvider, userKey, [requiredScope], ct);
+
+    /// <summary>
+    /// Decodes a user key and checks the request's access to that user for all required scopes.
+    /// </summary>
+    /// <param name="context">the current HTTP context</param>
+    /// <param name="stringIdProvider">maps string keys to ids</param>
+    /// <param name="userKey">the user key from the request</param>
+    /// <param name="requiredScopes">the scopes required by the operation</param>
+    /// <param name="ct">the cancellation token</param>
+    /// <returns>the decoded user id and access check result</returns>
+    public static async Task<UserAccessResult> CheckUserAccessAsync(
+        this HttpContext context,
+        IStringIdProvider stringIdProvider,
+        string userKey,
+        IReadOnlyCollection<string> requiredScopes,
         CancellationToken ct
     )
     {
@@ -40,7 +57,7 @@ internal static class ControllerAccessExtensions
 
         RequestAccessResult access = await context.RequestHasAccessToUserKey(
             userId,
-            requiredScope,
+            requiredScopes,
             ct
         );
         return new UserAccessResult(userId, access);

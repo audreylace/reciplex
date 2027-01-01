@@ -9,30 +9,28 @@ namespace Reciplex.Server.Database.RecipeBooksDomain;
 static class RecipeBookQueryExtensions
 {
     /// <summary>
-    /// Limits query to books that are not deleted.
+    /// Limits query to books that are not trashed.
     /// </summary>
     /// <param name="query">the query instance to modify</param>
     /// <returns>the query the filter applied</returns>
-    public static IQueryable<RecipeBookDbObject> NotDeleted(
+    public static IQueryable<RecipeBookDbObject> NotTrashed(
         this IQueryable<RecipeBookDbObject> query
     )
     {
-        return query.Where(book => !book.IsDeleted);
+        return query.Where(book => book.TrashedTime == null);
     }
 
     /// <summary>
-    /// Limits query to books that are deleted.
+    /// Limits query to books that are trashed.
     /// </summary>
     /// <returns>the query the filter applied</returns>
-    public static IQueryable<RecipeBookDbObject> IsDeleted(
-        this IQueryable<RecipeBookDbObject> query
-    )
+    public static IQueryable<RecipeBookDbObject> Trashed(this IQueryable<RecipeBookDbObject> query)
     {
-        return query.Where(book => book.IsDeleted);
+        return query.Where(book => book.TrashedTime != null);
     }
 
     /// <summary>
-    /// Limits query to books that are deleted.
+    /// Limits query to books that match <paramref name="concurrencyTag"/>.
     /// </summary>
     /// <returns>the query with the filter applied</returns>
     public static IQueryable<RecipeBookDbObject> WithConcurrencyTag(
@@ -122,7 +120,7 @@ static class RecipeBookQueryExtensions
         var accesses = dbContext.RecipeBookAccessEntries.Where(a =>
             a.UserFk == userId && a.RecipeBookFk == bookId
         );
-        var books = dbContext.RecipeBooks.Where(b => b.Id == bookId && !b.IsDeleted);
+        var books = dbContext.RecipeBooks.Where(b => b.Id == bookId && b.TrashedTime == null);
 
         var bookQuery =
             from book in books

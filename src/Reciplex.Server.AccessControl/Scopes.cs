@@ -36,6 +36,21 @@ public static class Scopes
     public const string BookAccessManage = "book-access:manage";
 
     /// <summary>
+    /// List/read trashed books and recipes
+    /// </summary>
+    public const string TrashRead = "trash:read";
+
+    /// <summary>
+    /// Restore trashed books and recipes
+    /// </summary>
+    public const string TrashRestore = "trash:restore";
+
+    /// <summary>
+    /// Permanently delete trashed books and recipes
+    /// </summary>
+    public const string TrashPurge = "trash:purge";
+
+    /// <summary>
     /// Read the user's own book access request status
     /// </summary>
     public const string ShareRequestsRead = "share-requests:read";
@@ -64,6 +79,9 @@ public static class Scopes
         BooksRead,
         BooksWrite,
         BookAccessManage,
+        TrashRead,
+        TrashRestore,
+        TrashPurge,
         ShareRequestsRead,
         ShareRequestsWrite,
         UsersRead,
@@ -80,6 +98,9 @@ public static class Scopes
         BooksRead,
         BooksWrite,
         BookAccessManage,
+        TrashRead,
+        TrashRestore,
+        TrashPurge,
         ShareRequestsRead,
         ShareRequestsWrite,
         UsersRead,

@@ -55,7 +55,7 @@ public interface IRecipeBooksService
     );
 
     /// <summary>
-    /// Deletes a recipe book
+    /// Moves a recipe book to the trash
     /// </summary>
     /// <param name="bookId">The id of the book</param>
     /// <param name="userId">The key of the user performing the action for access checks</param>
@@ -64,7 +64,36 @@ public interface IRecipeBooksService
     /// <returns>Task that resolves to the outcome of the operation</returns>
     Task<
         DatabaseResultVariant<EmptySuccessResult, NotFoundResult, ForbiddenResult, ConflictResult>
-    > QueueRecipeBookDeleteAsync(long bookId, long userId, string ocTag, CancellationToken ct);
+    > QueueRecipeBookIntoTrashAsync(long bookId, long userId, string ocTag, CancellationToken ct);
+
+    /// <summary>
+    /// Restores a trashed recipe book
+    /// </summary>
+    /// <param name="bookId">The id of the book</param>
+    /// <param name="userId">The key of the user performing the action for access checks</param>
+    /// <param name="ocTag">version of the tag</param>
+    /// <param name="ct">token to stop the async operation</param>
+    /// <returns>Task that resolves to the outcome of the operation</returns>
+    Task<
+        DatabaseResultVariant<EmptySuccessResult, NotFoundResult, ForbiddenResult, ConflictResult>
+    > RestoreRecipeBookAsync(long bookId, long userId, string ocTag, CancellationToken ct);
+
+    /// <summary>
+    /// Permanently deletes a trashed recipe book by scheduling it for immediate purging
+    /// </summary>
+    /// <param name="bookId">The id of the book</param>
+    /// <param name="userId">The key of the user performing the action for access checks</param>
+    /// <param name="ocTag">version of the tag</param>
+    /// <param name="ct">token to stop the async operation</param>
+    /// <returns>Task that resolves to the outcome of the operation</returns>
+    Task<
+        DatabaseResultVariant<EmptySuccessResult, NotFoundResult, ForbiddenResult, ConflictResult>
+    > QueuePermanentlyDeleteRecipeBookAsync(
+        long bookId,
+        long userId,
+        string ocTag,
+        CancellationToken ct
+    );
 
     /// <summary>
     /// Re-queue a recipe book with <paramref name="bookId"/> on the deletion queue for another
@@ -85,11 +114,12 @@ public interface IRecipeBooksService
     );
 
     /// <summary>
-    /// Queues every book owned by <paramref name="userId"/> for deletion
+    /// Moves every book owned by <paramref name="userId"/> to the trash and schedules it for
+    /// immediate purging
     /// </summary>
     /// <param name="userId">the id of the user</param>
     /// <param name="ct">token to stop the async operation</param>
-    /// <returns>Number of books queued. 0 means either user does not have any books or all of the user's books are already queued</returns>
+    /// <returns>Number of books updated</returns>
     Task<int> QueueAllRecipesBooksOwnedByUserForDeletionAsync(long userId, CancellationToken ct);
 
     /// <summary>
@@ -110,7 +140,7 @@ public interface IRecipeBooksService
     Task<bool> HasAnyBooksAsync(long userId, CancellationToken ct);
 
     /// <summary>
-    /// Gets the next book queued for deletion
+    /// Gets the next trashed book that is due for purging
     /// </summary>
     /// <param name="ct">token to stop the async operation</param>
     /// <returns><see cref="EmptySuccessResult" /> if there is not
@@ -123,7 +153,8 @@ public interface IRecipeBooksService
     > GetNextBookQueuedForDeletionAsync(CancellationToken ct);
 
     /// <summary>
-    /// Drops recipe book with id <paramref name="bookId"/> from the database.
+    /// Drops a trashed recipe book with id <paramref name="bookId"/> from the database once all
+    /// recipes and search tracker rows have been removed.
     /// </summary>
     /// <param name="bookId">the book id</param>
     /// <param name="concurrencyToken">the book concurrency token</param>
@@ -159,6 +190,17 @@ public interface IRecipeBooksService
     Task<
         DatabaseResultVariant<SuccessResult<List<RecipeBookDao>>, ValidationFailureResult>
     > ListRecipeBooksAsync(long userId, ListRecipeBooksArgs args, CancellationToken ct);
+
+    /// <summary>
+    /// Lists trashed recipe books owned by <paramref name="userId"/>
+    /// </summary>
+    /// <param name="userId">the id of the owner</param>
+    /// <param name="args">paging arguments</param>
+    /// <param name="ct">cancels the async operation</param>
+    /// <returns>the paged trashed books</returns>
+    Task<
+        DatabaseResultVariant<SuccessResult<List<TrashedRecipeBookDao>>, ValidationFailureResult>
+    > ListTrashedRecipeBooksAsync(long userId, ListRecipeBooksArgs args, CancellationToken ct);
 
     /// <summary>
     /// Generates or clears the recipe book share key

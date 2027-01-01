@@ -2,6 +2,7 @@ using FakeItEasy;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using NodaTime;
 using Reciplex.Server.Abstractions.ConcurrencyTagProvider;
 using Reciplex.Server.Database;
@@ -42,7 +43,8 @@ public sealed class RecipeBooksServiceTests : IAsyncLifetime
             A.Fake<IConcurrencyTagProvider>(),
             _dbFactory,
             A.Fake<IRecipeSearchExportStatusRepository>(),
-            A.Fake<IUsersService>()
+            A.Fake<IUsersService>(),
+            Options.Create(new TrashOptions())
         );
     }
 
@@ -57,7 +59,7 @@ public sealed class RecipeBooksServiceTests : IAsyncLifetime
     {
         (long ownerId, long bookId) = await SeedBookAsync();
 
-        var deleteBookResult = await _booksService.QueueRecipeBookDeleteAsync(
+        var deleteBookResult = await _booksService.QueueRecipeBookIntoTrashAsync(
             bookId,
             ownerId,
             "stale-tag",

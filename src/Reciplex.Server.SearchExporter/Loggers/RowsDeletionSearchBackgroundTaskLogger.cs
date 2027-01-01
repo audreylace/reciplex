@@ -7,7 +7,7 @@ static partial class RowsDeletionSearchBackgroundTaskLogger
 {
     [LoggerMessage(
         LogLevel.Error,
-        "Exception caught while deleting search tracking rows from the database"
+        "Exception caught while processing search index deletions"
     )]
     public static partial void Error_DeleteRowsFromIndexFailed(
         this ILogger<RowsDeletionSearchBackgroundTask> logger,
@@ -47,7 +47,7 @@ static partial class RowsDeletionSearchBackgroundTaskLogger
 
     [LoggerMessage(
         LogLevel.Error,
-        "Failed to clear leases and delete one or more search row entries after purging their data from the search index"
+        "Failed to clear leases and mark one or more search tracker rows as deleted after removing their data from the search index"
     )]
     public static partial void Error_FailedToDeleteRows(
         this ILogger<RowsDeletionSearchBackgroundTask> logger,
@@ -56,7 +56,7 @@ static partial class RowsDeletionSearchBackgroundTaskLogger
 
     [LoggerMessage(
         LogLevel.Error,
-        "Failed to increment failure counter and clear leases for {RowId} after attempting to purging their data from the search index"
+        "Failed to increment failure counter and clear leases for {RowId} after attempting to remove its data from the search index"
     )]
     public static partial void Error_FailedToIncrementRowsFailureCounter(
         this ILogger<RowsDeletionSearchBackgroundTask> logger,

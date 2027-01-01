@@ -13,4 +13,14 @@ calls unless the user chooses another.
 Read resources for keys and versions; updates and deletes require the observed
 version, and `version_conflict` means re-read and retry.
 
+`delete_recipe` and `delete_book` move items to trash instead of deleting them
+permanently. Use `list_trashed_recipes`, `list_trashed_books`, and
+`list_trashed_book_recipes` to browse the trash and `get_trashed_recipe` for a
+trashed recipe's full details (requires `trash:read`), and
+`restore_recipe` or `restore_book` to undo a delete (requires `trash:read` and
+`trash:restore`). Use `permanently_delete_recipe` or `permanently_delete_book` to
+permanently delete a trashed item immediately and irreversibly (requires
+`trash:read` and `trash:purge`); prefer restoring unless permanent deletion is
+explicitly requested.
+
 Call `get_recipe_authoring_guide` before creating or updating recipes.

@@ -11,11 +11,10 @@ namespace Reciplex.Server.Database.DbObjects;
 /// <remarks>
 /// <list type="bullet">
 /// <item>Index on <see cref="OwnerFk"/></item>
-/// <item>Index on ( <see cref="IsDeleted"/>, <see cref="NextDeletePoll"/> ) </item>
+/// <item>Partial index on <see cref="OwnerFk"/> for trashed books</item>
+/// <item>Partial index on <see cref="PurgeAfter"/> for trashed books</item>
 /// </list>
 /// </remarks>
-[Index(nameof(OwnerFk))]
-[Index(nameof(IsDeleted), nameof(NextDeletePoll))]
 public class RecipeBookDbObject
 {
     /// <summary>
@@ -92,14 +91,14 @@ public class RecipeBookDbObject
     public string ShareKey { get; set; } = "";
 
     /// <summary>
-    /// If the book is deleted
+    /// Timestamp when the book was trashed
     /// </summary>
-    public bool IsDeleted { get; set; }
+    public long? TrashedTime { get; set; }
 
     /// <summary>
-    /// Timestamp of deletion
+    /// Timestamp after which the book may be permanently purged
     /// </summary>
-    public long? DeletedTime { get; set; }
+    public long? PurgeAfter { get; set; }
 
     /// <summary>
     /// Next time to check for complete deletion of related entities

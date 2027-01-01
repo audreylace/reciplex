@@ -36,7 +36,7 @@ public class SearchExporterOptions
 
     /// <summary>
     /// The max number of records to attempt to delete from the search index in one batch.
-    /// Larger sizes result in records getting purged faster from the database
+    /// Larger sizes result in pending deletions getting processed faster
     /// at the expense of more CPU and RAM.
     /// </summary>
     public int SearchDeleteBatchSize { get; set; } = 20;

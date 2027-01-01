@@ -137,27 +137,35 @@ public interface IRecipeSearchExportStatusRepository
     /// Gets rows to delete
     /// </summary>
     /// <param name="limit">max number of rows</param>
-    /// <param name="maxRetries">rows with max tries at or beyond this are ignored</param>
+    /// <param name="maxRetries">Rows whose retry are at or beyond this are skipped</param>
     /// <param name="ct">async cancellation token</param>
     /// <returns>set of row ids that could be deleted</returns>
     public Task<List<long>> GetRowsToDeleteAsync(int limit, int maxRetries, CancellationToken ct);
 
     /// <summary>
-    /// Deletes rows with max retry count
+    /// Marks unleased <see cref="DbObjects.SearchExtractionStatus.PendingDelete"/> rows at or
+    /// beyond <paramref name="maxRetries"/> as <see cref="DbObjects.SearchExtractionStatus.Deleted"/>
+    /// so a poisoned row cannot block permanent purges indefinitely. The tracker row is retained
+    /// so a restore can re-queue extraction.
     /// </summary>
-    /// <param name="maxRetries">rows with a retry count or more then this are dropped</param>
+    /// <param name="maxRetries">Rows whose retry count is at or beyond this are exhausted</param>
     /// <param name="ct">async cancellation token</param>
-    /// <returns>number of rows deleted</returns>
-    public Task<int> PurgeRowsWithMaxDeleteAttemptsAsync(int maxRetries, CancellationToken ct);
+    /// <returns>number of rows transitioned to deleted</returns>
+    public Task<int> MarkRowsWithMaxDeleteAttemptsDeletedAsync(
+        int maxRetries,
+        CancellationToken ct
+    );
 
     /// <summary>
-    /// Deletes a set of rows with pending delete status associated with
-    /// <paramref name="leaseToken"/> and <paramref name="rowIds"/>.
+    /// Marks a set of rows with pending delete status associated with
+    /// <paramref name="leaseToken"/> and <paramref name="rowIds"/> as deleted and clears their
+    /// lease and retry bookkeeping. Rows that changed status while leased have their lease
+    /// cleared instead so an in-flight delete cannot overwrite a restore.
     /// </summary>
-    /// <param name="rowIds">the set of rows to delete</param>
+    /// <param name="rowIds">the set of rows to mark deleted</param>
     /// <param name="leaseToken">lease token for identifying which rows are owned</param>
     /// <param name="ct">async cancellation token</param>
-    /// <returns>number of rows deleted</returns>
+    /// <returns>number of rows transitioned to deleted</returns>
     public Task<int> FinishRowsDeletionAsync(
         List<long> rowIds,
         string leaseToken,
@@ -180,11 +188,11 @@ public interface IRecipeSearchExportStatusRepository
     );
 
     /// <summary>
-    /// Purges all rows from the database that are marked for deletion
+    /// Marks all unleased rows marked for deletion as deleted
     /// </summary>
     /// <param name="ct">async cancellation token</param>
-    /// <returns>number of rows dropped</returns>
-    public Task<int> PurgeAllRowsMarkedForDeletionAsync(CancellationToken ct);
+    /// <returns>number of rows transitioned to deleted</returns>
+    public Task<int> MarkUnleasedPendingDeleteRowsDeletedAsync(CancellationToken ct);
 
     /// <summary>
     /// Queues all entries associated with <paramref name="bookId"/> with the delete status
@@ -192,6 +200,7 @@ public interface IRecipeSearchExportStatusRepository
     /// <remarks>
     /// In-flight extraction leases are preserved so an export that is still upserting cannot
     /// recreate a document after the deletion worker has removed its tracker row.
+    /// Rows already known to be deleted are left alone.
     /// </remarks>
     /// <param name="bookId">the id of the book</param>
     /// <param name="ct">async cancellation token</param>
@@ -199,22 +208,30 @@ public interface IRecipeSearchExportStatusRepository
     public Task<bool> SetBookAndRecipesAsPendingDeleteAsync(long bookId, CancellationToken ct);
 
     /// <summary>
-    /// Cross syncs recipe deletion status setting recipes search index
-    /// entries to pending delete as needed. This is used as a backup to guard
-    /// against persistent data corruption.
+    /// Cross syncs recipe and book deletion status against the effective trash state in both
+    /// directions. This is used as a backup to guard against persistent data corruption.
     /// </summary>
     /// <remarks>
-    /// In-flight extraction leases are preserved so an export that is still upserting cannot
-    /// recreate a document after the deletion worker has removed its tracker row.
+    /// In-flight leases are preserved so in-flight operations release them on completion.
+    /// Trashed entities are queued for deletion and active entities are queued for extraction.
     /// </remarks>
     /// <param name="ct">cancels the operation</param>
     /// <returns>number of entries updated</returns>
     Task<int> CrossSyncRecipesDeletionStatusAsync(CancellationToken ct);
 
     /// <summary>
+    /// Checks whether a book and all of its recipes have no tracker rows that are not already
+    /// <see cref="DbObjects.SearchExtractionStatus.Deleted"/>.
+    /// </summary>
+    /// <param name="bookId">the id of the book</param>
+    /// <param name="ct">async cancellation token</param>
+    /// <returns>true when all tracker rows for the book and its recipes are deleted or absent</returns>
+    Task<bool> AreBookAndRecipesDeletedAsync(long bookId, CancellationToken ct);
+
+    /// <summary>
     /// Resets tracking bookkeeping for every search export row so the search index can be
-    /// rebuilt from scratch. Rows that are already queued for deletion, or whose recipe or book
-    /// is deleted, remain queued for deletion so deleted documents are not re-added to the index.
+    /// rebuilt from scratch. Rows whose recipe or book is trashed remain queued for deletion
+    /// so trashed documents are not re-added to the index.
     /// </summary>
     /// <param name="ct">async cancellation token</param>
     /// <returns>counts of rows grouped by the status they were reset to</returns>

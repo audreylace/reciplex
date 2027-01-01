@@ -432,7 +432,7 @@ public sealed class BooksTools(
     }
 
     /// <summary>
-    /// Deletes a recipe book and its recipes.
+    /// Moves a recipe book and its recipes to trash.
     /// </summary>
     /// <param name="context">the current request context</param>
     /// <param name="user">the authenticated caller</param>
@@ -450,7 +450,9 @@ public sealed class BooksTools(
     )]
     [RequireMcpScope(Scopes.BooksRead, Scopes.BooksWrite)]
     [McpToolCategory(Category = McpToolCategories.Books)]
-    [Description("Delete a recipe book and its recipes under the observed book version.")]
+    [Description(
+        "Move a recipe book and its recipes to trash under the observed book version; use restore_book to undo, or permanently_delete_book with trash:purge to delete it forever."
+    )]
     public async Task DeleteBookAsync(
         RequestContext<CallToolRequestParams> context,
         ClaimsPrincipal user,
@@ -476,7 +478,7 @@ public sealed class BooksTools(
             NotFoundResult,
             ForbiddenResult,
             ConflictResult
-        > deleteResult = await recipeBooksService.QueueRecipeBookDeleteAsync(
+        > deleteResult = await recipeBooksService.QueueRecipeBookIntoTrashAsync(
             bookId,
             resolvedAccount.UserId,
             version,

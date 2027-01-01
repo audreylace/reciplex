@@ -79,7 +79,9 @@ public sealed class GatewayTools(
     public async Task<SearchToolsResult> SearchToolsAsync(
         RequestContext<CallToolRequestParams> context,
         [Description("Optional search query text (up to 200 characters).")] string? query = null,
-        [Description("Optional category filter: accounts, books, recipes, discovery, or sharing.")]
+        [Description(
+            "Optional category filter: accounts, books, recipes, trash, discovery, or sharing."
+        )]
             string? category = null,
         [Description("Maximum matches from 1 to 10; defaults to 5.")]
             int? limit = DefaultSearchLimit,

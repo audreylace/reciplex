@@ -116,26 +116,78 @@ public sealed class RecipeSearchExportStatusRepositoryResetTests : IAsyncLifetim
     }
 
     [Fact]
-    public async Task ResetAllTrackingStatusesAsync_RowAlreadyPendingDelete_KeepsRowPendingDelete()
+    public async Task ResetAllTrackingStatusesAsync_EffectiveTrashPredicate_ResetsRowsAndClearsLeases()
     {
-        long bookId = await AddBookAsync();
-        long recipeId = await AddRecipeAsync(bookId);
-        long trackerId = await AddTrackerAsync(
-            bookId,
-            recipeId,
+        long activeBookId = await AddBookAsync();
+        long trashedRecipeId = await AddRecipeAsync(activeBookId, isDeleted: true);
+        long activeRecipeId = await AddRecipeAsync(activeBookId);
+        long trashedRecipeTrackerId = await AddTrackerAsync(
+            activeBookId,
+            trashedRecipeId,
+            SearchExportRowKind.Recipe,
+            SearchExtractionStatus.Deleted
+        );
+        long activePendingDeleteTrackerId = await AddTrackerAsync(
+            activeBookId,
+            activeRecipeId,
             SearchExportRowKind.Recipe,
             SearchExtractionStatus.PendingDelete
+        );
+        long activeDeletedTrackerId = await AddTrackerAsync(
+            activeBookId,
+            activeRecipeId,
+            SearchExportRowKind.Recipe,
+            SearchExtractionStatus.Deleted
+        );
+        long trashedBookId = await AddBookAsync(isDeleted: true);
+        long trashedBookTrackerId = await AddTrackerAsync(
+            trashedBookId,
+            null,
+            SearchExportRowKind.Book,
+            SearchExtractionStatus.Extracted
+        );
+        long activeBookTrackerId = await AddTrackerAsync(
+            activeBookId,
+            null,
+            SearchExportRowKind.Book,
+            SearchExtractionStatus.Extracted
         );
 
         SearchExportResetResult result = await _repository.ResetAllTrackingStatusesAsync(
             CancellationToken.None
         );
 
-        Assert.Equal(0, result.PendingExtractionCount);
-        Assert.Equal(1, result.PendingDeleteCount);
+        Assert.Equal(3, result.PendingExtractionCount);
+        Assert.Equal(2, result.PendingDeleteCount);
 
-        SearchExtractionStatusDbObject tracker = await LoadTrackerAsync(trackerId);
-        Assert.Equal(SearchExtractionStatus.PendingDelete, tracker.ExtractionStatus);
+        AssertTrackerStatus(
+            await LoadTrackerAsync(trashedRecipeTrackerId),
+            SearchExtractionStatus.PendingDelete
+        );
+        AssertTrackerStatus(
+            await LoadTrackerAsync(trashedBookTrackerId),
+            SearchExtractionStatus.PendingDelete
+        );
+        AssertTrackerStatus(
+            await LoadTrackerAsync(activePendingDeleteTrackerId),
+            SearchExtractionStatus.PendingExtraction
+        );
+        AssertTrackerStatus(
+            await LoadTrackerAsync(activeDeletedTrackerId),
+            SearchExtractionStatus.PendingExtraction
+        );
+        AssertTrackerStatus(
+            await LoadTrackerAsync(activeBookTrackerId),
+            SearchExtractionStatus.PendingExtraction
+        );
+    }
+
+    private static void AssertTrackerStatus(
+        SearchExtractionStatusDbObject tracker,
+        SearchExtractionStatus expectedStatus
+    )
+    {
+        Assert.Equal(expectedStatus, tracker.ExtractionStatus);
         AssertBookkeepingCleared(tracker);
     }
 
@@ -166,7 +218,8 @@ public sealed class RecipeSearchExportStatusRepositoryResetTests : IAsyncLifetim
             Created = Timestamp,
             ConcurrencyTag = "book-tag",
             Owner = owner,
-            IsDeleted = isDeleted,
+            TrashedTime = isDeleted ? Timestamp : null,
+            PurgeAfter = isDeleted ? Timestamp : null,
         };
 
         dbContext.Add(owner);
@@ -187,7 +240,9 @@ public sealed class RecipeSearchExportStatusRepositoryResetTests : IAsyncLifetim
             Created = Timestamp,
             ConcurrencyTag = "recipe-tag",
             RecipeBookFk = bookId,
-            IsDeleted = isDeleted,
+            UserTrashedTime = isDeleted ? Timestamp : null,
+            UserPurgeAfter = isDeleted ? Timestamp : null,
+            IsTrashed = isDeleted,
         };
 
         dbContext.Add(recipe);

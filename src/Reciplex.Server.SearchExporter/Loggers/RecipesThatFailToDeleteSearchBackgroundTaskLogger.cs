@@ -7,7 +7,7 @@ static partial class RecipesThatFailToDeleteSearchBackgroundTaskLogger
 {
     [LoggerMessage(
         LogLevel.Warning,
-        "Max failure hit while trying to delete recipes from the database with too many retries"
+        "Failed while marking exhausted search delete rows as deleted"
     )]
     public static partial void Error_PurgingRecipesFailed(
         this ILogger<RecipesThatFailToDeleteSearchBackgroundTask> logger,

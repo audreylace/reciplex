@@ -108,14 +108,29 @@ public static class HttpContextExtensions
     /// <param name="requiredScope">the scope required by the operation</param>
     /// <param name="ct">cancellation token</param>
     /// <returns>result of the check</returns>
-    public static async Task<RequestAccessResult> RequestHasAccessToUserKey(
+    public static Task<RequestAccessResult> RequestHasAccessToUserKey(
         this HttpContext context,
         long userId,
         string requiredScope,
         CancellationToken ct
+    ) => context.RequestHasAccessToUserKey(userId, [requiredScope], ct);
+
+    /// <summary>
+    /// Checks if the request credentials grant all <paramref name="requiredScopes"/> and access to <paramref name="userId"/>
+    /// </summary>
+    /// <param name="context">the current request context</param>
+    /// <param name="userId">the requested user id</param>
+    /// <param name="requiredScopes">the scopes required by the operation</param>
+    /// <param name="ct">cancellation token</param>
+    /// <returns>result of the check</returns>
+    public static async Task<RequestAccessResult> RequestHasAccessToUserKey(
+        this HttpContext context,
+        long userId,
+        IReadOnlyCollection<string> requiredScopes,
+        CancellationToken ct
     )
     {
-        RequestAccessResult scopeResult = context.RequestHasRequiredScopes(requiredScope);
+        RequestAccessResult scopeResult = context.RequestHasRequiredScopes([.. requiredScopes]);
         if (scopeResult != RequestAccessResult.Allowed)
         {
             return scopeResult;

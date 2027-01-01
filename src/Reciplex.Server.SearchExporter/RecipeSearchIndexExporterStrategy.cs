@@ -337,8 +337,8 @@ sealed class RecipeSearchIndexExporterStrategy(
     /// </summary>
     /// <param name="leaseToken">token identifying the lease</param>
     /// <param name="idsToUnlock">rows whose lease should be cleared and no outcome recorded</param>
-    /// <param name="idsExtracted">rows dropped from the search index and whose rows should be dropped from the database</param>
-    /// <param name="idsThatFailed">rows whose deletion failed</param>
+    /// <param name="idsExtracted">rows upserted into the search index</param>
+    /// <param name="idsThatFailed">rows whose extraction failed</param>
     /// <param name="maxAttempts">max number of export attempts</param>
     /// <param name="ct">cancels the async operation</param>
     private async Task UpdateSearchRowsAsync(
@@ -357,7 +357,7 @@ sealed class RecipeSearchIndexExporterStrategy(
             {
                 // rows queued for deletion while this extraction was in flight keep their
                 // lease until the last upsert completes, which keeps the delete task from
-                // removing the tracker row before this upsert can recreate the document
+                // marking the tracker row Deleted before this upsert can recreate the document
                 int released =
                     await recipeSearchExportStatusRepository.ReleaseLeasesForPendingDeleteAsync(
                         extractionOutcomeIds,

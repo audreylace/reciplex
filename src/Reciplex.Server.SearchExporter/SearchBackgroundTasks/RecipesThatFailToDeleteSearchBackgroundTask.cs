@@ -1,6 +1,4 @@
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-using Polly;
 using Reciplex.Server.Abstractions;
 using Reciplex.Server.Database.SearchIndexTrackingDomain;
 using Reciplex.Server.SearchExporter.Loggers;
@@ -9,11 +7,11 @@ using Reciplex.Server.SearchExporter.Options;
 namespace Reciplex.Server.SearchExporter.SearchBackgroundTasks;
 
 /// <summary>
-/// Background service that purges recipes with too many
-/// delete attempts.
+/// Background service that marks search tracker rows with too many delete attempts as deleted
+/// so poisoned rows cannot block permanent purges indefinitely.
 /// </summary>
 /// <param name="repository">repository managing recipe search rows</param>
-/// <param name="logger">logger for the hosted service</param>
+/// <param name="logger">logger for the background task</param>
 /// <param name="metrics">metrics for the search background tasks</param>
 /// <param name="timeProvider">time provider for scheduling</param>
 sealed class RecipesThatFailToDeleteSearchBackgroundTask(
@@ -23,6 +21,11 @@ sealed class RecipesThatFailToDeleteSearchBackgroundTask(
     TimeProvider timeProvider
 ) : ISearchBackgroundTask
 {
+    /// <summary>
+    /// Maximum number of failed delete attempts before a poisoned tracker row is marked deleted.
+    /// </summary>
+    private const int MaxDeleteRetries = 20;
+
     /// <inheritdoc />
     public async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -37,11 +40,14 @@ sealed class RecipesThatFailToDeleteSearchBackgroundTask(
             {
                 await interval.WaitAsync(stoppingToken);
 
-                int purged = await repository.PurgeRowsWithMaxDeleteAttemptsAsync(
-                    20,
+                int markedDeleted = await repository.MarkRowsWithMaxDeleteAttemptsDeletedAsync(
+                    MaxDeleteRetries,
                     stoppingToken
                 );
-                metrics.RowsPurged(SearchExporterMetrics.PurgeReasonMaxDeleteAttempts, purged);
+                metrics.RowsPurged(
+                    SearchExporterMetrics.PurgeReasonMaxDeleteAttempts,
+                    markedDeleted
+                );
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

@@ -114,6 +114,33 @@ public sealed class HttpContextExtensionsTests
     }
 
     [Fact]
+    public async Task RequestHasAccessToUserKey_MultipleScopesMissingOne_ReturnsMissingScopeWithoutAccountCheck()
+    {
+        IUsersService usersService = A.Fake<IUsersService>();
+        DefaultHttpContext context = CreateContext([Scopes.TrashRead], usersService);
+
+        RequestAccessResult result = await context.RequestHasAccessToUserKey(
+            UserId,
+            [Scopes.TrashRead, Scopes.TrashRestore],
+            CancellationToken.None
+        );
+
+        Assert.Equal(RequestAccessResult.MissingScope, result);
+        string[]? requiredScopes = context.RequiredScopesForChallenge();
+        Assert.NotNull(requiredScopes);
+        Assert.Equal([Scopes.TrashRead, Scopes.TrashRestore], requiredScopes);
+        A.CallTo(() =>
+                usersService.CheckAuthorizationAsync(
+                    A<string>._,
+                    A<string>._,
+                    A<long>._,
+                    A<CancellationToken>._
+                )
+            )
+            .MustNotHaveHappened();
+    }
+
+    [Fact]
     public async Task RequestHasAccessToUserKey_WithAuthorizedAccount_ReturnsAllowed()
     {
         IUsersService usersService = A.Fake<IUsersService>();

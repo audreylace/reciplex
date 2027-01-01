@@ -10,7 +10,8 @@ using Reciplex.Server.SearchExporter.Options;
 namespace Reciplex.Server.SearchExporter.SearchBackgroundTasks;
 
 /// <summary>
-/// Purges rows from the search index periodically
+/// Removes documents pending deletion from the search index periodically and marks their
+/// tracker rows as deleted. Tracker rows are retained until the entity is permanently purged.
 /// </summary>
 /// <param name="exportStatusRepo">tracks status of data exportation to the search index</param>
 /// <param name="searchIndexRepo">repository of search data</param>
@@ -31,6 +32,11 @@ sealed class RowsDeletionSearchBackgroundTask(
     TimeProvider timeProvider
 ) : ISearchBackgroundTask
 {
+    /// <summary>
+    /// Maximum number of failed delete attempts before a poisoned tracker row is marked deleted.
+    /// </summary>
+    private const int MaxDeleteRetries = 20;
+
     /// <inheritdoc />
     public async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -52,10 +58,10 @@ sealed class RowsDeletionSearchBackgroundTask(
         {
             try
             {
-                // look for potential rows that could be deleted from the search index
+                // look for potential rows whose documents could be deleted from the search index
                 List<long> entries = await exportStatusRepo.GetRowsToDeleteAsync(
                     options.Value.SearchDeleteBatchSize,
-                    20,
+                    MaxDeleteRetries,
                     stoppingToken
                 );
 
@@ -144,7 +150,7 @@ sealed class RowsDeletionSearchBackgroundTask(
             {
                 case IndexMutationOperationOutcome.Success:
                     rowsToUnlock = [];
-                    rowsToDelete = claimedIds; // delete will unlock for us
+                    rowsToDelete = claimedIds; // deletion completion clears leases and marks rows deleted
                     break;
 
                 case IndexMutationOperationOutcome.Error:
@@ -260,8 +266,8 @@ sealed class RowsDeletionSearchBackgroundTask(
     /// </summary>
     /// <param name="leaseToken">token identifying the lease</param>
     /// <param name="rowsToUnlock">rows whose lease should be cleared and no outcome recorded</param>
-    /// <param name="rowsToDelete">rows dropped from the search index and whose rows should be dropped from the database</param>
-    /// <param name="rowsThatFailed">rows whose deletion failed</param>
+    /// <param name="rowsToDelete">rows whose documents were removed from the search index and whose tracker rows should be marked deleted</param>
+    /// <param name="rowsThatFailed">rows whose document deletion failed</param>
     /// <param name="ct">cancels the async operation</param>
     private async Task UpdateSearchRowsAsync(
         string leaseToken,
@@ -275,7 +281,13 @@ sealed class RowsDeletionSearchBackgroundTask(
         {
             try
             {
-                await exportStatusRepo.ClearLeasesAsync(rowsToUnlock, leaseToken, ct);
+                int cleared = await exportStatusRepo.ClearLeasesAsync(rowsToUnlock, leaseToken, ct);
+                if (cleared > 0)
+                {
+                    // clearing a lease may have freed a row that was restored while this
+                    // deletion was in flight; wake extraction so it is re-upserted promptly
+                    exportStatusRepo.SignalExtractionWork();
+                }
             }
             catch (Exception ex)
                 when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
@@ -305,7 +317,7 @@ sealed class RowsDeletionSearchBackgroundTask(
                 {
                     await exportStatusRepo.RecordRowDeletionFailedAsync(
                         failedRowId,
-                        20,
+                        MaxDeleteRetries,
                         leaseToken,
                         ct
                     );
@@ -325,7 +337,7 @@ sealed class RowsDeletionSearchBackgroundTask(
     /// <param name="rowIds">set of ids</param>
     /// <param name="ct">cancels the async operation</param>
     /// <returns>
-    /// tuple: first is the rows dropped from the index, second set of rows whose drop outcome failed,
+    /// tuple: first is the rows whose documents were removed from the index, second is the set of rows whose document removal failed,
     /// third is the set of rows skipped because <paramref name="ct"/> was cancelled or
     /// because of a network error.
     /// </returns>

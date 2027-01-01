@@ -27,6 +27,9 @@ public static partial class WebApplicationBuilderExtensions
     )
     {
         builder.Services.AddSingleton<DeletionMetrics>();
+        builder.Services.Configure<TrashOptions>(
+            builder.Configuration.GetSection(TrashOptions.SectionPath)
+        );
 
         // user services
         builder.Services.AddSingleton<IUsersService, UsersService>();

@@ -8,11 +8,14 @@ using Microsoft.Extensions.DependencyInjection;
 using NodaTime;
 using Reciplex.Server.Abstractions.StringIdProvider;
 using Reciplex.Server.AccessControl;
+using Reciplex.Server.AccessControl.Authorization;
 using Reciplex.Server.Database.RecipesDomain;
 using Reciplex.Server.Database.Results;
 using Reciplex.Server.Database.UsersDomain;
+using Reciplex.Server.Host;
 using Reciplex.Server.Host.Controllers;
 using Reciplex.Server.Host.Models;
+using ConflictResult = Reciplex.Server.Database.Results.ConflictResult;
 using DatabaseNotFoundResult = Reciplex.Server.Database.Results.NotFoundResult;
 
 namespace Tests.Reciplex.Server.Host.Controllers;
@@ -66,16 +69,104 @@ public sealed class RecipesControllerTests
         Assert.False(Assert.IsType<Ok<RecipeJsonResponse>>(result.Result).Value!.MayEdit);
     }
 
-    private static RecipesController CreateController(
-        bool mayEdit,
-        IReadOnlyCollection<string> scopes
-    )
+    [Fact]
+    public async Task DeleteRecipeById_MissingBooksWriteScope_ReturnsForbid()
+    {
+        IStringIdProvider stringIdProvider = CreateStringIdProvider();
+        IRecipesService recipesService = A.Fake<IRecipesService>();
+        DefaultHttpContext context = CreateContext([Scopes.BooksRead]);
+        RecipesController controller = new(recipesService, stringIdProvider)
+        {
+            ControllerContext = new ControllerContext { HttpContext = context },
+        };
+
+        Results<Ok, NoContent, NotFound, PreconditionFailedHttpResult, ForbidHttpResult> result =
+            await controller.DeleteRecipeById(
+                RecipeKey,
+                new EtagValue("tag"),
+                UserKey,
+                CancellationToken.None
+            );
+
+        Assert.IsType<ForbidHttpResult>(result.Result);
+        string[]? requiredScopes = context.RequiredScopesForChallenge();
+        Assert.NotNull(requiredScopes);
+        Assert.Equal([Scopes.BooksWrite], requiredScopes);
+        A.CallTo(() =>
+                recipesService.QueueRecipeDeleteAsync(
+                    A<long>._,
+                    A<long>._,
+                    A<string>._,
+                    A<CancellationToken>._
+                )
+            )
+            .MustNotHaveHappened();
+    }
+
+    [Fact]
+    public async Task DeleteRecipeById_WithBooksWriteScope_ReturnsNoContent()
+    {
+        IStringIdProvider stringIdProvider = CreateStringIdProvider();
+        IRecipesService recipesService = A.Fake<IRecipesService>();
+        DatabaseResultVariant<
+            EmptySuccessResult,
+            DatabaseNotFoundResult,
+            ForbiddenResult,
+            ConflictResult
+        > deleteResult = new EmptySuccessResult();
+        A.CallTo(() =>
+                recipesService.QueueRecipeDeleteAsync(
+                    RecipeId,
+                    UserId,
+                    "tag",
+                    A<CancellationToken>._
+                )
+            )
+            .Returns(Task.FromResult(deleteResult));
+        RecipesController controller = new(recipesService, stringIdProvider)
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = CreateContext([Scopes.BooksWrite]),
+            },
+        };
+
+        Results<Ok, NoContent, NotFound, PreconditionFailedHttpResult, ForbidHttpResult> result =
+            await controller.DeleteRecipeById(
+                RecipeKey,
+                new EtagValue("tag"),
+                UserKey,
+                CancellationToken.None
+            );
+
+        Assert.IsType<NoContent>(result.Result);
+        A.CallTo(() =>
+                recipesService.QueueRecipeDeleteAsync(
+                    RecipeId,
+                    UserId,
+                    "tag",
+                    A<CancellationToken>._
+                )
+            )
+            .MustHaveHappenedOnceExactly();
+    }
+
+    private static IStringIdProvider CreateStringIdProvider()
     {
         IStringIdProvider stringIdProvider = A.Fake<IStringIdProvider>();
         A.CallTo(() => stringIdProvider.AsLong(RecipeKey)).Returns(RecipeId);
         A.CallTo(() => stringIdProvider.AsLong(UserKey)).Returns(UserId);
         A.CallTo(() => stringIdProvider.AsString(RecipeId)).Returns(RecipeKey);
         A.CallTo(() => stringIdProvider.AsString(BookId)).Returns("book-key");
+        return stringIdProvider;
+    }
+
+    private static RecipesController CreateController(
+        bool mayEdit,
+        IReadOnlyCollection<string> scopes
+    )
+    {
+        IStringIdProvider stringIdProvider = CreateStringIdProvider();
 
         IRecipesService recipesService = A.Fake<IRecipesService>();
         RecipeDao recipe = new()

@@ -53,7 +53,7 @@ sealed class RecipeDeletionHostedService(
                     isFirst = false;
                 }
 
-                await recipesService.PurgeAllDeletedUnreferencedRecipesAsync(stoppingToken);
+                await recipesService.PurgeAllDueTrashedRecipesAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

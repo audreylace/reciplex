@@ -39,4 +39,34 @@ public class ApplicationDbContext : DbContext
     /// <param name="options">Application settings</param>
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
         : base(options) { }
+
+    /// <inheritdoc />
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<RecipeBookDbObject>(entity =>
+        {
+            entity.HasIndex(book => book.OwnerFk, "IX_RecipeBooks_OwnerFk");
+            entity
+                .HasIndex(book => book.OwnerFk, "IX_RecipeBooks_OwnerFk_Trashed")
+                .HasFilter("\"TrashedTime\" IS NOT NULL");
+            entity.HasIndex(book => book.PurgeAfter).HasFilter("\"TrashedTime\" IS NOT NULL");
+        });
+
+        modelBuilder.Entity<RecipeDbObject>(entity =>
+        {
+            entity.ToTable(table =>
+                table.HasCheckConstraint(
+                    "CK_Recipes_IsTrashed",
+                    "\"IsTrashed\" = (\"UserTrashedTime\" IS NOT NULL OR \"BookTrashedTime\" IS NOT NULL)"
+                )
+            );
+            entity.HasIndex(recipe => new { recipe.RecipeBookFk, recipe.IsTrashed });
+            entity
+                .HasIndex(recipe => new { recipe.UserTrashedTime, recipe.Id })
+                .HasFilter("\"IsTrashed\" = 1 AND \"UserTrashedTime\" IS NOT NULL");
+            entity
+                .HasIndex(recipe => recipe.UserPurgeAfter)
+                .HasFilter("\"IsTrashed\" = 1 AND \"UserPurgeAfter\" IS NOT NULL");
+        });
+    }
 }

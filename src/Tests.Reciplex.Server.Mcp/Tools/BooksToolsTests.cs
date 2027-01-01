@@ -335,11 +335,7 @@ public sealed class BooksToolsTests
                 CreateRecipeBookArgs args = call.GetArgument<CreateRecipeBookArgs>(1)!;
                 return Task.FromResult<BookCreateResult>(
                     new SuccessResult<RecipeBookDao>(
-                        CreateBook(
-                            id: 10,
-                            name: args.Name,
-                            shortDescription: args.ShortDescription
-                        )
+                        CreateBook(id: 10, name: args.Name, shortDescription: args.ShortDescription)
                     )
                 );
             });
@@ -481,7 +477,7 @@ public sealed class BooksToolsTests
     {
         IRecipeBooksService recipeBooksService = A.Fake<IRecipeBooksService>();
         A.CallTo(() =>
-                recipeBooksService.QueueRecipeBookDeleteAsync(
+                recipeBooksService.QueueRecipeBookIntoTrashAsync(
                     A<long>._,
                     A<long>._,
                     A<string>._,
